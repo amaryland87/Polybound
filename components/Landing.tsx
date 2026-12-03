@@ -1,7 +1,6 @@
 import React from 'react';
 import { Mode, Prefs, Progress, SavedGame, Stats } from '../utils/storage';
 import { DailyChallenge, currentStreak } from '../utils/daily';
-import { PUZZLES } from '../utils/puzzles';
 import { ACHIEVEMENTS, isAchieved } from '../utils/achievements';
 import { LEVEL_COUNT, WORLDS, getLevel } from '../utils/levels';
 import LevelMap, { LevelUpAnim } from './LevelMap';
@@ -47,7 +46,7 @@ export interface OnlineLobby {
   onCancel: () => void;
 }
 
-export type HomeTab = 'locker' | 'puzzles' | 'home' | 'daily' | 'awards';
+export type HomeTab = 'locker' | 'home' | 'daily' | 'awards';
 
 interface LandingProps {
   prefs: Prefs;
@@ -234,25 +233,42 @@ const Setup: React.FC<{
 const DailyCard: React.FC<{ daily: DailyChallenge; progress: Progress; onPlay: () => void }> = ({ daily, progress, onPlay }) => {
   const streak = currentStreak(progress.dailyWins, daily.key);
   const today = progress.dailyTries[daily.key];
-  const won = !!today?.won;
+  const won = !!today?.won || progress.dailyWins.includes(daily.key);
+  const p = daily.puzzle;
   return (
-    <section className="w-full max-w-lg mx-auto rounded-[28px] p-4 text-white text-left bg-gradient-to-b from-[#ffc062] to-[#ff7416] shadow-[0_6px_0_#b5430a,inset_0_3px_0_rgba(255,255,255,0.45)] rise-in">
+    <section
+      className={`w-full max-w-lg mx-auto rounded-[28px] p-4 text-white text-left rise-in ${
+        p
+          ? 'bg-gradient-to-b from-[#6ec6ff] to-[#2678e8] shadow-[0_6px_0_#144ca3,inset_0_3px_0_rgba(255,255,255,0.45)]'
+          : 'bg-gradient-to-b from-[#ffc062] to-[#ff7416] shadow-[0_6px_0_#b5430a,inset_0_3px_0_rgba(255,255,255,0.45)]'
+      }`}
+    >
       <div className="flex items-center gap-3">
         <span className="relative w-14 h-14 shrink-0 rounded-2xl flex items-center justify-center bg-white/25 shadow-[inset_0_2px_0_rgba(255,255,255,0.45)]">
-          <Ico className="w-9 h-9">{I.calendar}</Ico>
-          <span className="absolute top-[22px] font-display text-[12px] leading-none text-[#b5430a]">{daily.number}</span>
+          <Ico className="w-9 h-9">{p ? I.puzzle : I.calendar}</Ico>
+          {!p && <span className="absolute top-[22px] font-display text-[12px] leading-none text-[#b5430a]">{daily.number}</span>}
         </span>
         <span className="flex-1 min-w-0">
-          <span className="block font-display text-2xl leading-tight txt-soft">Daily Mini #{daily.number}</span>
-          <span className="block text-[12px] font-bold text-white/95">{daily.size}×{daily.size} board · {daily.pieces.length} pieces · vs {daily.rival.name}</span>
+          <span className="block font-display text-2xl leading-tight txt-soft">
+            {p ? `Daily Puzzle #${daily.number}` : `Daily Mini #${daily.number}`}
+          </span>
+          <span className="block text-[12px] font-bold text-white/95">
+            {p
+              ? `${p.title} · ${p.moves} ${p.moves === 1 ? 'move' : 'moves'} · Tactical puzzle`
+              : `${daily.size}×${daily.size} board · ${daily.pieces.length} pieces · vs ${daily.rival.name}`}
+          </span>
         </span>
         <span className="flex items-center gap-1 pl-1.5 pr-2.5 py-1 rounded-full bg-[#1b1250]/30 font-display text-xl" aria-label={`${streak}-day streak`}>
           <Flame lit={streak > 0} className="w-6 h-6" />{streak}
         </span>
       </div>
-      <p className="text-[12px] font-bold text-white/90 mt-3">Same board for everyone today. Win to keep your streak going{today ? ` · ${today.tries} ${today.tries === 1 ? 'try' : 'tries'}, best ${today.best}` : ''}.</p>
+      <p className="text-[12px] font-bold text-white/90 mt-3">
+        {p
+          ? `${p.goal} Solve it today to keep your daily streak going.`
+          : `Same board for everyone today. Win to keep your streak going${today ? ` · ${today.tries} ${today.tries === 1 ? 'try' : 'tries'}, best ${today.best}` : ''}.`}
+      </p>
       <button onClick={onPlay} className={`btn3d ${won ? 'btn-white' : 'btn-green shine'} w-full mt-3 py-3 rounded-2xl font-display text-2xl`}>
-        {won ? 'WON TODAY ✓ PLAY AGAIN' : today ? 'TRY AGAIN' : 'PLAY TODAY'}
+        {won ? (p ? 'SOLVED TODAY ✓ PLAY AGAIN' : 'WON TODAY ✓ PLAY AGAIN') : today ? 'TRY AGAIN' : 'PLAY TODAY'}
       </button>
     </section>
   );
@@ -262,7 +278,6 @@ const DailyCard: React.FC<{ daily: DailyChallenge; progress: Progress; onPlay: (
 
 const TABS: { id: HomeTab; label: string; icon: React.ReactNode; colors: [string, string, string] }[] = [
   { id: 'locker', label: 'Locker', icon: I.brush, colors: ['#ff9ed8', '#f23d9b', '#a81965'] },
-  { id: 'puzzles', label: 'Puzzles', icon: I.puzzle, colors: ['#8ee0ff', '#2596f0', '#1658a6'] },
   { id: 'home', label: 'Play', icon: I.play, colors: ['#a6f572', '#2eb844', '#187528'] },
   { id: 'daily', label: 'Daily', icon: I.calendar, colors: ['#ffc466', '#ff7416', '#b5430a'] },
   { id: 'awards', label: 'Awards', icon: I.medal, colors: ['#fff075', '#ffba08', '#bd7400'] },
@@ -356,10 +371,9 @@ const Landing: React.FC<LandingProps> = ({
   const [visibleWorld, setVisibleWorld] = React.useState<number>(currentWorldInit);
 
   const streak = currentStreak(progress.dailyWins, daily.key);
-  const wonToday = !!progress.dailyTries[daily.key]?.won;
+  const wonToday = !!progress.dailyTries[daily.key]?.won || progress.dailyWins.includes(daily.key);
   const allCleared = progress.ladder >= LEVEL_COUNT;
   const nextLevel = getLevel(Math.min(progress.ladder, LEVEL_COUNT - 1));
-  const puzzlesLeft = PUZZLES.filter(p => !progress.puzzles.includes(p.id)).length;
   const achievedCount = ACHIEVEMENTS.filter(a => isAchieved(a, progress)).length;
   const totalStars = React.useMemo(
     () => Object.values(progress.stars).reduce((acc, s) => acc + s, 0),
@@ -535,12 +549,12 @@ const Landing: React.FC<LandingProps> = ({
           </div>
         </div>
 
-        <TabBar tab={tab} onTab={onTab} badges={{ daily: wonToday ? null : '!', puzzles: puzzlesLeft ? String(puzzlesLeft) : null }} />
+        <TabBar tab={tab} onTab={onTab} badges={{ daily: wonToday ? null : '!' }} />
       </div>
     );
   }
 
-  // Other tabs (Locker, Puzzles, Daily, Awards) keep the clean padded layout
+  // Other tabs (Locker, Daily, Awards) keep the clean padded layout
   return (
     <div className="w-full max-w-md flex flex-col flex-1 min-h-0 pb-[96px]">
       {topBar}
@@ -548,7 +562,7 @@ const Landing: React.FC<LandingProps> = ({
         {tab === 'daily' && <div className="mb-6"><DailyCard daily={daily} progress={progress} onPlay={onDaily} /></div>}
         {pages[tab]}
       </div>
-      <TabBar tab={tab} onTab={onTab} badges={{ daily: wonToday ? null : '!', puzzles: puzzlesLeft ? String(puzzlesLeft) : null }} />
+      <TabBar tab={tab} onTab={onTab} badges={{ daily: wonToday ? null : '!' }} />
     </div>
   );
 };
