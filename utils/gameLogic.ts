@@ -283,6 +283,7 @@ export function withScores(state: GameState): GameState {
 export interface Variant {
   size?: number;   // board width and height
   pieces?: Piece[]; // each player's hand
+  pieces2?: Piece[]; // Cobalt's hand when it differs (a level rival with extra pieces)
 }
 
 export function createInitialState(timeLimit: number | null, firstPlayer: Player = 1, rocks: Point[] = [], variant: Variant = {}): GameState {
@@ -296,7 +297,7 @@ export function createInitialState(timeLimit: number | null, firstPlayer: Player
     scores: { 1: 0, 2: 0 },
     breakdown: { 1: {} as ScoreBreakdown, 2: {} as ScoreBreakdown },
     player1Pieces: [...(variant.pieces ?? PIECES_TEMPLATE)],
-    player2Pieces: [...(variant.pieces ?? PIECES_TEMPLATE)],
+    player2Pieces: [...(variant.pieces2 ?? variant.pieces ?? PIECES_TEMPLATE)],
     placedHistory: [],
     surrounded: [],
     gameOver: false,

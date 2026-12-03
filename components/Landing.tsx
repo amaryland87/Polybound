@@ -1,12 +1,11 @@
 import React from 'react';
-import { PIECES_TEMPLATE } from '../constants';
 import { Mode, Prefs, Progress, SavedGame, Stats } from '../utils/storage';
 import { DailyChallenge, currentStreak } from '../utils/daily';
 import { PUZZLES } from '../utils/puzzles';
 import { ACHIEVEMENTS, isAchieved } from '../utils/achievements';
-import { LADDER } from '../utils/ladder';
+import { LEVEL_COUNT, getLevel } from '../utils/levels';
+import LevelMap from './LevelMap';
 import { CODE_LENGTH, normalizeCode } from '../utils/online';
-import { PieceGlyph } from './PieceTray';
 import { publicUrl, shareOrCopy } from '../utils/native';
 
 const MODES: { id: Mode; label: string; blurb: string }[] = [
@@ -72,28 +71,6 @@ interface LandingProps {
 
 const sectionLabel = 'font-display text-[15px] text-white txt-soft';
 
-// Decorative logo made of the game's own pieces
-const LogoMark: React.FC = () => {
-  const pieces = [PIECES_TEMPLATE[13], PIECES_TEMPLATE[16], PIECES_TEMPLATE[9]];
-  return (
-    <div className="flex items-end justify-center gap-2 mb-2 float-slow shorter:hidden [&_svg]:w-12 [&_svg]:h-12 sm:[&_svg]:w-16 sm:[&_svg]:h-16 drop-shadow-[0_6px_0_rgba(27,18,80,0.35)]" aria-hidden>
-      <div className="rotate-[-14deg] translate-y-1"><PieceGlyph piece={pieces[0]} player={1} size={64} /></div>
-      <div className="-translate-y-3"><PieceGlyph piece={pieces[1]} player={2} size={64} /></div>
-      <div className="rotate-[12deg] translate-y-1"><PieceGlyph piece={pieces[2]} player={1} size={64} /></div>
-    </div>
-  );
-};
-
-// The title: chunky gold letters with a dark outline and a dropped shadow. Plain HTML text in three
-// stacked layers (shadow, outline, gold fill), which renders the same in every browser.
-const Wordmark: React.FC = () => (
-  <h1 className="wordmark" aria-label="Polybound">
-    <span className="wm-shadow" aria-hidden>POLYBOUND</span>
-    <span className="wm-outline" aria-hidden>POLYBOUND</span>
-    <span className="wm-fill" aria-hidden>POLYBOUND</span>
-  </h1>
-);
-
 export function recordText(mode: Mode, stats: Stats): string | null {
   const r = stats[mode];
   if (r.wins + r.losses + r.draws === 0) return null;
@@ -115,15 +92,6 @@ const I = {
 const Ico: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = 'w-6 h-6' }) => (
   <svg viewBox="0 0 20 20" fill="currentColor" className={className} aria-hidden>{children}</svg>
 );
-
-// White-glass square that holds a tile's icon
-const Badge: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <span className="w-12 h-12 short:w-10 short:h-10 shrink-0 rounded-2xl flex items-center justify-center bg-white/25 shadow-[inset_0_2px_0_rgba(255,255,255,0.45),inset_0_-3px_0_rgba(0,0,0,0.12)] text-white">
-    {children}
-  </span>
-);
-
-const tile = 'btn3d w-full rounded-[22px] px-3 py-3 short:py-2 flex items-center gap-3 text-left';
 
 const OnlinePanel: React.FC<{ lobby: OnlineLobby }> = ({ lobby }) => {
   const inviteLink = lobby.code ? `${publicUrl()}?join=${lobby.code}` : '';
@@ -258,70 +226,6 @@ const Setup: React.FC<{
   );
 };
 
-// ---- Home tab: the ladder as a winding path ----
-
-// Where each ladder stop sits, in percent of the path area: rung 1 at the bottom, the last at the top
-const stopAt = (i: number, n: number) => ({ x: 50 + 27 * Math.sin(i * 1.3 + 0.4), y: 100 - ((i + 0.5) / n) * 100 });
-
-// A smooth line through the stops (Catmull-Rom turned into cubic curves)
-function roadPath(points: { x: number; y: number }[]): string {
-  if (!points.length) return '';
-  let d = `M ${points[0].x} ${points[0].y}`;
-  for (let i = 0; i < points.length - 1; i++) {
-    const p0 = points[i - 1] ?? points[i], p1 = points[i], p2 = points[i + 1], p3 = points[i + 2] ?? p2;
-    d += ` C ${p1.x + (p2.x - p0.x) / 6} ${p1.y + (p2.y - p0.y) / 6}, ${p2.x - (p3.x - p1.x) / 6} ${p2.y - (p3.y - p1.y) / 6}, ${p2.x} ${p2.y}`;
-  }
-  return d;
-}
-
-const Lock = <path fillRule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clipRule="evenodd" />;
-
-const LadderPath: React.FC<{ beaten: number; onPlay: (rung: number) => void }> = ({ beaten, onPlay }) => {
-  const n = LADDER.length;
-  const points = LADDER.map((_, i) => stopAt(i, n));
-  const done = points.slice(0, Math.min(beaten, n - 1) + 1);
-  return (
-    <div className="relative w-full flex-1 min-h-[300px] my-2" role="list" aria-label="The ladder">
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full overflow-visible" aria-hidden>
-        <path d={roadPath(points)} fill="none" stroke="#1b1250" strokeOpacity={0.35} strokeWidth={30} strokeLinecap="round" vectorEffect="non-scaling-stroke" transform="translate(0 1.2)" />
-        <path d={roadPath(points)} fill="none" stroke="#c9c3ff" strokeWidth={24} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-        {done.length > 1 && (
-          <path d={roadPath(done)} fill="none" stroke="#ffd23f" strokeWidth={24} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-        )}
-        <path d={roadPath(points)} fill="none" stroke="white" strokeOpacity={0.85} strokeWidth={3} strokeDasharray="2 10" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-      </svg>
-      {LADDER.map((r, i) => {
-        const { x, y } = points[i];
-        const isDone = i < beaten, isNext = i === beaten, locked = i > beaten;
-        const size = isNext ? 66 : 52;
-        const left = x < 50;
-        return (
-          <div key={r.name} role="listitem" className="absolute" style={{ left: `${x}%`, top: `${y}%`, transform: 'translate(-50%, -50%)' }}>
-            {i === n - 1 && <span className="absolute left-1/2 -translate-x-1/2 -top-7 text-2xl" aria-hidden>👑</span>}
-            <button disabled={locked} onClick={() => onPlay(i)}
-              aria-label={locked ? `${r.name}, locked. Beat ${LADDER[i - 1].name} to unlock` : `${isDone ? 'Replay' : 'Play'} ${r.name}, ${r.title}`}
-              className={`relative rounded-full flex items-center justify-center font-display text-white transition-transform active:scale-95 ${isNext ? 'text-3xl' : 'text-xl'}`}
-              style={{
-                width: size, height: size,
-                background: locked ? 'linear-gradient(180deg,#8d88b8,#5d578f)' : isDone ? 'linear-gradient(180deg,#fff071,#ffbe0b)' : `linear-gradient(180deg, color-mix(in srgb, ${r.color} 55%, white), ${r.color})`,
-                boxShadow: `0 5px 0 ${locked ? '#3c3670' : isDone ? '#c27a00' : `color-mix(in srgb, ${r.color} 60%, black)`}, inset 0 3px 0 rgba(255,255,255,0.5), 0 0 0 4px white`,
-                textShadow: '0 2px 0 rgba(0,0,0,0.25)',
-                color: isDone ? '#8a4b00' : 'white',
-              }}>
-              {isNext && <span className="ladder-ping absolute inset-[-8px] rounded-full border-4 border-white/70" aria-hidden />}
-              {locked ? <Ico className="w-5 h-5 opacity-80">{Lock}</Ico> : isDone ? '✓' : i + 1}
-            </button>
-            <span className={`absolute top-1/2 -translate-y-1/2 whitespace-nowrap ${left ? 'left-full ml-3' : 'right-full mr-3'} ${isNext ? '' : 'opacity-85'}`}>
-              <span className={`block font-display leading-tight txt-soft ${isNext ? 'text-[17px] text-white' : 'text-[13px] text-white/90'}`}>{r.name}</span>
-              {isNext && <span className="block text-[11px] font-extrabold text-[#fff071]" style={{ textShadow: '0 1px 0 rgba(0,0,0,0.3)' }}>{r.title}</span>}
-            </span>
-          </div>
-        );
-      })}
-    </div>
-  );
-};
-
 // ---- Daily tab ----
 
 const DailyCard: React.FC<{ daily: DailyChallenge; progress: Progress; onPlay: () => void }> = ({ daily, progress, onPlay }) => {
@@ -404,8 +308,8 @@ const Landing: React.FC<LandingProps> = ({
   );
   const streak = currentStreak(progress.dailyWins, daily.key);
   const wonToday = !!progress.dailyTries[daily.key]?.won;
-  const ladderDone = progress.ladder >= LADDER.length;
-  const rival = LADDER[Math.min(progress.ladder, LADDER.length - 1)];
+  const allCleared = progress.ladder >= LEVEL_COUNT;
+  const nextLevel = getLevel(Math.min(progress.ladder, LEVEL_COUNT - 1));
   const puzzlesLeft = PUZZLES.filter(p => !progress.puzzles.includes(p.id)).length;
   const achievedCount = ACHIEVEMENTS.filter(a => isAchieved(a, progress)).length;
   // One banner at a time: resuming wins over the tutorial nudge
@@ -432,9 +336,8 @@ const Landing: React.FC<LandingProps> = ({
 
   const home = (
     <div className="w-full flex flex-col flex-1 min-h-0">
-      <div className="mt-1 mb-1 scale-[0.72] -my-3 origin-center"><Wordmark /></div>
       {saved ? (
-        <button onClick={onResume} className="btn3d btn-green w-full rounded-2xl px-3 py-2 flex items-center gap-3 text-left">
+        <button onClick={onResume} className="btn3d btn-green w-full rounded-2xl mt-2 px-3 py-2 flex items-center gap-3 text-left">
           <Ico className="w-6 h-6">{I.play}</Ico>
           <span className="flex-1 min-w-0">
             <span className="block font-display text-lg leading-tight">Resume game</span>
@@ -444,7 +347,7 @@ const Landing: React.FC<LandingProps> = ({
           </span>
         </button>
       ) : nudgeTutorial && (
-        <button onClick={onTutorial} className="btn3d btn-yellow w-full rounded-2xl px-3 py-2 flex items-center gap-3 text-left">
+        <button onClick={onTutorial} className="btn3d btn-yellow w-full rounded-2xl mt-2 px-3 py-2 flex items-center gap-3 text-left">
           <Ico className="w-6 h-6 text-[#8a4b00]">{I.school}</Ico>
           <span className="flex-1 min-w-0">
             <span className="block font-display text-lg leading-tight">New here?</span>
@@ -452,12 +355,12 @@ const Landing: React.FC<LandingProps> = ({
           </span>
         </button>
       )}
-      <LadderPath beaten={progress.ladder} onPlay={onLadderPlay} />
-      <div className="flex gap-2.5 shrink-0">
-        <button onClick={() => (ladderDone ? setScreen('setup') : onLadderPlay(progress.ladder))}
+      <LevelMap cleared={progress.ladder} stars={progress.stars} onPick={onLadderPlay} />
+      <div className="flex gap-2.5 shrink-0 mt-3">
+        <button onClick={() => (allCleared ? setScreen('setup') : onLadderPlay(progress.ladder))}
           className="btn3d btn-green shine flex-[2] min-w-0 py-3 rounded-[22px] font-display leading-none flex flex-col items-center justify-center">
           <span className="text-3xl">PLAY</span>
-          <span className="text-[13px] text-white/90 mt-0.5 truncate max-w-full px-2">{ladderDone ? 'Quick match' : `vs ${rival.name} · stop ${progress.ladder + 1}`}</span>
+          <span className="text-[13px] text-white/90 mt-0.5 truncate max-w-full px-2">{allCleared ? 'Quick match' : `Level ${nextLevel.number} · vs ${nextLevel.rival.name}`}</span>
         </button>
         <button onClick={() => setScreen('setup')} className="btn3d btn-blue flex-1 min-w-0 py-3 rounded-[22px] font-display leading-tight flex flex-col items-center justify-center">
           <span className="text-lg">Quick</span>

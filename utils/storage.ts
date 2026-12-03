@@ -35,7 +35,7 @@ export interface Prefs {
 }
 
 export interface Progress {
-  ladder: number;        // rungs beaten; the next rung to play is this index
+  ladder: number;        // levels cleared in order; the next level to play is this index
   wins: number;          // wins against the AI or online
   games: number;
   enclosures: number;    // enemy pieces you enclosed
@@ -46,6 +46,7 @@ export interface Progress {
   seen: string[];        // cosmetics already announced as unlocked
   puzzles: string[];     // ids of puzzles solved
   achieved: string[];    // achievement ids already announced
+  stars: Record<number, number>; // best stars per level index
 }
 
 const KEYS = { game: 'polybound-game-v1', stats: 'polybound-stats-v1', prefs: 'polybound-prefs-v1', progress: 'polybound-progress-v1' };
@@ -114,7 +115,7 @@ export function loadPrefs(): Prefs {
 export const savePrefs = (prefs: Prefs) => write(KEYS.prefs, prefs);
 
 const EMPTY_PROGRESS: Progress = {
-  ladder: 0, wins: 0, games: 0, enclosures: 0, coreSquares: 0, bestScore: 0, dailyWins: [], dailyTries: {}, seen: [], puzzles: [], achieved: [],
+  ladder: 0, wins: 0, games: 0, enclosures: 0, coreSquares: 0, bestScore: 0, dailyWins: [], dailyTries: {}, seen: [], puzzles: [], achieved: [], stars: {},
 };
 
 export function loadProgress(): Progress {
@@ -149,7 +150,8 @@ export interface GameRecord {
   score: number;
   enclosures: number;
   core: number;
-  ladder?: number; // rung played
+  ladder?: number; // level index played
+  levelStars?: number; // stars earned on that level (0: lost or goal missed)
   daily?: string;  // date key played
 }
 
@@ -157,7 +159,7 @@ export interface RecordOutcome {
   progress: Progress;
   unlocked: string[];   // cosmetics unlocked by this game
   achieved: string[];   // achievements reached by this game
-  ladderUp: boolean;    // beat the rung for the first time
+  ladderUp: boolean;    // cleared the next level for the first time
   dailyFirstWin: boolean;
 }
 
@@ -174,8 +176,13 @@ export function recordGame(g: GameRecord): RecordOutcome {
     dailyWins: [...before.dailyWins],
     dailyTries: { ...before.dailyTries },
   };
-  const ladderUp = g.won && g.ladder !== undefined && g.ladder === before.ladder;
+  // A level counts as cleared when it earned at least one star (won, with its goal met)
+  const cleared = g.ladder !== undefined && (g.levelStars ?? (g.won ? 1 : 0)) > 0;
+  const ladderUp = cleared && g.ladder === before.ladder;
   if (ladderUp) p.ladder = before.ladder + 1;
+  if (cleared && g.ladder !== undefined) {
+    p.stars = { ...before.stars, [g.ladder]: Math.max(before.stars[g.ladder] ?? 0, g.levelStars ?? 1) };
+  }
   let dailyFirstWin = false;
   if (g.daily) {
     const t = p.dailyTries[g.daily] ?? { tries: 0, best: 0, won: false };

@@ -209,6 +209,19 @@
       .screen { position: fixed; left: 0; right: 0; top: env(safe-area-inset-top, 0px); bottom: 0; }
       .landing-screen { bottom: env(safe-area-inset-bottom, 0px); overflow-y: auto; }
       .game-shell { overflow: hidden; }
+      /* Game screen bars, in the same style as the menu's tab bar */
+      .game-hud {
+        background: linear-gradient(180deg, #4a3cc9, #2e2296);
+        box-shadow: 0 4px 0 rgba(255,255,255,0.14), 0 10px 30px rgba(20,8,80,0.35);
+      }
+      .game-sheet {
+        background: linear-gradient(180deg, #4a3cc9, #2e2296);
+        box-shadow: 0 -4px 0 rgba(255,255,255,0.18), 0 -10px 30px rgba(20,8,80,0.35);
+        padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+        margin-top: 4px;
+      }
+      .game-sheet .tray { box-shadow: inset 0 2px 0 #fff, 0 4px 0 #1e1670; }
+      .game-hud .score-card { background: linear-gradient(180deg, #5446d6, #3a2fae); }
       .turn-bar {
         padding-bottom: calc(0.55rem + env(safe-area-inset-bottom, 0px));
         background-image:
@@ -278,6 +291,14 @@
       }
       @keyframes shine { 0%, 60% { left: -60%; } 100% { left: 130%; } }
       /* The next stop on the ladder path: a ring that keeps pulsing outward */
+      /* Level map: the next level's ring pulses and its tag bobs */
+      .star-pop { animation: star-pop 0.5s cubic-bezier(.2,1.6,.4,1) both; }
+      @keyframes star-pop { from { transform: scale(0) rotate(-40deg); opacity: 0; } to { opacity: 1; } }
+      .map-ping { animation: ladder-ping 1.6s ease-out infinite; }
+      .map-bob { animation: map-bob 1.4s ease-in-out infinite; }
+      @keyframes map-bob { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, -4px); } }
+      .level-map { scrollbar-width: none; }
+      .level-map::-webkit-scrollbar { display: none; }
       .ladder-ping { animation: ladder-ping 1.6s ease-out infinite; }
       @keyframes ladder-ping { from { transform: scale(0.9); opacity: 0.9; } to { transform: scale(1.35); opacity: 0; } }
       .tab-bar > div { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 6px); }

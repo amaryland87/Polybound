@@ -4,7 +4,7 @@ import { challengeNumber } from '../utils/daily';
 import { Progress } from '../utils/storage';
 
 const progress = (tries: Progress['dailyTries']): Progress => ({
-  ladder: 0, wins: 0, games: 0, enclosures: 0, coreSquares: 0, bestScore: 0, dailyWins: [], dailyTries: tries, seen: [], puzzles: [], achieved: [],
+  ladder: 0, wins: 0, games: 0, enclosures: 0, coreSquares: 0, bestScore: 0, dailyWins: [], dailyTries: tries, seen: [], puzzles: [], achieved: [], stars: {},
 });
 
 describe('weekly', () => {

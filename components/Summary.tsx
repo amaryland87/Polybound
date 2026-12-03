@@ -25,6 +25,7 @@ export interface SummaryProps {
   secondary: { label: string; onClick: () => void } | null;
   share: (() => string) | null; // daily share text
   onWeekly?: () => void;        // open the daily week's leaderboard
+  levelStars?: number | null;   // stars earned on a level (null outside levels)
   dailyKey: string | null;
   onMenu: () => void;
   onPeek: () => void;
@@ -146,6 +147,18 @@ const Summary: React.FC<SummaryProps> = props => {
           {props.title}
         </h2>
         <p className="relative z-10 inline-block mb-4 px-3 py-0.5 rounded-full bg-[#1b1250]/45 text-[12px] font-extrabold text-white/90">{props.subtitle}</p>
+        {props.levelStars !== undefined && props.levelStars !== null && (
+          // Level result: three big stars that pop in one by one
+          <div className="relative z-10 flex justify-center items-end gap-1 -mt-1 mb-4" aria-label={`${props.levelStars} of 3 stars`}>
+            {[0, 1, 2].map(i => (
+              <svg key={i} viewBox="0 0 20 20" className={`star-pop ${i === 1 ? 'w-16 h-16 -translate-y-3' : 'w-12 h-12'}`} style={{ animationDelay: `${0.35 + i * 0.25}s` }} aria-hidden>
+                <path d="M10 1.8l2.5 5.2 5.7.8-4.1 4 1 5.6L10 14.7l-5.1 2.7 1-5.6-4.1-4 5.7-.8L10 1.8z"
+                  fill={i < (props.levelStars ?? 0) ? '#ffd23f' : 'rgba(255,255,255,0.18)'}
+                  stroke={i < (props.levelStars ?? 0) ? '#c27a00' : 'rgba(255,255,255,0.35)'} strokeWidth={1.2} strokeLinejoin="round" />
+              </svg>
+            ))}
+          </div>
+        )}
         <div className="relative z-10 panel rounded-[28px] p-4 text-left">
 
         {/* Rewards first: the reason to keep playing */}
