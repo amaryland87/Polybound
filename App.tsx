@@ -1186,6 +1186,7 @@ const App: React.FC = () => {
           onPiecePointerDown={handleTrayPointerDown}
           disabled={!humanCanAct}
           label={localPlayer ? 'Your pieces' : `${playerName(gameState.currentPlayer)} pieces`}
+          skin={skinById(prefs.skin).id}
         />
       </div>
 
@@ -1242,7 +1243,7 @@ const App: React.FC = () => {
       {trayDrag && !trayDrag.overBoard && (
         <div className="fixed z-[60] pointer-events-none -translate-x-1/2 -translate-y-1/2 drop-shadow-[0_10px_14px_rgba(20,8,80,0.55)]"
           style={{ left: trayDrag.x, top: trayDrag.y }}>
-          <PieceGlyph piece={trayDrag.piece} player={trayPlayer} size={72} />
+          <PieceGlyph piece={trayDrag.piece} player={trayPlayer} size={72} skin={skinById(prefs.skin).id} />
         </div>
       )}
 

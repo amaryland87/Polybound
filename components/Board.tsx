@@ -106,32 +106,133 @@ export const CandyBlock: React.FC<{ x: number; y: number; s: number; player: Pla
   );
 };
 
+// Every gradient and pattern the piece skins use. `prefix` keeps ids apart from the board's when a
+// small glyph draws its own copy; `unit` is the square size, so patterns scale with it.
+export const SkinDefs: React.FC<{ prefix?: string; unit: number }> = ({ prefix = '', unit }) => (
+  <>
+    {([1, 2] as Player[]).map(p => {
+      const c = PLAYER_COLORS[p];
+      return (
+        <React.Fragment key={p}>
+          <CandyDefs player={p} prefix={prefix} />
+          {/* Glass: a jelly cube you can see the board through */}
+          <linearGradient id={`${prefix}glass-rim-${p}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor={c.light} stopOpacity={0.95} />
+            <stop offset="1" stopColor={c.primary} stopOpacity={0.75} />
+          </linearGradient>
+          <linearGradient id={`${prefix}glass-face-${p}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor={c.light} stopOpacity={0.55} />
+            <stop offset="1" stopColor={c.primary} stopOpacity={0.4} />
+          </linearGradient>
+          {/* Gem: the flat table at the top of a cut stone */}
+          <radialGradient id={`${prefix}gem-${p}`} cx="0.35" cy="0.3" r="0.9">
+            <stop offset="0" stopColor="white" stopOpacity={0.95} />
+            <stop offset="0.3" stopColor={c.light} />
+            <stop offset="0.75" stopColor={c.primary} />
+            <stop offset="1" stopColor={c.dark} />
+          </radialGradient>
+        </React.Fragment>
+      );
+    })}
+    {/* Carbon: a gunmetal rim around a woven face */}
+    <linearGradient id={`${prefix}carbon-rim`} x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stopColor="#8b86a8" />
+      <stop offset="0.45" stopColor="#3a3552" />
+      <stop offset="1" stopColor="#141122" />
+    </linearGradient>
+    <pattern id={`${prefix}carbon`} width={unit * 0.16} height={unit * 0.16} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width={unit * 0.16} height={unit * 0.16} fill="#16131f" />
+      <rect width={unit * 0.08} height={unit * 0.08} fill="#2e2a3d" />
+      <rect x={unit * 0.08} y={unit * 0.08} width={unit * 0.08} height={unit * 0.08} fill="#2e2a3d" />
+    </pattern>
+  </>
+);
+
+// One square of a piece in the given skin. All skins share the chunky shape (rim, inset face, gloss)
+// and differ in material: candy, jelly glass, neon tube, carbon plate, cut gem.
+export const SkinBlock: React.FC<{ x: number; y: number; s: number; player: Player; skin: SkinId; prefix?: string; mark?: boolean }> = ({
+  x, y, s, player, skin, prefix = '', mark = true,
+}) => {
+  if (skin === 'classic') return <CandyBlock x={x} y={y} s={s} player={player} prefix={prefix} mark={mark} />;
+  const c = PLAYER_COLORS[player];
+  const b = s * 0.13;
+  const r = s * 0.2;
+  const markAt = (color: string, opacity: number, dy = 0) => mark && (
+    <PlayerMark player={player} cx={x + s / 2} cy={y + s / 2 + dy} r={s * 0.13} color={color} opacity={opacity} />
+  );
+
+  if (skin === 'glass') {
+    return (
+      <g pointerEvents="none">
+        <rect x={x} y={y} width={s} height={s} rx={r} fill={`url(#${prefix}glass-rim-${player})`} fillOpacity={0.72} />
+        <rect x={x + b} y={y + b} width={s - 2 * b} height={s - 2 * b - b * 0.4} rx={r * 0.6} fill={`url(#${prefix}glass-face-${player})`}
+          stroke="white" strokeOpacity={0.45} strokeWidth={s * 0.03} />
+        <path d={`M ${x + b * 1.5} ${y + s * 0.4} Q ${x + b * 1.5} ${y + b * 1.5} ${x + s * 0.4} ${y + b * 1.5}`}
+          fill="none" stroke="white" strokeWidth={s * 0.08} strokeLinecap="round" opacity={0.85} />
+        <circle cx={x + s * 0.72} cy={y + s * 0.27} r={s * 0.05} fill="white" opacity={0.9} />
+        <path d={`M ${x + s * 0.4} ${y + s - b * 1.7} L ${x + s - b * 1.8} ${y + s - b * 1.7}`}
+          stroke={c.light} strokeWidth={s * 0.05} strokeLinecap="round" opacity={0.8} />
+        {markAt('white', 0.75)}
+      </g>
+    );
+  }
+
+  if (skin === 'neon') {
+    const i = b * 0.95;
+    const tube = { x: x + i, y: y + i, width: s - 2 * i, height: s - 2 * i, rx: r * 0.7, fill: 'none' };
+    return (
+      <g pointerEvents="none">
+        <rect x={x} y={y} width={s} height={s} rx={r} fill="#120b38" stroke="#2a2170" strokeWidth={s * 0.03} />
+        <rect {...tube} stroke={c.primary} strokeWidth={s * 0.22} opacity={0.35} />
+        <rect {...tube} stroke={c.primary} strokeWidth={s * 0.09} />
+        <rect {...tube} stroke="white" strokeWidth={s * 0.028} opacity={0.9} />
+        <rect x={x + s * 0.25} y={y + s * 0.05} width={s * 0.3} height={s * 0.05} rx={s * 0.025} fill="white" opacity={0.25} />
+        {markAt(c.light, 0.95)}
+      </g>
+    );
+  }
+
+  if (skin === 'carbon') {
+    const bolt = s * 0.04;
+    const o = b * 0.5;
+    return (
+      <g pointerEvents="none">
+        <rect x={x} y={y} width={s} height={s} rx={r * 0.8} fill={`url(#${prefix}carbon-rim)`} />
+        <rect x={x + b} y={y + b} width={s - 2 * b} height={s - 2 * b - b * 0.3} rx={r * 0.4} fill={`url(#${prefix}carbon)`}
+          stroke={c.primary} strokeWidth={s * 0.075} />
+        <rect x={x + b + s * 0.05} y={y + b + s * 0.05} width={s - 2 * b - s * 0.1} height={(s - 2 * b) * 0.32} rx={r * 0.3} fill="white" opacity={0.13} />
+        {[[o, o], [s - o, o], [o, s - o], [s - o, s - o]].map(([dx, dy], k) => (
+          <circle key={k} cx={x + dx} cy={y + dy} r={bolt} fill="#d9d5ee" stroke="#141122" strokeWidth={s * 0.012} />
+        ))}
+        {markAt(c.light, 0.95)}
+      </g>
+    );
+  }
+
+  // gem
+  const t = s * 0.24; // depth of the bevelled facets
+  const poly = (pts: number[][]) => pts.map(([px, py]) => `${x + px},${y + py}`).join(' ');
+  const star = (cx: number, cy: number, k: number) =>
+    `M ${cx} ${cy - k} Q ${cx} ${cy} ${cx + k} ${cy} Q ${cx} ${cy} ${cx} ${cy + k} Q ${cx} ${cy} ${cx - k} ${cy} Q ${cx} ${cy} ${cx} ${cy - k} Z`;
+  return (
+    <g pointerEvents="none">
+      <rect x={x} y={y} width={s} height={s} rx={s * 0.1} fill={c.primary} />
+      <polygon points={poly([[0, 0], [s, 0], [s - t, t], [t, t]])} fill={c.light} opacity={0.95} />
+      <polygon points={poly([[0, 0], [t, t], [t, s - t], [0, s]])} fill="white" opacity={0.18} />
+      <polygon points={poly([[s, 0], [s, s], [s - t, s - t], [s - t, t]])} fill="black" opacity={0.2} />
+      <polygon points={poly([[0, s], [t, s - t], [s - t, s - t], [s, s]])} fill="black" opacity={0.38} />
+      <rect x={x + t} y={y + t} width={s - 2 * t} height={s - 2 * t} fill={`url(#${prefix}gem-${player})`} />
+      <rect x={x} y={y} width={s} height={s} rx={s * 0.1} fill="none" stroke={c.dark} strokeWidth={s * 0.04} />
+      <path d={star(x + s * 0.34, y + s * 0.33, s * 0.11)} fill="white" opacity={0.95} />
+      {markAt('white', 0.6, 0)}
+    </g>
+  );
+};
+
 // Gradients, patterns and filters shared by the board and the skin previews
 export const BoardDefs: React.FC = () => (
   <defs>
-    {([1, 2] as Player[]).map(p => (
-      <React.Fragment key={p}>
-        <CandyDefs player={p} />
-        <linearGradient id={`bevel-${p}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor={PLAYER_COLORS[p].light} stopOpacity={0.55} />
-          <stop offset="0.5" stopColor={PLAYER_COLORS[p].primary} stopOpacity={0} />
-          <stop offset="1" stopColor={PLAYER_COLORS[p].dark} stopOpacity={0.6} />
-        </linearGradient>
-        <radialGradient id={`gem-${p}`} cx="0.35" cy="0.3" r="0.9">
-          <stop offset="0" stopColor="white" stopOpacity={0.95} />
-          <stop offset="0.25" stopColor={PLAYER_COLORS[p].light} />
-          <stop offset="0.7" stopColor={PLAYER_COLORS[p].primary} />
-          <stop offset="1" stopColor={PLAYER_COLORS[p].dark} />
-        </radialGradient>
-        <filter id={`neon-${p}`} x="-50%" y="-50%" width="200%" height="200%">
-          <feDropShadow dx="0" dy="0" stdDeviation="2.5" floodColor={PLAYER_COLORS[p].primary} floodOpacity={0.9} />
-        </filter>
-      </React.Fragment>
-    ))}
-    <pattern id="carbon" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-      <rect width="6" height="6" fill="#0f172a" />
-      <rect width="3" height="6" fill="#1e293b" />
-    </pattern>
+    <SkinDefs unit={C} />
     <radialGradient id="core-fill" cx="0.5" cy="0.5" r="0.7">
       <stop offset="0" stopColor="#ffd23f" stopOpacity={0.4} />
       <stop offset="1" stopColor="#ff9d00" stopOpacity={0.14} />
@@ -181,14 +282,11 @@ export const PieceShape: React.FC<{
 
   const body = {
     classic: { fill: colors.dark, opacity: 1 },
-    glass: { fill: colors.primary, opacity: 0.42 },
-    neon: { fill: colors.dark, opacity: 0.55 },
-    carbon: { fill: 'url(#carbon)', opacity: 1 },
+    glass: { fill: colors.primary, opacity: 0.35 },
+    neon: { fill: '#0b0628', opacity: 1 },
+    carbon: { fill: '#141122', opacity: 1 },
     gem: { fill: colors.dark, opacity: 1 },
   }[skin];
-  const inner = (x: number, y: number, inset: number) => ({
-    x: x * C + G + inset, y: y * C + G + inset, width: C - 2 * G - 2 * inset, height: C - 2 * G - 2 * inset,
-  });
 
   return (
     <g className={`piece-drop ${isLast ? 'piece-last' : ''}`} style={{ ['--glow' as string]: colors.glow }}>
@@ -208,30 +306,8 @@ export const PieceShape: React.FC<{
       {/* Per-square detail so individual squares stay readable */}
       {cells.map(({ x, y }) => (
         <g key={`b-${x}-${y}`} pointerEvents="none">
-          {skin === 'classic' && <CandyBlock x={x * C + G + 1} y={y * C + G + 1} s={C - 2 * G - 2} player={p} mark={false} />}
-          {skin === 'glass' && (
-            <>
-              <rect {...inner(x, y, 2)} rx={R - 1} fill="none" stroke={colors.light} strokeWidth={1.5} strokeOpacity={0.8} />
-              <path d={`M ${x * C + 8} ${y * C + 20} Q ${x * C + 9} ${y * C + 9} ${x * C + 20} ${y * C + 8}`} fill="none" stroke="white" strokeWidth={2.5} strokeLinecap="round" opacity={0.6} />
-            </>
-          )}
-          {skin === 'neon' && (
-            <rect {...inner(x, y, 3)} rx={R - 2} fill="none" stroke={colors.primary} strokeWidth={2.5} filter={`url(#neon-${p})`} />
-          )}
-          {skin === 'carbon' && (
-            <rect {...inner(x, y, 1.5)} rx={R - 1} fill="none" stroke={colors.primary} strokeWidth={3} />
-          )}
-          {skin === 'gem' && (
-            <>
-              <rect {...inner(x, y, 1)} rx={R - 1} fill={`url(#gem-${p})`} />
-              <path d={`M ${x * C + G + 1} ${y * C + G + 1} L ${x * C + C - G - 1} ${y * C + C - G - 1} M ${x * C + C - G - 1} ${y * C + G + 1} L ${x * C + G + 1} ${y * C + C - G - 1}`}
-                stroke="white" strokeWidth={0.8} opacity={0.25} />
-              <rect {...inner(x, y, 9)} rx={2} fill="none" stroke="white" strokeWidth={0.8} opacity={0.35} />
-            </>
-          )}
-          <PlayerMark player={p} cx={x * C + C / 2} cy={y * C + C / 2 + (skin === 'classic' ? 1.5 : 0)} r={5}
-            color={skin === 'neon' || skin === 'carbon' ? colors.light : skin === 'classic' ? colors.dark : 'white'}
-            opacity={skin === 'classic' ? 0.4 : 0.55} />
+          <SkinBlock x={x * C + G + 1} y={y * C + G + 1} s={C - 2 * G - 2} player={p} skin={skin} mark={skin !== 'classic'} />
+          {skin === 'classic' && <PlayerMark player={p} cx={x * C + C / 2} cy={y * C + C / 2 + 1.5} r={5} color={colors.dark} opacity={0.4} />}
         </g>
       ))}
       {ownedBridges.map(({ x, y }) => (
@@ -520,7 +596,7 @@ const Board: React.FC<BoardProps> = ({
               if (isValid && !bridge) {
                 return (
                   <g key={`p-${i}`} className={staged ? '' : 'preview-valid'} opacity={staged ? 1 : 0.75}>
-                    <CandyBlock x={x * C + G} y={y * C + G} s={C - 2 * G} player={currentPlayer} />
+                    <SkinBlock x={x * C + G} y={y * C + G} s={C - 2 * G} player={currentPlayer} skin={skin} />
                     {staged && <rect x={x * C + G - 1} y={y * C + G - 1} width={C - 2 * G + 2} height={C - 2 * G + 2} rx={R + 2}
                       fill="none" stroke="white" strokeWidth={2.5} />}
                   </g>

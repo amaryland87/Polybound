@@ -1,7 +1,8 @@
 import React from 'react';
 import { Piece, Player } from '../types';
 import { PLAYER_COLORS } from '../constants';
-import { CandyBlock, CandyDefs } from './Board';
+import { SkinBlock, SkinDefs } from './Board';
+import type { SkinId } from '../utils/cosmetics';
 
 interface PieceTrayProps {
   player: Player;
@@ -12,10 +13,11 @@ interface PieceTrayProps {
   onPiecePointerDown: (piece: Piece, e: React.PointerEvent) => void; // starts a drag onto the board
   disabled: boolean;
   label: string;
+  skin?: SkinId;
 }
 
-export const PieceGlyph: React.FC<{ piece: Piece; player: Player; size?: number; highlight?: boolean }> = ({
-  piece, player, size = 44,
+export const PieceGlyph: React.FC<{ piece: Piece; player: Player; size?: number; highlight?: boolean; skin?: SkinId }> = ({
+  piece, player, size = 44, skin = 'classic',
 }) => {
   const colors = PLAYER_COLORS[player];
   const w = Math.max(...piece.shape.map(p => p.x)) + 1;
@@ -26,20 +28,20 @@ export const PieceGlyph: React.FC<{ piece: Piece; player: Player; size?: number;
   const offY = ((span - h) * unit) / 2;
   return (
     <svg viewBox={`-0.5 -0.5 ${span * unit + 1} ${span * unit + 1}`} width={size} height={size} aria-hidden className="overflow-visible">
-      <defs><CandyDefs player={player} prefix="g" /></defs>
+      <defs><SkinDefs prefix="g" unit={unit} /></defs>
       {piece.shape.map((c, i) => (
         c.bridge ? (
           <rect key={i} x={offX + c.x * unit + 0.8} y={offY + c.y * unit + 0.8} width={unit - 1.6} height={unit - 1.6} rx={2.2}
             fill={colors.light} fillOpacity={0.35} stroke={colors.dark} strokeWidth={1.1} strokeDasharray="2 1.3" />
         ) : (
-          <CandyBlock key={i} x={offX + c.x * unit + 0.3} y={offY + c.y * unit + 0.3} s={unit - 0.6} player={player} prefix="g" />
+          <SkinBlock key={i} x={offX + c.x * unit + 0.3} y={offY + c.y * unit + 0.3} s={unit - 0.6} player={player} skin={skin} prefix="g" />
         )
       ))}
     </svg>
   );
 };
 
-const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selectedPieceId, onSelectPiece, onPiecePointerDown, disabled, label }) => {
+const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selectedPieceId, onSelectPiece, onPiecePointerDown, disabled, label, skin }) => {
   const colors = PLAYER_COLORS[player];
   const squaresLeft = pieces.reduce((acc, p) => acc + p.size, 0);
 
@@ -75,7 +77,7 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
                 ${isSelected ? 'selected' : ''}
                 ${fits ? '' : 'opacity-35 grayscale'}`}
             >
-              <PieceGlyph piece={piece} player={player} highlight={isSelected} size={48} />
+              <PieceGlyph piece={piece} player={player} highlight={isSelected} size={48} skin={skin} />
               <span className="absolute -bottom-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full font-display text-[11px] leading-[18px] text-white bg-[#4a3fd0] shadow-[0_2px_0_#2a1f8f,inset_0_1px_0_rgba(255,255,255,0.35)]">{piece.size}</span>
               {isBridge && (
                 <span className="absolute -top-1.5 -left-1 font-display text-[9px] px-1.5 leading-[14px] rounded-full text-white bg-gradient-to-b from-[#c29cff] to-[#8152ff] shadow-[0_2px_0_#4c24b8]">BRIDGE</span>
