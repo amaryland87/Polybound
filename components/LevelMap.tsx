@@ -1,6 +1,14 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { LEVEL_COUNT, WORLDS, getLevel } from '../utils/levels';
+import { prefersReducedMotion } from '../utils/native';
 import { WORLD_PALETTES, WorldBackdrop } from './MapScenery';
+
+export interface LevelUpAnim {
+  from: number;          // 0-based level index just completed
+  to: number;            // 0-based next level index unlocked
+  stars: number;         // stars earned on `from`
+  autoOpenNext?: boolean; // whether to open LevelIntro for `to` right after arriving
+}
 
 const GAP = 104;         // vertical space between levels, in pixels
 const WORLD_GAP = 86;    // extra space between worlds for the cloud-bank transition
@@ -22,19 +30,44 @@ const bandBottom = (w: number, height: number) =>
 const xOf = (i: number, w: number) =>
   w / 2 + Math.min(86, w * 0.225) * Math.sin(i * 0.62 - 0.35);
 
+// Cubic Bézier control points for Catmull-Rom segment i → i+1
+function segmentControls(points: { x: number; y: number }[], i: number) {
+  const p0 = points[i - 1] ?? points[i];
+  const p1 = points[i];
+  const p2 = points[i + 1] ?? p1;
+  const p3 = points[i + 2] ?? p2;
+  const c1 = { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 };
+  const c2 = { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 };
+  return { p1, c1, c2, p2 };
+}
+
 // Smooth road through the level points (Catmull-Rom as cubic curves)
 function road(points: { x: number; y: number }[]): string {
   if (points.length === 0) return '';
   let d = `M ${points[0].x} ${points[0].y}`;
   for (let i = 0; i < points.length - 1; i++) {
-    const p0 = points[i - 1] ?? points[i];
-    const p1 = points[i];
-    const p2 = points[i + 1];
-    const p3 = points[i + 2] ?? p2;
-    d += ` C ${p1.x + (p2.x - p0.x) / 6} ${p1.y + (p2.y - p0.y) / 6}, ${p2.x - (p3.x - p1.x) / 6} ${p2.y - (p3.y - p1.y) / 6}, ${p2.x} ${p2.y}`;
+    const { c1, c2, p2 } = segmentControls(points, i);
+    d += ` C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${p2.x} ${p2.y}`;
   }
   return d;
 }
+
+function segmentPath(points: { x: number; y: number }[], i: number): string {
+  if (i < 0 || i >= points.length - 1) return '';
+  const { p1, c1, c2, p2 } = segmentControls(points, i);
+  return `M ${p1.x} ${p1.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${p2.x} ${p2.y}`;
+}
+
+function pointOnSegment(points: { x: number; y: number }[], i: number, t: number): { x: number; y: number } {
+  const { p1, c1, c2, p2 } = segmentControls(points, i);
+  const u = 1 - t;
+  return {
+    x: u * u * u * p1.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * p2.x,
+    y: u * u * u * p1.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * p2.y,
+  };
+}
+
+const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 const MiniStar: React.FC<{ on: boolean; center?: boolean }> = ({ on, center }) => (
   <svg
@@ -90,13 +123,19 @@ interface LevelMapProps {
   stars: Record<number, number>;
   onPick: (index: number) => void;
   onWorldChange?: (worldIndex: number) => void;
+  levelUpAnim?: LevelUpAnim | null;
+  onLevelUpDone?: () => void;
 }
 
-const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChange }) => {
+const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChange, levelUpAnim, onLevelUpDone }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const nodeRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [w, setW] = useState(390);
   const lastWorldRef = useRef<number>(-1);
+  const [animState, setAnimState] = useState<{
+    phase: 'burst' | 'travel' | 'arrive';
+    progress: number;
+  } | null>(null);
   const current = Math.min(cleared, LEVEL_COUNT - 1);
   const height = PAD_TOP + (LEVEL_COUNT - 1) * GAP + (WORLD_COUNT - 1) * WORLD_GAP + PAD_BOTTOM;
 
@@ -109,13 +148,13 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
     return () => ro.disconnect();
   }, []);
 
-  // Open centered on the current level (placed comfortably in the lower-middle foreground)
+  // Open centered on the current level (or the completed level when playing the level-up travel animation)
   useEffect(() => {
     const el = scrollRef.current;
-    if (el) {
-      el.scrollTop = yOf(current) - el.clientHeight * 0.62;
-    }
-  }, [current]);
+    if (!el) return;
+    const targetIdx = levelUpAnim ? levelUpAnim.from : current;
+    el.scrollTop = yOf(targetIdx) - el.clientHeight * 0.62;
+  }, [current, levelUpAnim]);
 
   // 60fps scroll-driven 3D horizon foreshortening + parallax + active world tracking
   useEffect(() => {
@@ -188,7 +227,68 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
     [w]
   );
   const path = useMemo(() => road(points), [points]);
-  const donePath = useMemo(() => (current > 0 ? road(points.slice(0, current + 1)) : ''), [points, current]);
+
+  // Run the celebratory level-up travel animation from `from` → `to`
+  useEffect(() => {
+    if (!levelUpAnim) {
+      setAnimState(null);
+      return;
+    }
+    const reduced = prefersReducedMotion();
+    const burstMs = reduced ? 60 : 380;
+    const travelMs = reduced ? 120 : 1050;
+    const arriveMs = reduced ? 160 : 720;
+    const totalMs = burstMs + travelMs + arriveMs;
+    const startTime = performance.now();
+    let raf = 0;
+
+    const tick = (now: number) => {
+      const elapsed = now - startTime;
+      const el = scrollRef.current;
+
+      if (elapsed < burstMs) {
+        setAnimState({ phase: 'burst', progress: 0 });
+      } else if (elapsed < burstMs + travelMs) {
+        const raw = (elapsed - burstMs) / travelMs;
+        const p = easeInOutCubic(Math.min(1, Math.max(0, raw)));
+        setAnimState({ phase: 'travel', progress: p });
+        if (el) {
+          const pos = pointOnSegment(points, levelUpAnim.from, p);
+          el.scrollTop = pos.y - el.clientHeight * 0.62;
+        }
+      } else if (elapsed < totalMs) {
+        setAnimState({ phase: 'arrive', progress: 1 });
+        if (el) {
+          el.scrollTop = yOf(levelUpAnim.to) - el.clientHeight * 0.62;
+        }
+      } else {
+        setAnimState(null);
+        onLevelUpDone?.();
+        return;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [levelUpAnim, points, onLevelUpDone]);
+
+  // While traveling from `from` → `to`, hold the static golden path at `from` and trace the new segment live
+  const staticDoneEnd = levelUpAnim && animState && animState.phase !== 'arrive'
+    ? Math.max(0, levelUpAnim.from)
+    : current;
+  const donePath = useMemo(
+    () => (staticDoneEnd > 0 ? road(points.slice(0, staticDoneEnd + 1)) : ''),
+    [points, staticDoneEnd]
+  );
+  const animSegment = useMemo(
+    () => (levelUpAnim ? segmentPath(points, levelUpAnim.from) : ''),
+    [points, levelUpAnim]
+  );
+  const travelerPos = useMemo(() => {
+    if (!levelUpAnim || !animState) return null;
+    return pointOnSegment(points, levelUpAnim.from, animState.progress);
+  }, [points, levelUpAnim, animState]);
 
   return (
     <div
@@ -324,7 +424,72 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
               />
             </>
           )}
+          {/* 9. Animated newly-unlocked golden path segment during level-up travel */}
+          {animSegment && animState && animState.phase === 'travel' && (
+            <>
+              <path
+                d={animSegment}
+                pathLength={100}
+                fill="none"
+                stroke="#f59e0b"
+                strokeWidth={22}
+                strokeLinecap="round"
+                strokeDasharray="100"
+                strokeDashoffset={100 * (1 - animState.progress)}
+              />
+              <path
+                d={animSegment}
+                pathLength={100}
+                fill="none"
+                stroke="url(#poly-road-done)"
+                strokeWidth={15}
+                strokeLinecap="round"
+                strokeDasharray="100"
+                strokeDashoffset={100 * (1 - animState.progress)}
+              />
+            </>
+          )}
         </svg>
+
+        {/* Glowing Player Traveler Token gliding up the curve during level-up animation */}
+        {travelerPos && animState && levelUpAnim && (
+          <div
+            className="absolute z-[8] pointer-events-none"
+            style={{ left: travelerPos.x, top: travelerPos.y }}
+            aria-live="polite"
+          >
+            {animState.phase === 'travel' && (
+              <div className="relative -translate-x-1/2 -translate-y-1/2">
+                <span className="absolute -inset-4 rounded-full bg-[#ffd93d]/55 blur-[8px]" />
+                <span
+                  className="relative w-12 h-12 rounded-full flex items-center justify-center border-[3.5px] border-white"
+                  style={{
+                    background: 'linear-gradient(180deg, #fff6a8 0%, #ffb703 65%, #e67700 100%)',
+                    boxShadow: '0 6px 0 #a35200, 0 12px 24px rgba(30, 12, 80, 0.45)',
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" className="w-6 h-6 text-white drop-shadow-[0_1.5px_0_rgba(140,60,0,0.6)]" aria-hidden>
+                    <path d="M12 2l2.7 6.3L21 11l-6.3 2.7L12 20l-2.7-6.3L3 11l6.3-2.7L12 2z" fill="currentColor" />
+                  </svg>
+                </span>
+              </div>
+            )}
+            {animState.phase === 'arrive' && (
+              <div className="relative -translate-x-1/2 -translate-y-1/2 flex flex-col items-center">
+                <span className="map-ping absolute -inset-10 rounded-full border-[5px] border-[#ffd93d]" />
+                <span
+                  className="pop-in -translate-y-16 px-4 py-1.5 rounded-full font-display text-[15px] text-[#6b3800] whitespace-nowrap border-2 border-white"
+                  style={{
+                    background: 'linear-gradient(180deg, #fff59d, #ffbe0b)',
+                    boxShadow: '0 4px 0 #b86200, 0 10px 22px rgba(25, 10, 75, 0.35)',
+                  }}
+                >
+                  ★ LEVEL {levelUpAnim.to + 1} UNLOCKED!
+                </span>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* 3D Perspective-Tilted Cylindrical Game-Token Level Stops */}
         {points.map((p, i) => {

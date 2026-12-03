@@ -7,16 +7,19 @@ const PauseModal: React.FC<{
   online: boolean;
   sound: boolean;
   onSound: (on: boolean) => void;
+  music: boolean;
+  onMusic: (on: boolean) => void;
   hints: boolean;
   onHints: (on: boolean) => void;
   onRules: () => void;
   onMenu: () => void;
   onClose: () => void;
-}> = ({ online, sound, onSound, hints, onHints, onRules, onMenu, onClose }) => (
+}> = ({ online, sound, onSound, music, onMusic, hints, onHints, onRules, onMenu, onClose }) => (
   <Modal title={online ? 'Menu' : 'Paused'} onClose={onClose}>
     <div className="space-y-3">
       <button onClick={onClose} className="btn3d btn-green shine w-full py-3 rounded-2xl font-display text-2xl">RESUME</button>
       <Toggle label="Sound & vibration" detail="Effects, chimes and phone buzzes" on={sound} onChange={onSound} />
+      <Toggle label="Calming music" detail="Soft ambient melody in the background" on={music} onChange={onMusic} />
       <Toggle label="Move hints" detail="Show where your pieces can connect" on={hints} onChange={onHints} />
       <button onClick={onRules} className="btn3d btn-white w-full py-3 rounded-2xl font-display text-lg">How to play</button>
       <button onClick={onMenu} className="btn3d btn-indigo w-full py-3 rounded-2xl font-display text-lg">
