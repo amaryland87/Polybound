@@ -29,6 +29,7 @@ interface BoardProps {
   invalid: InvalidReason | null; // why the preview doesn't fit, to point at the problem
   gain: MoveGain | null;         // what the preview would score
   lastPlacement: PlacedPiece | null;
+  recent?: PlacedPiece[]; // the opponent's last few placements, oldest first, outlined so they're easy to spot
   anchors: Point[] | null;
   threats: { gap: Point; owner: Player }[] | null;
   effects: BoardEffect[];
@@ -40,7 +41,11 @@ interface BoardProps {
   onHover: (cell: Point | null) => void;
   onStage: (pivot: Point) => void;
   onRotate: () => void;
+  onDrop?: () => void; // a drag on the board ended
 }
+
+// How far above the finger a piece rides while it's dragged by touch, in CSS pixels
+export const TOUCH_LIFT = 56;
 
 export const C = 40;     // cell size in SVG units
 const G = 2.5;    // inset from each cell edge
@@ -372,6 +377,7 @@ const Board: React.FC<BoardProps> = ({
   invalid,
   gain,
   lastPlacement,
+  recent = [],
   anchors,
   threats,
   effects,
@@ -383,9 +389,10 @@ const Board: React.FC<BoardProps> = ({
   onHover,
   onStage,
   onRotate,
+  onDrop,
 }) => {
   // Active drag of the piece on the board. `fresh` means this press just set the piece down.
-  const dragRef = useRef<{ pointerId: number; startCell: Point; startOrigin: Point; moved: boolean; fresh: boolean } | null>(null);
+  const dragRef = useRef<{ pointerId: number; startCell: Point; startOrigin: Point; moved: boolean; fresh: boolean; lift: number } | null>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const colors = PLAYER_COLORS[currentPlayer];
   const n = board.length;
@@ -407,9 +414,12 @@ const Board: React.FC<BoardProps> = ({
     if (!cell) return;
     const onPiece = staged && previewOrigin &&
       selectedPiece.shape.some(c => c.x + previewOrigin.x === cell.x && c.y + previewOrigin.y === cell.y);
-    const startOrigin = onPiece ? previewOrigin : originAround(selectedPiece.shape, cell, n);
+    // A fresh touch puts the piece above the finger so it isn't hidden under it
+    const lift = !onPiece && e.pointerType === 'touch' ? TOUCH_LIFT : 0;
+    const target = lift ? cellFromPoint(svgRef.current, e.clientX, e.clientY - lift, true)! : cell;
+    const startOrigin = onPiece ? previewOrigin : originAround(selectedPiece.shape, target, n);
     if (!onPiece) onStage(pivotOf(selectedPiece.shape, startOrigin));
-    dragRef.current = { pointerId: e.pointerId, startCell: cell, startOrigin, moved: false, fresh: !onPiece };
+    dragRef.current = { pointerId: e.pointerId, startCell: cell, startOrigin, moved: false, fresh: !onPiece, lift };
     svgRef.current?.setPointerCapture(e.pointerId);
   };
 
@@ -435,6 +445,7 @@ const Board: React.FC<BoardProps> = ({
     dragRef.current = null;
     // Tapping the piece without moving it rotates it
     if (!drag.moved && !drag.fresh) onRotate();
+    else onDrop?.();
   };
 
   const previewCells = selectedPiece && previewOrigin
@@ -549,6 +560,30 @@ const Board: React.FC<BoardProps> = ({
             skin={skin}
           />
         ))}
+
+        {/* The opponent's last few moves: outlined, newest strongest, numbered 1 (latest) to 3 */}
+        {recent.length > 0 && (
+          <g pointerEvents="none">
+            {recent.map((piece, i) => {
+              const age = recent.length - 1 - i; // 0 is the latest
+              const cells = ownedCells(piece, board);
+              if (!cells.length) return null;
+              const owner = PLAYER_COLORS[piece.playerId];
+              const first = cells.reduce((a, c) => (c.y < a.y || (c.y === a.y && c.x < a.x) ? c : a));
+              return (
+                <g key={`rc-${piece.instanceId}`} opacity={[1, 0.6, 0.35][age]} className="fade-in">
+                  {cells.map(({ x, y }) => (
+                    <rect key={`${x}-${y}`} x={x * C + 1} y={y * C + 1} width={C - 2} height={C - 2} rx={R + 1}
+                      fill="none" stroke="white" strokeWidth={2.5} strokeDasharray={age ? '4 3' : undefined} />
+                  ))}
+                  <circle cx={first.x * C + 6} cy={first.y * C + 6} r={8} fill={owner.dark} stroke="white" strokeWidth={1.5} />
+                  <text x={first.x * C + 6} y={first.y * C + 10} textAnchor="middle" fontFamily="'Lilita One', sans-serif"
+                    fontSize={11} fill="white">{age + 1}</text>
+                </g>
+              );
+            })}
+          </g>
+        )}
 
         {/* Double points badge on the Core's corner */}
         <g pointerEvents="none" transform={`translate(${cs + csSize} ${cs})`}>

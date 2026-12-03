@@ -4,7 +4,7 @@ import { PLAYER_COLORS } from './constants';
 import {
   rotatePiece, flipPiece, normalizeShape, isValidMove, applyMove, createInitialState, finishGame,
   canPlacePiece, getAnchors, hasPlaced, opponentOf, clampOrigin, originAround, pivotOf, ownedCells, isInCore, withScores,
-  explainInvalid, moveGain, bridgedSquares, enclosureThreats, InvalidReason,
+  explainInvalid, moveGain, bridgedSquares, findAllValidMoves, enclosureThreats, InvalidReason,
 } from './utils/gameLogic';
 import { AIDifficulty, AIProfile, AI_PROFILES } from './utils/aiLogic';
 import { requestAIMove, requestReview } from './utils/aiClient';
@@ -21,7 +21,7 @@ import { Miss, startingBoard, startingHand, replay } from './utils/review';
 import { LESSONS, lessonState, applyLessonMove } from './utils/lessons';
 import { connect, Link, normalizeCode, CODE_LENGTH } from './utils/online';
 import { NetMessage, applyRemoteMove } from './utils/netProtocol';
-import Board, { BoardEffect, cellFromPoint } from './components/Board';
+import Board, { BoardEffect, cellFromPoint, TOUCH_LIFT } from './components/Board';
 import PieceTray, { PieceGlyph } from './components/PieceTray';
 import RulesModal from './components/RulesModal';
 import Landing, { OnlineLobby, modeLabel, recordText } from './components/Landing';
@@ -32,7 +32,6 @@ import SettingsModal from './components/SettingsModal';
 import PauseModal from './components/PauseModal';
 
 // On touch screens the finger hides whatever is under it, so a dragged piece is held this far above it
-const TOUCH_LIFT = 56;
 // The AI waits at least this long so its move doesn't appear instantly
 const AI_MIN_DELAY = 650;
 
@@ -191,8 +190,41 @@ const App: React.FC = () => {
   );
 
   const bridged = useMemo(() => bridgedSquares(gameState.placedHistory, gameState.board), [gameState.placedHistory, gameState.board]);
+
+  // The opponent's last three placements, oldest first (lesson setup pieces don't count)
+  const recentMoves = useMemo(() => {
+    if (gameState.gameOver) return [];
+    const them = opponentOf(localPlayer ?? gameState.currentPlayer);
+    return gameState.placedHistory.filter(p => p.playerId === them && !p.instanceId.startsWith('lesson-')).slice(-3);
+  }, [gameState.placedHistory, gameState.currentPlayer, gameState.gameOver, localPlayer]);
+
+  // How many placements the player to move has left, to warn before they run out and get skipped
+  const movesLeft = useMemo(() => {
+    if (!humanCanAct || inLesson || isFirstMove) return null;
+    return findAllValidMoves(gameState.currentPlayer, currentPieces, gameState.board, gameState.placedHistory).length;
+  }, [humanCanAct, inLesson, isFirstMove, gameState.currentPlayer, currentPieces, gameState.board, gameState.placedHistory]);
   const currentMoveIsValid = !!(selectedPiece && previewOrigin && humanCanAct &&
     isValidMove(selectedPiece.shape, previewOrigin, gameState.currentPlayer, gameState.board, isFirstMove, bridged));
+
+  // After a drag, a piece dropped just off a legal spot slides to the nearest one within two squares
+  const snapRef = useRef<() => void>(() => {});
+  snapRef.current = () => {
+    if (!selectedPiece || !placement || !previewOrigin || currentMoveIsValid) return;
+    const n = gameState.board.length;
+    const offsets: Point[] = [];
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (dx || dy) offsets.push({ x: dx, y: dy });
+    offsets.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
+    for (const o of offsets) {
+      const origin = { x: previewOrigin.x + o.x, y: previewOrigin.y + o.y };
+      const w = Math.max(...selectedPiece.shape.map(c => c.x)), h = Math.max(...selectedPiece.shape.map(c => c.y));
+      if (origin.x < 0 || origin.y < 0 || origin.x + w >= n || origin.y + h >= n) continue;
+      if (isValidMove(selectedPiece.shape, origin, gameState.currentPlayer, gameState.board, isFirstMove, bridged)) {
+        setPlacement(pivotOf(selectedPiece.shape, origin));
+        return;
+      }
+    }
+  };
+  const snapAfterDrop = useCallback(() => requestAnimationFrame(() => snapRef.current()), []);
 
   // Why the preview doesn't fit, or what it would score if it does
   const invalidReason = useMemo(() => {
@@ -674,6 +706,7 @@ const App: React.FC = () => {
       setTrayDrag(null);
       // A drop on the board leaves the piece staged there; anywhere else it stays in hand
       if (ev.type === 'pointercancel') setPlacement(null);
+      else snapAfterDrop();
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onEnd);
@@ -1077,6 +1110,7 @@ const App: React.FC = () => {
             invalid={invalidReason}
             gain={previewGain}
             lastPlacement={gameState.lastPlacement}
+            recent={recentMoves}
             anchors={showHints ? anchors : null}
             threats={threats}
             effects={effects}
@@ -1088,7 +1122,14 @@ const App: React.FC = () => {
             onHover={setHoverCell}
             onStage={setPlacement}
             onRotate={handleRotate}
+            onDrop={snapAfterDrop}
           />
+
+          {movesLeft !== null && movesLeft > 0 && movesLeft <= 3 && !toast && (
+            <div role="status" className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 px-3 py-1 rounded-full font-display text-[13px] whitespace-nowrap text-[#4a2a00] bg-gradient-to-b from-[#ffe27a] to-[#ffb800] shadow-[0_3px_0_#a86a00] fade-in">
+              ⚠ Only {movesLeft} {movesLeft === 1 ? 'move' : 'moves'} left, then your turns are skipped
+            </div>
+          )}
 
           {toast && (
             <div key={toast.key} className="toast panel-light absolute top-4 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full z-30 font-display text-[15px] whitespace-nowrap" aria-hidden>
