@@ -1,6 +1,6 @@
 # Polybound
 
-A tactical two-player polyomino game on a 14×14 grid. Play a friend on the same screen, a friend online, an AI (Easy, Medium, Hard), climb a ladder of seven AI rivals, or take on the daily mini challenge. New players can start with a five-lesson interactive tutorial.
+A tactical two-player polyomino game on a 14×14 grid. Play a friend on the same screen, a friend online, an AI (Easy, Medium, Hard), climb a ladder of seven AI rivals, or take on the daily mini challenge. New players can start with a six-lesson interactive tutorial.
 
 ## Run locally
 

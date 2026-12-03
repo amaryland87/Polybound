@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LESSONS, applyLessonMove, lessonState } from '../utils/lessons';
-import { findAllValidMoves } from '../utils/gameLogic';
+import { findAllValidMoves, getAnchors, isValidMove } from '../utils/gameLogic';
 
 describe.each(LESSONS.map((lesson, i) => [i + 1, lesson] as const))('lesson %i', (_n, lesson) => {
   const state = lessonState(lesson);
@@ -22,5 +22,21 @@ describe.each(LESSONS.map((lesson, i) => [i + 1, lesson] as const))('lesson %i',
     const next = applyLessonMove(state, move.piece, move.origin);
     expect(next.currentPlayer).toBe(1);
     expect(next.gameOver).toBe(false);
+  });
+});
+
+describe('bridge squares lesson', () => {
+  const lesson = LESSONS.find(l => l.title === 'Bridge squares never connect')!;
+  const state = lessonState(lesson);
+
+  it('offers no connection at the corners of the bridge squares', () => {
+    const anchors = getAnchors(1, state.board, state.placedHistory).map(p => `${p.x},${p.y}`);
+    expect(anchors).not.toContain('5,10');
+    expect(anchors).not.toContain('7,7');
+    expect(anchors).toContain('4,7');
+    expect(anchors).toContain('8,10');
+    expect(findAllValidMoves(1, state.player1Pieces, state.board, state.placedHistory)
+      .some(m => m.origin.x === 5 && m.origin.y === 10 && m.piece.id === '1-1')).toBe(false);
+    expect(isValidMove([{ x: 0, y: 0 }], { x: 4, y: 7 }, 1, state.board, false)).toBe(true);
   });
 });
