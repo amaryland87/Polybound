@@ -16,8 +16,9 @@ const Preview: React.FC<{ skin: SkinId; theme: Theme }> = ({ skin, theme }) => {
   ];
   for (const p of pieces) for (const c of p.shape) board[c.y + p.origin.y][c.x + p.origin.x] = p.playerId;
   return (
-    <svg viewBox={`0 0 ${4 * C} ${3 * C}`} className="w-full h-auto rounded-xl" aria-hidden
-      style={{ background: `linear-gradient(145deg, ${theme.frame[0]}, ${theme.frame[1]})` }}>
+    <svg viewBox={`-6 -6 ${4 * C + 12} ${3 * C + 12}`} className="w-full h-auto rounded-xl" aria-hidden
+      style={{ background: `linear-gradient(180deg, ${theme.frame[0]}, ${theme.frame[1]})`, boxShadow: `0 3px 0 ${theme.lip}` }}>
+      <rect x={-1} y={-1} width={4 * C + 2} height={3 * C + 2} rx={10} fill={theme.well} />
       <BoardDefs />
       {Array.from({ length: 12 }, (_, i) => (
         <rect key={i} x={(i % 4) * C + 2.5} y={Math.floor(i / 4) * C + 2.5} width={C - 5} height={C - 5} rx={6} fill={theme.cell} stroke={theme.cellStroke} />
@@ -31,13 +32,13 @@ const Requirement: React.FC<{ unlock: Unlock; progress: Progress }> = ({ unlock,
   const value = Math.min(unlock.value(progress), unlock.goal);
   return (
     <span className="block">
-      <span className="block text-[10px] text-slate-400 leading-tight">{unlock.label}</span>
+      <span className="block text-[11px] text-slate-200 leading-tight mt-1">{unlock.label}</span>
       {unlock.goal > 1 && (
         <span className="mt-1 flex items-center gap-1.5">
-          <span className="flex-1 h-1 rounded-full bg-white/10 overflow-hidden">
-            <span className="block h-full bg-amber-400" style={{ width: `${(value / unlock.goal) * 100}%` }} />
+          <span className="flex-1 h-2 rounded-full bg-[#1c1552] overflow-hidden">
+            <span className="block h-full rounded-full bg-gradient-to-b from-[#fff071] to-[#ffbe0b]" style={{ width: `${(value / unlock.goal) * 100}%` }} />
           </span>
-          <span className="text-[9px] font-mono text-slate-500">{value}/{unlock.goal}</span>
+          <span className="text-[11px] font-display text-slate-200">{value}/{unlock.goal}</span>
         </span>
       )}
     </span>
@@ -58,12 +59,12 @@ function Grid<T extends { id: string; name: string }>({ items, equipped, progres
         const on = equipped === c.item.id;
         return (
           <button key={c.item.id} disabled={!open} onClick={() => onEquip(c.item.id)} aria-pressed={on}
-            className={`p-2 rounded-2xl border text-left transition-all ${on ? 'border-amber-300 bg-amber-400/10' : open ? 'border-white/10 bg-white/[0.04] hover:bg-white/10' : 'border-white/5 bg-white/[0.02]'}`}>
+            className={`p-2 rounded-2xl text-left transition-all ${on ? 'btn3d btn-yellow' : open ? 'btn3d btn-indigo' : 'well'}`}>
             <span className={`block ${open ? '' : 'saturate-50 opacity-60'}`}>{render(c.item)}</span>
             <span className="flex items-center justify-between mt-1.5">
-              <span className={`font-orbitron text-[11px] ${open ? 'text-white' : 'text-slate-500'}`}>{c.item.name}</span>
-              {on && <span className="text-[9px] font-orbitron text-amber-300">ON</span>}
-              {!open && <svg className="w-3 h-3 text-slate-500" viewBox="0 0 20 20" fill="currentColor" aria-label="Locked"><path fillRule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clipRule="evenodd" /></svg>}
+              <span className={`font-display text-[15px] ${open ? '' : 'text-slate-300'}`}>{c.item.name}</span>
+              {on && <span className="text-[11px] font-display px-1.5 rounded-full bg-white/70 text-[#c27a00]" style={{ textShadow: 'none' }}>ON</span>}
+              {!open && <svg className="w-4 h-4 text-slate-300" viewBox="0 0 20 20" fill="currentColor" aria-label="Locked"><path fillRule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clipRule="evenodd" /></svg>}
             </span>
             {!open && c.unlock && <Requirement unlock={c.unlock} progress={progress} />}
           </button>
@@ -84,7 +85,7 @@ const Locker: React.FC<{
   const unlocked = [...THEMES, ...SKINS].filter(c => isUnlocked(c, progress)).length;
   return (
     <Modal title="Locker" onClose={onClose}>
-      <p className="text-xs text-slate-400 mb-4">Unlock looks by winning, climbing the ladder and keeping your daily streak. {unlocked} of {THEMES.length + SKINS.length} unlocked.</p>
+      <p className="text-[13px] text-slate-200 mb-4 text-center">Unlock looks by winning, climbing the ladder and keeping your daily streak. {unlocked} of {THEMES.length + SKINS.length} unlocked.</p>
       <h3 className="rule-h mb-2">Pieces</h3>
       <Grid items={SKINS} equipped={skin} progress={progress} onEquip={id => onEquip({ skin: id })}
         render={s => <Preview skin={s.id} theme={currentTheme} />} />

@@ -3,18 +3,18 @@ import Modal from './Modal';
 
 const Toggle: React.FC<{ label: string; detail: string; on: boolean; onChange: (on: boolean) => void }> = ({ label, detail, on, onChange }) => (
   <button role="switch" aria-checked={on} onClick={() => onChange(!on)}
-    className="w-full flex items-center justify-between gap-4 p-3 rounded-2xl border border-white/10 bg-white/[0.04] hover:bg-white/10 text-left transition-all">
+    className="well w-full flex items-center justify-between gap-4 p-3 rounded-2xl text-left transition-all hover:brightness-110">
     <span>
-      <span className="block font-orbitron text-xs text-white">{label}</span>
-      <span className="block text-[11px] text-slate-400 mt-0.5">{detail}</span>
+      <span className="block font-display text-[17px] text-white">{label}</span>
+      <span className="block text-[12px] text-slate-300 mt-0.5">{detail}</span>
     </span>
-    <span className={`relative w-11 h-6 shrink-0 rounded-full transition-colors ${on ? 'bg-emerald-500' : 'bg-slate-600'}`} aria-hidden>
-      <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all ${on ? 'left-[22px]' : 'left-0.5'}`} />
+    <span className={`relative w-14 h-8 shrink-0 rounded-full transition-colors shadow-[inset_0_3px_0_rgba(0,0,0,0.2)] ${on ? 'bg-[#2fbf3a]' : 'bg-[#1c1552]'}`} aria-hidden>
+      <span className={`absolute top-1 w-6 h-6 rounded-full bg-gradient-to-b from-white to-[#dfe4ff] shadow-[0_2px_0_#a3aae6] transition-all ${on ? 'left-7' : 'left-1'}`} />
     </span>
   </button>
 );
 
-const linkBtn = 'w-full p-3 rounded-2xl border border-white/10 bg-white/[0.04] hover:bg-white/10 text-left font-orbitron text-xs text-white transition-all';
+const linkBtn = 'btn3d btn-indigo w-full p-3 rounded-2xl text-left font-display text-[17px]';
 
 const SettingsModal: React.FC<{
   sound: boolean;
@@ -27,10 +27,10 @@ const SettingsModal: React.FC<{
   onClose: () => void;
 }> = ({ sound, onSound, hints, onHints, onTutorial, onRules, onLocker, onClose }) => (
   <Modal title="Settings" onClose={onClose}>
-    <div className="space-y-2">
+    <div className="space-y-3">
       <Toggle label="Sound & vibration" detail="Effects, chimes and phone buzzes" on={sound} onChange={onSound} />
       <Toggle label="Move hints" detail="Diamonds where you can connect, and +2 on a piece's last open side" on={hints} onChange={onHints} />
-      <button onClick={onLocker} className={linkBtn}>Locker <span className="text-slate-400 font-sans text-[11px]">· board themes and piece skins</span></button>
+      <button onClick={onLocker} className={linkBtn}>Locker <span className="text-white/75 font-sans font-bold text-[12px]" style={{ textShadow: 'none' }}>· board themes and piece skins</span></button>
       <button onClick={onTutorial} className={linkBtn}>Replay the tutorial</button>
       <button onClick={onRules} className={linkBtn}>How to play</button>
     </div>

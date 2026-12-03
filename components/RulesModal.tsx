@@ -12,12 +12,12 @@ const Mini: React.FC<{ title: string; ok: boolean; core: [number, number][]; cel
           const x = i % 4, y = Math.floor(i / 4);
           const inCore = core.some(([cx, cy]) => cx === x && cy === y);
           return <rect key={i} x={x * U + 1} y={y * U + 1} width={U - 2} height={U - 2} rx={2.5}
-            fill={inCore ? 'rgba(251,191,36,0.22)' : 'rgba(148,163,184,0.1)'} stroke={inCore ? 'rgba(251,191,36,0.6)' : 'none'} strokeWidth={0.6} />;
+            fill={inCore ? 'rgba(255,210,63,0.3)' : 'rgba(28,21,82,0.6)'} stroke={inCore ? '#ffd23f' : 'none'} strokeWidth={0.6} />;
         })}
-        {cells.map(([x, y]) => <rect key={`${x}-${y}`} x={x * U + 1} y={y * U + 1} width={U - 2} height={U - 2} rx={2.5} fill="#ef4444" />)}
+        {cells.map(([x, y]) => <rect key={`${x}-${y}`} x={x * U + 1} y={y * U + 1} width={U - 2} height={U - 2} rx={2.5} fill="#ff3d5a" stroke="#b0102e" strokeWidth={0.8} />)}
         {edge && <line x1={edge[0] * U} y1={edge[1] * U} x2={edge[2] * U} y2={edge[3] * U} stroke={ok ? '#34d399' : '#f87171'} strokeWidth={2.2} strokeLinecap="round" />}
       </svg>
-      <figcaption className={`text-[10px] leading-tight ${ok ? 'text-emerald-300' : 'text-red-300'}`}>{ok ? '✓' : '✗'} {title}</figcaption>
+      <figcaption className={`text-[11px] font-extrabold leading-tight ${ok ? 'text-[#a6f07a]' : 'text-[#ffb3bd]'}`}>{ok ? '✓' : '✗'} {title}</figcaption>
     </figure>
   );
 };
@@ -45,28 +45,29 @@ const RulesModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   }, []);
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md fade-in" onClick={onClose}>
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 pt-8 bg-[#1c1552]/70 backdrop-blur-sm fade-in" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-labelledby="rules-title"
-        className="w-full max-w-lg glass-card p-6 rounded-3xl border border-white/15 max-h-[90vh] overflow-y-auto pop-in" onClick={e => e.stopPropagation()}>
-        <div className="flex justify-between items-center mb-6">
-          <h2 id="rules-title" className="text-2xl font-orbitron font-bold text-white">HOW TO PLAY</h2>
-          <button ref={closeRef} onClick={onClose} className="text-slate-400 hover:text-white" aria-label="Close rules">
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
+        className="relative w-full max-w-lg panel rounded-[28px] max-h-[88vh] flex flex-col pop-in" onClick={e => e.stopPropagation()}>
+        <div className="absolute -top-5 left-1/2 -translate-x-1/2 z-10">
+          <h2 id="rules-title" className="ribbon font-display text-2xl text-white txt-pop whitespace-nowrap">How to Play</h2>
         </div>
-        <div className="space-y-4 text-slate-300 text-sm leading-relaxed">
+        <button ref={closeRef} onClick={onClose} className="btn3d btn-red btn-icon !w-10 !h-10 !rounded-full absolute -top-3 -right-2 z-10" aria-label="Close rules">
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden>
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={4} d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+        <div className="overflow-y-auto p-5 pt-10 sm:p-6 sm:pt-10">
+        <div className="space-y-4 text-slate-100 text-sm leading-relaxed font-semibold">
           <section>
             <h3 className="rule-h">Starting</h3>
-            <p>Your first piece must touch your home row: <span className="text-red-400">Crimson</span> starts on the bottom row, <span className="text-blue-400">Cobalt</span> on the top row.</p>
+            <p>Your first piece must touch your home row: <span className="font-extrabold text-[#ff8a9a]">Crimson</span> starts on the bottom row, <span className="font-extrabold text-[#7cc8ff]">Cobalt</span> on the top row.</p>
           </section>
           <section>
             <h3 className="rule-h">Placement</h3>
             <p>Every new piece must touch one of your own pieces <b>corner to corner</b>, and may not share a side with your own pieces. Diamond markers show where you can connect. Touching your opponent's pieces is always fine.</p>
           </section>
-          <section className="p-3 bg-amber-500/10 border border-amber-500/25 rounded-xl">
-            <h3 className="rule-h text-amber-300">The Core (gold 4×4 in the middle)</h3>
+          <section className="p-3 rounded-2xl bg-[#ffd23f]/15 shadow-[inset_0_0_0_2px_rgba(255,210,63,0.5)]">
+            <h3 className="rule-h !text-[#ffd23f]">The Core (gold 4×4 in the middle)</h3>
             <p className="mb-2"><b>The Core is worth double, and it's the only place your pieces can sit side by side.</b></p>
             <ul className="list-disc pl-5 space-y-1 mb-3">
               <li><b>Double points:</b> every square there scores +1 on top of the usual +1.</li>
@@ -80,10 +81,10 @@ const RulesModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 cells={[[1, 1], [2, 1]]} edge={[2, 1, 2, 2]} />
               <Mini title="Outside" ok={false} core={[]} cells={[[1, 1], [2, 1]]} edge={[2, 1, 2, 2]} />
             </div>
-            <p className="text-xs text-slate-400 mt-2">When a move doesn't fit, the board marks the edge that's the problem in red.</p>
+            <p className="text-xs text-slate-200 mt-2">When a move doesn't fit, the board marks the edge that's the problem in red.</p>
           </section>
-          <section className="p-3 bg-violet-500/10 border border-violet-500/25 rounded-xl">
-            <h3 className="rule-h text-violet-300">Bridge pieces</h3>
+          <section className="p-3 rounded-2xl bg-[#c29cff]/20 shadow-[inset_0_0_0_2px_rgba(194,156,255,0.55)]">
+            <h3 className="rule-h !text-[#e3d2ff]">Bridge pieces</h3>
             <p>Two pieces have dashed <b>bridge</b> squares. A bridge square can hop over an opponent's square (or a rock) to reach the other side of their wall. It doesn't capture the square; the enemy keeps it.</p>
           </section>
           <section>
@@ -103,14 +104,15 @@ const RulesModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
               <li><b>+3</b> bonus for placing all of your pieces.</li>
             </ul>
           </section>
-          <section className="text-xs text-slate-400">
+          <section className="text-xs text-slate-200">
             <h3 className="rule-h">Controls</h3>
             <p className="mb-1">Drag a piece onto the board, or pick it and tap a square. Drag it to adjust, tap it to rotate, then press <b>Confirm</b> to lock it in.</p>
             <p className="mb-1"><kbd>R</kbd>, right-click or tap: rotate · <kbd>F</kbd>: flip · arrows: move · <kbd>Enter</kbd>: confirm · <kbd>Esc</kbd>: cancel · <kbd>U</kbd>: undo · <kbd>H</kbd>: toggle hints</p>
             <p>Keyboard only: <kbd>Tab</kbd> to a piece in your tray and press <kbd>Space</kbd>, then use the arrow keys and <kbd>Enter</kbd>. Crimson squares carry a dot and Cobalt squares a ring.</p>
           </section>
         </div>
-        <button onClick={onClose} className="w-full mt-8 py-3 bg-white text-slate-950 hover:bg-blue-50 font-orbitron font-bold rounded-xl transition-all">GOT IT</button>
+        <button onClick={onClose} className="btn3d btn-green w-full mt-6 py-3 font-display text-2xl rounded-2xl">GOT IT!</button>
+        </div>
       </div>
     </div>
   );

@@ -49,10 +49,10 @@ const LeadChart: React.FC<{ steps: ReplayStep[]; name: (p: Player) => string; tu
     setHover(Math.max(0, Math.min(leads.length - 1, Math.round(((t - PAD) / (W - 2 * PAD)) * (leads.length - 1)))));
   };
   return (
-    <figure className="glass-card rounded-xl p-2 mb-3">
-      <figcaption className="flex flex-wrap justify-between gap-x-2 text-[9px] uppercase tracking-widest text-slate-500 mb-1">
+    <figure className="well rounded-2xl p-2 mb-3">
+      <figcaption className="flex flex-wrap justify-between gap-x-2 text-[11px] font-display text-slate-200 mb-1">
         <span>Lead over the game</span>
-        <span className="normal-case tracking-normal text-slate-400" aria-live="polite">{readout}</span>
+        <span className="font-sans font-bold text-slate-300" aria-live="polite">{readout}</span>
       </figcaption>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto touch-none" role="img"
         aria-label={`Lead chart. Final lead: ${leads[leads.length - 1] === 0 ? 'level' : `${name(leads[leads.length - 1] > 0 ? 1 : 2)} by ${Math.abs(leads[leads.length - 1])}`}`}
@@ -61,23 +61,23 @@ const LeadChart: React.FC<{ steps: ReplayStep[]; name: (p: Player) => string; tu
           <clipPath id="lead-top"><rect x="0" y="0" width={W} height={H / 2} /></clipPath>
           <clipPath id="lead-bottom"><rect x="0" y={H / 2} width={W} height={H / 2} /></clipPath>
         </defs>
-        <text x={PAD} y={11} fontSize={8} fill="#94a3b8">{name(1)} ahead</text>
-        <text x={PAD} y={H - 4} fontSize={8} fill="#94a3b8">{name(2)} ahead</text>
+        <text x={PAD} y={11} fontSize={8} fontWeight={800} fill="#cbc5fa">{name(1)} ahead</text>
+        <text x={PAD} y={H - 4} fontSize={8} fontWeight={800} fill="#cbc5fa">{name(2)} ahead</text>
         <line x1={0} x2={W} y1={H / 2} y2={H / 2} stroke="rgba(148,163,184,0.3)" strokeWidth={1} />
-        <path d={area} fill={PLAYER_COLORS[1].primary} fillOpacity={0.18} clipPath="url(#lead-top)" />
-        <path d={area} fill={PLAYER_COLORS[2].primary} fillOpacity={0.18} clipPath="url(#lead-bottom)" />
-        <path d={line} fill="none" stroke={PLAYER_COLORS[1].primary} strokeWidth={2} strokeLinejoin="round" clipPath="url(#lead-top)" />
-        <path d={line} fill="none" stroke={PLAYER_COLORS[2].primary} strokeWidth={2} strokeLinejoin="round" clipPath="url(#lead-bottom)" />
+        <path d={area} fill={PLAYER_COLORS[1].primary} fillOpacity={0.35} clipPath="url(#lead-top)" />
+        <path d={area} fill={PLAYER_COLORS[2].primary} fillOpacity={0.35} clipPath="url(#lead-bottom)" />
+        <path d={line} fill="none" stroke={PLAYER_COLORS[1].primary} strokeWidth={3} strokeLinejoin="round" clipPath="url(#lead-top)" />
+        <path d={line} fill="none" stroke={PLAYER_COLORS[2].primary} strokeWidth={3} strokeLinejoin="round" clipPath="url(#lead-bottom)" />
         {turning !== null && (
           <g>
             <line x1={x(turning + 1)} x2={x(turning + 1)} y1={PAD} y2={H - PAD} stroke="#fbbf24" strokeWidth={1} strokeDasharray="2 2" />
-            <circle cx={x(turning + 1)} cy={y(leads[turning + 1])} r={4} fill="#fbbf24" stroke="#020617" strokeWidth={2} />
+            <circle cx={x(turning + 1)} cy={y(leads[turning + 1])} r={4} fill="#fbbf24" stroke="#1b1250" strokeWidth={2} />
           </g>
         )}
         {h !== null && (
           <g pointerEvents="none">
             <line x1={x(h)} x2={x(h)} y1={0} y2={H} stroke="rgba(255,255,255,0.35)" strokeWidth={1} />
-            <circle cx={x(h)} cy={y(leads[h])} r={4} fill="white" stroke="#020617" strokeWidth={2} />
+            <circle cx={x(h)} cy={y(leads[h])} r={4} fill="white" stroke="#1b1250" strokeWidth={2} />
           </g>
         )}
       </svg>
@@ -89,7 +89,7 @@ const CONFETTI = Array.from({ length: 36 }, (_, i) => ({
   left: (i * 37) % 100,
   delay: (i % 9) * 0.12,
   duration: 2.2 + (i % 5) * 0.35,
-  color: ['#ef4444', '#3b82f6', '#fbbf24', '#34d399', '#f472b6', '#ffffff'][i % 6],
+  color: ['#ff3d5a', '#1f9bff', '#ffd23f', '#2fbf3a', '#ee3fa0', '#ffffff'][i % 6],
   rotate: (i * 47) % 360,
 }));
 
@@ -132,7 +132,7 @@ const Summary: React.FC<SummaryProps> = props => {
   const streak = outcome && props.dailyKey ? currentStreak(outcome.progress.dailyWins, props.dailyKey) : 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto p-4 bg-slate-950/85 backdrop-blur-md fade-in">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto overflow-x-hidden p-4 bg-[#1c1552]/75 backdrop-blur-sm fade-in">
       {won && (
         <div className="fixed inset-0 pointer-events-none overflow-hidden" aria-hidden>
           {CONFETTI.map((c, i) => (
@@ -143,41 +143,43 @@ const Summary: React.FC<SummaryProps> = props => {
           ))}
         </div>
       )}
-      <div className="text-center p-2 sm:p-6 pop-in w-full max-w-sm my-auto">
-        <p className="text-[10px] font-orbitron uppercase tracking-[0.4em] text-slate-500 mb-2">{props.subtitle}</p>
-        <h2 className="text-4xl md:text-5xl font-orbitron font-bold mb-4 uppercase"
-          style={{ color: props.titleColor, textShadow: `0 0 30px ${props.titleGlow}` }}>
+      <div className="relative text-center pt-8 pop-in w-full max-w-sm my-auto">
+        {won && <div className="rays" style={{ top: 40 }} aria-hidden />}
+        <h2 className="relative z-10 font-display text-5xl md:text-6xl leading-none mb-1 txt-pop"
+          style={{ color: won ? '#ffd23f' : props.titleColor === '#cbd5e1' ? '#ffffff' : props.titleColor }}>
           {props.title}
         </h2>
+        <p className="relative z-10 inline-block mb-4 px-3 py-0.5 rounded-full bg-[#1b1250]/45 text-[12px] font-extrabold text-white/90">{props.subtitle}</p>
+        <div className="relative z-10 panel rounded-[28px] p-4 text-left">
 
         {/* Rewards first: the reason to keep playing */}
         {(outcome?.dailyFirstWin || props.rewardLine || (outcome && outcome.unlocked.length > 0)) && (
-          <div className="space-y-2 mb-3">
+          <div className="space-y-2.5 mb-4">
             {outcome?.dailyFirstWin && (
-              <div className="reward-pop flex items-center justify-center gap-2 rounded-xl border border-orange-400/50 bg-orange-500/10 py-2 font-orbitron text-sm text-orange-200">
+              <div className="reward-pop flex items-center justify-center gap-2 rounded-2xl py-2 font-display text-lg text-white bg-gradient-to-b from-[#ffc062] to-[#ff7416] shadow-[0_4px_0_#b5430a]" style={{ textShadow: '0 2px 0 rgba(0,0,0,0.2)' }}>
                 <Flame lit className="w-5 h-5" /> {streak}-DAY STREAK
               </div>
             )}
             {props.rewardLine && (
-              <div className="reward-pop rounded-xl border border-violet-400/50 bg-violet-500/10 py-2 px-3 text-xs text-violet-100 font-orbitron">{props.rewardLine}</div>
+              <div className="reward-pop rounded-2xl py-2 px-3 text-[15px] text-white font-display text-center bg-gradient-to-b from-[#c29cff] to-[#8152ff] shadow-[0_4px_0_#4c24b8]">{props.rewardLine}</div>
             )}
             {outcome?.unlocked.map((id, i) => (
-              <div key={id} className="reward-pop rounded-xl border border-amber-300/60 bg-amber-400/10 py-2 px-3 text-xs text-amber-100" style={{ animationDelay: `${0.5 + i * 0.15}s` }}>
-                <span className="font-orbitron text-amber-300">UNLOCKED</span> · {cosmeticName(id)} <span className="text-slate-400">(equip in the Locker)</span>
+              <div key={id} className="reward-pop rounded-2xl py-2 px-3 text-[13px] font-bold text-[#6e3b00] text-center bg-gradient-to-b from-[#fff071] to-[#ffbe0b] shadow-[0_4px_0_#c27a00]" style={{ animationDelay: `${0.5 + i * 0.15}s` }}>
+                <span className="font-display text-[15px]">UNLOCKED!</span> {cosmeticName(id)} <span className="opacity-75">(equip in the Locker)</span>
               </div>
             ))}
           </div>
         )}
 
-        <table className="w-full text-xs mb-3 glass-card rounded-xl overflow-hidden">
+        <table className="w-full text-xs mb-3 well rounded-2xl overflow-hidden">
           <thead>
-            <tr className="text-[9px] uppercase tracking-widest text-slate-500">
+            <tr className="font-display text-[13px]">
               <th className="text-left p-2 font-normal"><span className="sr-only">Score</span></th>
-              <th className="p-2 font-normal text-red-400">{playerName(1)}</th>
-              <th className="p-2 font-normal text-blue-400">{playerName(2)}</th>
+              <th className="p-2 font-normal text-[#ff8a9a]">{playerName(1)}</th>
+              <th className="p-2 font-normal text-[#7cc8ff]">{playerName(2)}</th>
             </tr>
           </thead>
-          <tbody className="text-slate-300">
+          <tbody className="text-white font-bold">
             {([
               ['Squares placed', 'placed'],
               ['Core bonus', 'core'],
@@ -185,64 +187,65 @@ const Summary: React.FC<SummaryProps> = props => {
               ['All placed', 'allPlaced'],
             ] as const).map(([label, k]) => (
               <tr key={k} className="border-t border-white/5">
-                <td className="text-left p-1.5 pl-2 text-slate-400">{label}</td>
-                <td className="p-1.5 font-mono">{state.breakdown[1][k]}</td>
-                <td className="p-1.5 font-mono">{state.breakdown[2][k]}</td>
+                <td className="text-left p-1.5 pl-3 text-slate-200">{label}</td>
+                <td className="p-1.5 text-center">{state.breakdown[1][k]}</td>
+                <td className="p-1.5 text-center">{state.breakdown[2][k]}</td>
               </tr>
             ))}
-            <tr className="border-t border-white/15 font-orbitron font-bold">
-              <td className="text-left p-2">Total</td>
-              <td className="p-2 text-red-400">{state.scores[1]}</td>
-              <td className="p-2 text-blue-400">{state.scores[2]}</td>
+            <tr className="border-t border-white/15 font-display text-xl">
+              <td className="text-left p-2 pl-3 font-normal">Total</td>
+              <td className="p-2 text-center text-white txt-pop">{state.scores[1]}</td>
+              <td className="p-2 text-center text-white txt-pop">{state.scores[2]}</td>
             </tr>
           </tbody>
         </table>
 
         {steps.length > 1 && <LeadChart steps={steps} name={playerName} turning={turning?.step.index ?? null} />}
 
-        <ul className="text-left text-[12px] text-slate-300 space-y-1.5 mb-3">
+        <ul className="text-left text-[12.5px] text-slate-100 space-y-1.5 mb-1">
           {turning && (
-            <li><span className="text-amber-300 font-orbitron text-[10px] uppercase tracking-wider mr-1">Turning point</span>
+            <li><span className="font-display text-[13px] text-[#ffd23f] mr-1">Turning point</span>
               Move {turning.step.index + 1}: {playerName(turning.step.player)} {describe(turning.step)} (+{turning.step.gain}).</li>
           )}
           {biggest && biggest.gain > 0 && (
-            <li><span className="text-emerald-300 font-orbitron text-[10px] uppercase tracking-wider mr-1">Biggest move</span>
+            <li><span className="font-display text-[13px] text-[#a6f07a] mr-1">Biggest move</span>
               {playerName(biggest.player)} scored +{biggest.gain} on move {biggest.index + 1}.</li>
           )}
           {localPlayer !== null && misses === 'loading' && (
-            <li className="text-slate-500">Reviewing your moves…</li>
+            <li className="text-slate-300">Reviewing your moves…</li>
           )}
           {localPlayer !== null && missInfo && (
             missInfo.total === 0 ? (
-              <li><span className="text-sky-300 font-orbitron text-[10px] uppercase tracking-wider mr-1">Review</span>You took the best-scoring move every turn.</li>
+              <li><span className="font-display text-[13px] text-[#8fd2ff] mr-1">Review</span>You took the best-scoring move every turn.</li>
             ) : (
-              <li><span className="text-sky-300 font-orbitron text-[10px] uppercase tracking-wider mr-1">Review</span>
+              <li><span className="font-display text-[13px] text-[#8fd2ff] mr-1">Review</span>
                 You left <b>{missInfo.total}</b> points on the table. Biggest: move {missInfo.worst.index + 1}, you scored +{missInfo.worst.actual} where +{missInfo.worst.best} was possible.</li>
             )
           )}
         </ul>
 
-        <p className="text-[10px] text-slate-400 font-mono mb-4 min-h-[1em]">{props.record}</p>
-        <div className="flex flex-col gap-2.5">
+        </div>
+        <p className="relative z-10 text-[11px] text-white/80 font-extrabold mt-3 mb-4 min-h-[1em]">{props.record}</p>
+        <div className="relative z-10 flex flex-col gap-3.5">
           {props.share && (
-            <button onClick={share} className="px-8 py-3 rounded-xl border border-orange-400/60 bg-orange-500/15 text-orange-200 font-orbitron font-bold text-sm">
+            <button onClick={share} className="btn3d btn-orange px-8 py-3 rounded-2xl font-display text-xl">
               {copied ? 'COPIED!' : 'SHARE RESULT'}
             </button>
           )}
           {props.primary && (
             <button onClick={props.primary.onClick} disabled={props.primary.disabled}
-              className="start-btn px-8 py-3 bg-white text-slate-950 font-orbitron font-bold rounded-xl transition-all disabled:opacity-50">
+              className="btn3d btn-green shine px-8 py-3.5 rounded-2xl font-display text-2xl">
               {props.primary.label}
             </button>
           )}
           {props.secondary && (
-            <button onClick={props.secondary.onClick} className="px-8 py-2.5 rounded-xl border border-white/20 text-slate-200 font-orbitron text-xs">
+            <button onClick={props.secondary.onClick} className="btn3d btn-blue px-8 py-2.5 rounded-2xl font-display text-lg">
               {props.secondary.label}
             </button>
           )}
-          <div className="flex justify-center gap-6">
-            <button onClick={props.onPeek} className="text-slate-400 hover:text-white text-xs uppercase font-bold tracking-widest py-1">See board</button>
-            <button onClick={props.onMenu} className="text-slate-400 hover:text-white text-xs uppercase font-bold tracking-widest py-1">Main Menu</button>
+          <div className="grid grid-cols-2 gap-3">
+            <button onClick={props.onPeek} className="btn3d btn-white py-2.5 rounded-2xl font-display text-[17px]">See board</button>
+            <button onClick={props.onMenu} className="btn3d btn-indigo py-2.5 rounded-2xl font-display text-[17px]">Main menu</button>
           </div>
         </div>
       </div>

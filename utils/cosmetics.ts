@@ -6,7 +6,9 @@ import { LADDER } from './ladder';
 export interface Theme {
   id: string;
   name: string;
-  frame: [string, string]; // board frame gradient
+  frame: [string, string]; // board rim gradient, top to bottom
+  lip: string;             // solid edge under the rim
+  well: string;            // the recessed area behind the squares
   cell: string;            // empty square fill
   cellStroke: string;
   glow: string;            // frame shadow colour
@@ -36,17 +38,17 @@ const beat = (rung: number): Unlock => ({ goal: 1, label: `Beat ${LADDER[rung].n
 const streak = (n: number): Unlock => ({ goal: n, label: `Reach a ${n}-day daily streak`, value: p => bestStreak(p.dailyWins) });
 
 export const THEMES: Cosmetic<Theme>[] = [
-  { item: { id: 'midnight', name: 'Midnight', frame: ['rgba(30,41,59,0.7)', 'rgba(2,6,23,0.8)'], cell: 'rgba(148,163,184,0.07)', cellStroke: 'rgba(148,163,184,0.06)', glow: 'rgba(0,0,0,0.6)' }, unlock: null },
-  { item: { id: 'nebula', name: 'Nebula', frame: ['rgba(76,29,149,0.65)', 'rgba(15,5,40,0.85)'], cell: 'rgba(196,181,253,0.08)', cellStroke: 'rgba(196,181,253,0.08)', glow: 'rgba(124,58,237,0.35)' }, unlock: winsN(3) },
-  { item: { id: 'forest', name: 'Forest', frame: ['rgba(20,83,45,0.65)', 'rgba(2,20,10,0.85)'], cell: 'rgba(134,239,172,0.07)', cellStroke: 'rgba(134,239,172,0.07)', glow: 'rgba(22,163,74,0.3)' }, unlock: beat(1) },
-  { item: { id: 'sunset', name: 'Sunset', frame: ['rgba(154,52,18,0.6)', 'rgba(40,6,20,0.85)'], cell: 'rgba(253,186,116,0.08)', cellStroke: 'rgba(253,186,116,0.07)', glow: 'rgba(234,88,12,0.35)' }, unlock: streak(3) },
-  { item: { id: 'arctic', name: 'Arctic', frame: ['rgba(14,116,144,0.55)', 'rgba(2,20,35,0.85)'], cell: 'rgba(165,243,252,0.09)', cellStroke: 'rgba(165,243,252,0.08)', glow: 'rgba(34,211,238,0.3)' }, unlock: { goal: 10, label: 'Enclose 10 enemy pieces', value: p => p.enclosures } },
-  { item: { id: 'void', name: 'Void', frame: ['rgba(10,10,10,0.9)', 'rgba(0,0,0,0.95)'], cell: 'rgba(255,255,255,0.05)', cellStroke: 'rgba(255,255,255,0.1)', glow: 'rgba(255,255,255,0.12)' }, unlock: streak(7) },
-  { item: { id: 'gold', name: 'Champion Gold', frame: ['rgba(161,98,7,0.7)', 'rgba(40,25,0,0.9)'], cell: 'rgba(253,224,71,0.08)', cellStroke: 'rgba(253,224,71,0.1)', glow: 'rgba(234,179,8,0.4)' }, unlock: beat(LADDER.length - 1) },
+  { item: { id: 'midnight', name: 'Candy Sky', frame: ['#8f9bff', '#5543dc'], lip: '#2e2296', well: '#211a6e', cell: '#3a31a0', cellStroke: 'rgba(0,0,0,0.22)', glow: 'rgba(20,8,80,0.45)' }, unlock: null },
+  { item: { id: 'nebula', name: 'Grape', frame: ['#e09bff', '#9b3ff0'], lip: '#5c169e', well: '#2e0f5e', cell: '#4b1f8c', cellStroke: 'rgba(0,0,0,0.22)', glow: 'rgba(90,20,140,0.45)' }, unlock: winsN(3) },
+  { item: { id: 'forest', name: 'Lime', frame: ['#a6f07a', '#36b04f'], lip: '#1c6e30', well: '#0f3d27', cell: '#1d5c3d', cellStroke: 'rgba(0,0,0,0.22)', glow: 'rgba(10,70,30,0.45)' }, unlock: beat(1) },
+  { item: { id: 'sunset', name: 'Peach', frame: ['#ffc37a', '#ff5e6c'], lip: '#b52a3e', well: '#4c1430', cell: '#6d2447', cellStroke: 'rgba(0,0,0,0.22)', glow: 'rgba(120,20,50,0.45)' }, unlock: streak(3) },
+  { item: { id: 'arctic', name: 'Bubblegum', frame: ['#a8f4ff', '#3cb8ff'], lip: '#1872bd', well: '#103a63', cell: '#1a5486', cellStroke: 'rgba(0,0,0,0.22)', glow: 'rgba(10,60,120,0.45)' }, unlock: { goal: 10, label: 'Enclose 10 enemy pieces', value: p => p.enclosures } },
+  { item: { id: 'void', name: 'Licorice', frame: ['#6e6a86', '#2c2a3a'], lip: '#121119', well: '#0d0c14', cell: '#1f1d2b', cellStroke: 'rgba(255,255,255,0.05)', glow: 'rgba(0,0,0,0.5)' }, unlock: streak(7) },
+  { item: { id: 'gold', name: 'Champion Gold', frame: ['#fff08a', '#f0a000'], lip: '#a36400', well: '#3a2404', cell: '#5a3b0e', cellStroke: 'rgba(0,0,0,0.22)', glow: 'rgba(160,100,0,0.5)' }, unlock: beat(LADDER.length - 1) },
 ];
 
 export const SKINS: Cosmetic<Skin>[] = [
-  { item: { id: 'classic', name: 'Classic' }, unlock: null },
+  { item: { id: 'classic', name: 'Candy' }, unlock: null },
   { item: { id: 'glass', name: 'Glass' }, unlock: wins },
   { item: { id: 'carbon', name: 'Carbon' }, unlock: beat(4) },
   { item: { id: 'neon', name: 'Neon' }, unlock: { goal: 50, label: 'Hold 50 Core squares (total)', value: p => p.coreSquares } },

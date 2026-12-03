@@ -26,19 +26,21 @@ const Modal: React.FC<{ title: string; onClose: () => void; children: React.Reac
   }, []);
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md fade-in" onClick={onClose}>
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 pt-8 bg-[#1c1552]/70 backdrop-blur-sm fade-in" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-labelledby={id}
-        className="w-full max-w-lg glass-card p-5 sm:p-6 rounded-3xl border border-white/15 max-h-[90vh] overflow-y-auto pop-in text-left" onClick={e => e.stopPropagation()}>
-        <div className="flex justify-between items-center mb-4">
-          <h2 id={id} className="text-xl font-orbitron font-bold text-white uppercase">{title}</h2>
-          <button ref={closeRef} onClick={onClose} className="text-slate-400 hover:text-white" aria-label="Close">
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden>
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
+        className="relative w-full max-w-lg panel rounded-[28px] max-h-[88vh] flex flex-col pop-in text-left" onClick={e => e.stopPropagation()}>
+        <div className="absolute -top-5 left-1/2 -translate-x-1/2 z-10">
+          <h2 id={id} className="ribbon font-display text-2xl text-white txt-pop whitespace-nowrap">{title}</h2>
         </div>
-        {children}
-        {footer}
+        <button ref={closeRef} onClick={onClose} className="btn3d btn-red btn-icon !w-10 !h-10 !rounded-full absolute -top-3 -right-2 z-10" aria-label="Close">
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden>
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={4} d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+        <div className="overflow-y-auto p-5 pt-9 sm:p-6 sm:pt-10">
+          {children}
+          {footer}
+        </div>
       </div>
     </div>
   );

@@ -69,11 +69,49 @@ export function cellFromPoint(svg: SVGSVGElement | null, clientX: number, client
   return x >= 0 && x < n && y >= 0 && y < n ? { x, y } : null;
 }
 
+// Gradients for the glossy candy block: a rim that runs light to dark, and a face that runs bright to base
+export const CandyDefs: React.FC<{ player: Player; prefix?: string }> = ({ player, prefix = '' }) => {
+  const c = PLAYER_COLORS[player];
+  return (
+    <>
+      <linearGradient id={`${prefix}rim-${player}`} x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stopColor={c.light} />
+        <stop offset="0.45" stopColor={c.primary} />
+        <stop offset="1" stopColor={c.dark} />
+      </linearGradient>
+      <linearGradient id={`${prefix}face-${player}`} x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stopColor={c.primary} />
+        <stop offset="1" stopColor={c.primary} stopOpacity={0.82} />
+      </linearGradient>
+    </>
+  );
+};
+
+// One glossy square: bevelled rim, inset face, and a highlight in the top-left corner
+export const CandyBlock: React.FC<{ x: number; y: number; s: number; player: Player; prefix?: string; mark?: boolean }> = ({
+  x, y, s, player, prefix = '', mark = true,
+}) => {
+  const b = s * 0.13;  // bevel width
+  const r = s * 0.2;   // corner radius
+  return (
+    <g pointerEvents="none">
+      <rect x={x} y={y} width={s} height={s} rx={r} fill={`url(#${prefix}rim-${player})`} />
+      <rect x={x + b} y={y + b} width={s - 2 * b} height={s - 2 * b - b * 0.4} rx={r * 0.6} fill={`url(#${prefix}face-${player})`} />
+      <rect x={x + b * 1.5} y={y + b * 1.3} width={s * 0.42} height={s * 0.12} rx={s * 0.06} fill="white" opacity={0.6} />
+      <rect x={x + b * 1.5} y={y + b * 1.3 + s * 0.16} width={s * 0.12} height={s * 0.12} rx={s * 0.06} fill="white" opacity={0.45} />
+      {mark && (
+        <PlayerMark player={player} cx={x + s / 2} cy={y + s / 2 + s * 0.04} r={s * 0.13} color={PLAYER_COLORS[player].dark} opacity={0.45} />
+      )}
+    </g>
+  );
+};
+
 // Gradients, patterns and filters shared by the board and the skin previews
 export const BoardDefs: React.FC = () => (
   <defs>
     {([1, 2] as Player[]).map(p => (
       <React.Fragment key={p}>
+        <CandyDefs player={p} />
         <linearGradient id={`bevel-${p}`} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor={PLAYER_COLORS[p].light} stopOpacity={0.55} />
           <stop offset="0.5" stopColor={PLAYER_COLORS[p].primary} stopOpacity={0} />
@@ -95,20 +133,25 @@ export const BoardDefs: React.FC = () => (
       <rect width="3" height="6" fill="#1e293b" />
     </pattern>
     <radialGradient id="core-fill" cx="0.5" cy="0.5" r="0.7">
-      <stop offset="0" stopColor="#fbbf24" stopOpacity={0.22} />
-      <stop offset="1" stopColor="#a855f7" stopOpacity={0.06} />
+      <stop offset="0" stopColor="#ffd23f" stopOpacity={0.4} />
+      <stop offset="1" stopColor="#ff9d00" stopOpacity={0.14} />
     </radialGradient>
     <linearGradient id="home-1" x1="0" y1="1" x2="0" y2="0">
-      <stop offset="0" stopColor={PLAYER_COLORS[1].primary} stopOpacity={0.35} />
+      <stop offset="0" stopColor={PLAYER_COLORS[1].primary} stopOpacity={0.6} />
       <stop offset="1" stopColor={PLAYER_COLORS[1].primary} stopOpacity={0} />
     </linearGradient>
     <linearGradient id="home-2" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stopColor={PLAYER_COLORS[2].primary} stopOpacity={0.35} />
+      <stop offset="0" stopColor={PLAYER_COLORS[2].primary} stopOpacity={0.6} />
       <stop offset="1" stopColor={PLAYER_COLORS[2].primary} stopOpacity={0} />
     </linearGradient>
-    <linearGradient id="rock" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stopColor="#64748b" />
-      <stop offset="1" stopColor="#1e293b" />
+    <linearGradient id="rock" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stopColor="#b9b3d6" />
+      <stop offset="1" stopColor="#6d6790" />
+    </linearGradient>
+    <linearGradient id="core-rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stopColor="#fff3a0" />
+      <stop offset="0.5" stopColor="#ffc928" />
+      <stop offset="1" stopColor="#f08c00" />
     </linearGradient>
     <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
       <rect width="6" height="6" fill="rgba(2,6,23,0.45)" />
@@ -137,7 +180,7 @@ export const PieceShape: React.FC<{
   const ownedBridges = bridgeCells.filter(c => has(c.x, c.y));
 
   const body = {
-    classic: { fill: colors.primary, opacity: 1 },
+    classic: { fill: colors.dark, opacity: 1 },
     glass: { fill: colors.primary, opacity: 0.42 },
     neon: { fill: colors.dark, opacity: 0.55 },
     carbon: { fill: 'url(#carbon)', opacity: 1 },
@@ -165,12 +208,7 @@ export const PieceShape: React.FC<{
       {/* Per-square detail so individual squares stay readable */}
       {cells.map(({ x, y }) => (
         <g key={`b-${x}-${y}`} pointerEvents="none">
-          {skin === 'classic' && (
-            <>
-              <rect {...inner(x, y, 3)} rx={R - 2} fill={`url(#bevel-${p})`} />
-              <rect x={x * C + G + 5} y={y * C + G + 4} width={C - 2 * G - 16} height={3} rx={1.5} fill="white" opacity={0.35} />
-            </>
-          )}
+          {skin === 'classic' && <CandyBlock x={x * C + G + 1} y={y * C + G + 1} s={C - 2 * G - 2} player={p} mark={false} />}
           {skin === 'glass' && (
             <>
               <rect {...inner(x, y, 2)} rx={R - 1} fill="none" stroke={colors.light} strokeWidth={1.5} strokeOpacity={0.8} />
@@ -191,8 +229,9 @@ export const PieceShape: React.FC<{
               <rect {...inner(x, y, 9)} rx={2} fill="none" stroke="white" strokeWidth={0.8} opacity={0.35} />
             </>
           )}
-          <PlayerMark player={p} cx={x * C + C / 2} cy={y * C + C / 2} r={5}
-            color={skin === 'neon' || skin === 'carbon' ? colors.light : 'white'} />
+          <PlayerMark player={p} cx={x * C + C / 2} cy={y * C + C / 2 + (skin === 'classic' ? 1.5 : 0)} r={5}
+            color={skin === 'neon' || skin === 'carbon' ? colors.light : skin === 'classic' ? colors.dark : 'white'}
+            opacity={skin === 'classic' ? 0.4 : 0.55} />
         </g>
       ))}
       {ownedBridges.map(({ x, y }) => (
@@ -217,9 +256,11 @@ export const PieceShape: React.FC<{
 
 const Rock: React.FC<{ x: number; y: number }> = ({ x, y }) => (
   <g pointerEvents="none">
-    <rect x={x * C + G} y={y * C + G} width={C - 2 * G} height={C - 2 * G} rx={R + 2} fill="url(#rock)" stroke="#94a3b8" strokeOpacity={0.35} />
-    <path d={`M ${x * C + 9} ${y * C + 14} L ${x * C + 18} ${y * C + 10} L ${x * C + 28} ${y * C + 15} M ${x * C + 18} ${y * C + 10} L ${x * C + 20} ${y * C + 22} L ${x * C + 30} ${y * C + 28} M ${x * C + 20} ${y * C + 22} L ${x * C + 11} ${y * C + 29}`}
-      fill="none" stroke="#0f172a" strokeOpacity={0.55} strokeWidth={1.5} strokeLinecap="round" />
+    <rect x={x * C + G} y={y * C + G + 2} width={C - 2 * G} height={C - 2 * G - 2} rx={R + 4} fill="#3f3960" />
+    <rect x={x * C + G} y={y * C + G} width={C - 2 * G} height={C - 2 * G - 3} rx={R + 4} fill="url(#rock)" />
+    <rect x={x * C + 9} y={y * C + 7} width={12} height={4} rx={2} fill="white" opacity={0.45} />
+    <path d={`M ${x * C + 12} ${y * C + 22} L ${x * C + 19} ${y * C + 17} L ${x * C + 22} ${y * C + 24} L ${x * C + 29} ${y * C + 20}`}
+      fill="none" stroke="#4a4470" strokeOpacity={0.6} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
   </g>
 );
 
@@ -234,7 +275,7 @@ const edgeLine = (a: Point, b: Point) => {
 };
 
 // Padding plus border of the frame around the board
-const FRAME = 18;
+const FRAME = 22;
 
 const PARTICLES = Array.from({ length: 12 }, (_, i) => {
   const angle = (i / 12) * Math.PI * 2;
@@ -351,23 +392,25 @@ const Board: React.FC<BoardProps> = ({
     const x = Math.max(4, Math.min(SIZE - width - 4, cx - width / 2));
     gainPill = (
       <g pointerEvents="none" className="fade-in" aria-label={`Worth ${label}`}>
-        <rect x={x} y={y} width={width} height={28} rx={14} fill="#020617" fillOpacity={0.88}
-          stroke={gain.core ? '#fbbf24' : colors.light} strokeOpacity={0.7} strokeWidth={1.5} />
-        <text x={x + 10} y={y + 20} fontFamily="Orbitron, sans-serif" fontWeight={700} fontSize={17} fill={colors.light}>
+        <rect x={x} y={y + 3} width={width} height={28} rx={14} fill="#c27a00" />
+        <rect x={x} y={y} width={width} height={28} rx={14} fill="url(#core-rim)" stroke="#1b1250" strokeWidth={2} />
+        <rect x={x + 8} y={y + 4} width={width - 16} height={6} rx={3} fill="white" opacity={0.45} />
+        <text x={x + 10} y={y + 21} fontFamily="'Lilita One', sans-serif" fontSize={19} fill="white" stroke="#1b1250" strokeWidth={4} paintOrder="stroke">
           {main}
-          {sub && <tspan dx={8} fontSize={11} fontFamily="Inter, sans-serif" fontWeight={600} fill="#fcd34d">{sub}</tspan>}
-          {warn && <tspan dx={8} fontSize={11} fontFamily="Inter, sans-serif" fontWeight={600} fill="#f87171">{warn}</tspan>}
+          {sub && <tspan dx={8} fontSize={12} fontFamily="Nunito, sans-serif" fontWeight={900} fill="#6e3b00" stroke="none">{sub}</tspan>}
+          {warn && <tspan dx={8} fontSize={12} fontFamily="Nunito, sans-serif" fontWeight={900} fill="#c4102e" stroke="none">{warn}</tspan>}
         </text>
       </g>
     );
   }
 
   return (
-    <div ref={frameRef} className="board-frame relative p-2 rounded-3xl"
+    <div ref={frameRef} className="board-frame relative p-[9px]"
       style={{
-        background: `linear-gradient(145deg, ${theme.frame[0]}, ${theme.frame[1]})`,
-        boxShadow: `0 30px 80px ${theme.glow}, inset 0 1px 0 rgba(255,255,255,0.06)`,
+        background: `linear-gradient(180deg, ${theme.frame[0]}, ${theme.frame[1]})`,
+        boxShadow: `inset 0 3px 0 rgba(255,255,255,0.5), inset 0 -3px 0 rgba(0,0,0,0.15), 0 6px 0 ${theme.lip}, 0 18px 40px ${theme.glow}`,
       }}>
+      <div className="rounded-[18px] p-[2px]" style={{ background: theme.well, boxShadow: 'inset 0 4px 0 rgba(0,0,0,0.3)' }}>
       <svg
         ref={svgRef}
         viewBox={`-4 -4 ${SIZE + 8} ${SIZE + 8}`}
@@ -388,27 +431,33 @@ const Board: React.FC<BoardProps> = ({
       >
         <BoardDefs />
 
-        {/* Home rows */}
-        <rect x={0} y={(n - 1) * C} width={SIZE} height={C} fill="url(#home-1)" rx={8} />
-        <rect x={0} y={0} width={SIZE} height={C} fill="url(#home-2)" rx={8} />
 
         {/* Empty squares */}
         {board.map((row, y) =>
           row.map((_, x) => (
-            <rect key={`c-${x}-${y}`} x={x * C + G} y={y * C + G} width={C - 2 * G} height={C - 2 * G} rx={R}
-              fill={isInCore(x, y, n) ? 'rgba(251,191,36,0.07)' : theme.cell}
-              stroke={theme.cellStroke} />
+            <g key={`c-${x}-${y}`}>
+              <rect x={x * C + G} y={y * C + G} width={C - 2 * G} height={C - 2 * G} rx={R}
+                fill={theme.cell} stroke={theme.cellStroke} />
+              <rect x={x * C + G + 3} y={(y + 1) * C - G - 4} width={C - 2 * G - 6} height={2} rx={1} fill="white" opacity={0.07} />
+            </g>
           ))
         )}
+
+        {/* Home rows */}
+        <g pointerEvents="none">
+          <rect x={G} y={(n - 1) * C + G} width={SIZE - 2 * G} height={C - 2 * G} fill="url(#home-1)" rx={R} />
+          <rect x={G} y={G} width={SIZE - 2 * G} height={C - 2 * G} fill="url(#home-2)" rx={R} />
+        </g>
 
         {/* The Core */}
         <g pointerEvents="none">
           <rect x={cs - 2} y={cs - 2} width={csSize + 4} height={csSize + 4} rx={12} fill="none"
-            stroke="#fbbf24" strokeWidth={6} opacity={0.35} filter="url(#soft-glow)" className="core-pulse" />
-          <rect x={cs} y={cs} width={csSize} height={csSize} rx={10} fill="url(#core-fill)"
-            stroke="#fbbf24" strokeOpacity={0.55} strokeWidth={1.5} strokeDasharray="6 4" />
-          <text x={cs + csSize / 2} y={cs + csSize / 2 + 5} textAnchor="middle" fontFamily="Orbitron, sans-serif"
-            fontWeight={700} fontSize={15} letterSpacing={5} fill="#fbbf24" opacity={0.22}>CORE</text>
+            stroke="#ffd23f" strokeWidth={8} opacity={0.55} filter="url(#soft-glow)" className="core-pulse" />
+          <rect x={cs + 1} y={cs + 1} width={csSize - 2} height={csSize - 2} rx={9} fill="url(#core-fill)" />
+          <rect x={cs - 1} y={cs - 1} width={csSize + 2} height={csSize + 2} rx={10} fill="none" stroke="#1b1250" strokeWidth={6} opacity={0.5} />
+          <rect x={cs - 1} y={cs - 1} width={csSize + 2} height={csSize + 2} rx={10} fill="none" stroke="url(#core-rim)" strokeWidth={3.5} />
+          <text x={cs + csSize / 2} y={cs + csSize / 2 + 8} textAnchor="middle" fontFamily="'Lilita One', sans-serif"
+            fontSize={22} letterSpacing={3} fill="#ffd23f" opacity={0.35}>CORE</text>
         </g>
 
         {rocks.map(r => <Rock key={`r-${r.x}-${r.y}`} x={r.x} y={r.y} />)}
@@ -425,6 +474,14 @@ const Board: React.FC<BoardProps> = ({
           />
         ))}
 
+        {/* Double points badge on the Core's corner */}
+        <g pointerEvents="none" transform={`translate(${cs + csSize} ${cs})`}>
+          <circle r={18} cy={3} fill="#1b1250" />
+          <circle r={18} fill="url(#core-rim)" stroke="#1b1250" strokeWidth={2.5} />
+          <ellipse cx={-4} cy={-9} rx={9} ry={4} fill="white" opacity={0.55} />
+          <text y={7} textAnchor="middle" fontFamily="'Lilita One', sans-serif" fontSize={19} fill="white" stroke="#1b1250" strokeWidth={4} paintOrder="stroke">×2</text>
+        </g>
+
         {/* Last open side of a piece: whoever fills it scores the enclosure */}
         {threats && (
           <g pointerEvents="none">
@@ -434,8 +491,8 @@ const Board: React.FC<BoardProps> = ({
                 <g key={`t-${gap.x}-${gap.y}-${owner}`} className="threat-pulse">
                   <rect x={gap.x * C + 4} y={gap.y * C + 4} width={C - 8} height={C - 8} rx={R}
                     fill="none" stroke={scorer.primary} strokeWidth={2} strokeDasharray="4 3" />
-                  <text x={gap.x * C + C / 2} y={gap.y * C + C / 2 + 4} textAnchor="middle" fontFamily="Orbitron, sans-serif"
-                    fontWeight={700} fontSize={11} fill={scorer.light}>+2</text>
+                  <text x={gap.x * C + C / 2} y={gap.y * C + C / 2 + 4} textAnchor="middle" fontFamily="'Lilita One', sans-serif"
+                    fontSize={13} fill="white" stroke={scorer.dark} strokeWidth={3} paintOrder="stroke">+2</text>
                 </g>
               );
             })}
@@ -446,9 +503,10 @@ const Board: React.FC<BoardProps> = ({
         {anchors && (
           <g pointerEvents="none" className="fade-in">
             {anchors.map(({ x, y }) => (
-              <rect key={`a-${x}-${y}`} x={x * C + C / 2 - 4} y={y * C + C / 2 - 4} width={8} height={8}
-                transform={`rotate(45 ${x * C + C / 2} ${y * C + C / 2})`}
-                fill={colors.primary} opacity={0.55} className="anchor-blink" />
+              <g key={`a-${x}-${y}`} transform={`rotate(45 ${x * C + C / 2} ${y * C + C / 2})`}>
+                <rect x={x * C + C / 2 - 8} y={y * C + C / 2 - 8} width={16} height={16} rx={3.5}
+                  fill={colors.primary} stroke="white" strokeWidth={2.5} className="anchor-blink" />
+              </g>
             ))}
           </g>
         )}
@@ -459,12 +517,21 @@ const Board: React.FC<BoardProps> = ({
             {previewCells.map(({ x, y, bridge }, i) => {
               const inside = x >= 0 && x < n && y >= 0 && y < n;
               if (!inside) return null;
+              if (isValid && !bridge) {
+                return (
+                  <g key={`p-${i}`} className={staged ? '' : 'preview-valid'} opacity={staged ? 1 : 0.75}>
+                    <CandyBlock x={x * C + G} y={y * C + G} s={C - 2 * G} player={currentPlayer} />
+                    {staged && <rect x={x * C + G - 1} y={y * C + G - 1} width={C - 2 * G + 2} height={C - 2 * G + 2} rx={R + 2}
+                      fill="none" stroke="white" strokeWidth={2.5} />}
+                  </g>
+                );
+              }
               return (
                 <rect key={`p-${i}`} x={x * C + G} y={y * C + G} width={C - 2 * G} height={C - 2 * G} rx={R}
-                  fill={isValid ? colors.primary : '#64748b'}
-                  fillOpacity={isValid ? (bridge ? 0.35 : staged ? 0.85 : 0.6) : 0.35}
-                  stroke={!isValid ? '#f87171' : staged ? 'white' : colors.light}
-                  strokeWidth={staged ? 2.5 : 2}
+                  fill={isValid ? colors.primary : '#8a84b0'}
+                  fillOpacity={isValid ? 0.35 : 0.45}
+                  stroke={!isValid ? '#ff5a6e' : staged ? 'white' : colors.light}
+                  strokeWidth={2.5}
                   strokeDasharray={bridge ? '5 3' : undefined}
                   className={isValid && !staged ? 'preview-valid' : ''} />
               );
@@ -476,14 +543,14 @@ const Board: React.FC<BoardProps> = ({
         {invalid && previewCells.length > 0 && (
           <g pointerEvents="none">
             {(invalid.kind === 'occupied' || invalid.kind === 'bridgeOwn') && invalid.cells.map(({ x, y }) => (
-              <g key={`x-${x}-${y}`} stroke="#f87171" strokeWidth={3} strokeLinecap="round">
+              <g key={`x-${x}-${y}`} stroke="#ff5a6e" strokeWidth={4} strokeLinecap="round">
                 <line x1={x * C + 12} y1={y * C + 12} x2={x * C + C - 12} y2={y * C + C - 12} />
                 <line x1={x * C + C - 12} y1={y * C + 12} x2={x * C + 12} y2={y * C + C - 12} />
               </g>
             ))}
             {invalid.kind === 'ownEdge' && invalid.edges.map(([a, b], i) => (
               <g key={`e-${i}`} className="edge-blink">
-                <line {...edgeLine(a, b)} stroke="#020617" strokeWidth={10} strokeLinecap="round" />
+                <line {...edgeLine(a, b)} stroke="#1b1250" strokeWidth={10} strokeLinecap="round" />
                 <line {...edgeLine(a, b)} stroke="#fb7185" strokeWidth={6} strokeLinecap="round" />
               </g>
             ))}
@@ -518,8 +585,8 @@ const Board: React.FC<BoardProps> = ({
               )}
               {effect.text && (
                 <text className="float-up" x={px} y={Math.max(top * C - 4, 22)} textAnchor="middle"
-                  fontFamily="Orbitron, sans-serif" fontWeight={700} fontSize={effect.kind === 'enclose' ? (effect.big ? 28 : 22) : 18}
-                  fill={effect.color} stroke="#020617" strokeWidth={4} paintOrder="stroke">
+                  fontFamily="'Lilita One', sans-serif" fontSize={effect.kind === 'enclose' ? (effect.big ? 32 : 26) : 22}
+                  fill={effect.color} stroke="#1b1250" strokeWidth={5} paintOrder="stroke" strokeLinejoin="round">
                   {effect.text}
                 </text>
               )}
@@ -527,6 +594,7 @@ const Board: React.FC<BoardProps> = ({
           );
         })}
       </svg>
+      </div>
     </div>
   );
 };

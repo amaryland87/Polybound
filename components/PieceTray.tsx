@@ -1,7 +1,7 @@
 import React from 'react';
 import { Piece, Player } from '../types';
 import { PLAYER_COLORS } from '../constants';
-import { PlayerMark } from './Board';
+import { CandyBlock, CandyDefs } from './Board';
 
 interface PieceTrayProps {
   player: Player;
@@ -15,7 +15,7 @@ interface PieceTrayProps {
 }
 
 export const PieceGlyph: React.FC<{ piece: Piece; player: Player; size?: number; highlight?: boolean }> = ({
-  piece, player, size = 44, highlight = false,
+  piece, player, size = 44,
 }) => {
   const colors = PLAYER_COLORS[player];
   const w = Math.max(...piece.shape.map(p => p.x)) + 1;
@@ -25,19 +25,15 @@ export const PieceGlyph: React.FC<{ piece: Piece; player: Player; size?: number;
   const offX = ((span - w) * unit) / 2;
   const offY = ((span - h) * unit) / 2;
   return (
-    <svg viewBox={`0 0 ${span * unit} ${span * unit}`} width={size} height={size} aria-hidden>
+    <svg viewBox={`-0.5 -0.5 ${span * unit + 1} ${span * unit + 1}`} width={size} height={size} aria-hidden className="overflow-visible">
+      <defs><CandyDefs player={player} prefix="g" /></defs>
       {piece.shape.map((c, i) => (
-        <React.Fragment key={i}>
-          <rect x={offX + c.x * unit + 0.6} y={offY + c.y * unit + 0.6} width={unit - 1.2} height={unit - 1.2} rx={2}
-            fill={c.bridge ? 'none' : highlight ? 'white' : colors.primary}
-            stroke={c.bridge ? (highlight ? 'white' : colors.light) : 'rgba(255,255,255,0.25)'}
-            strokeWidth={c.bridge ? 1.4 : 0.6}
-            strokeDasharray={c.bridge ? '2 1.4' : undefined} />
-          {!c.bridge && (
-            <PlayerMark player={player} cx={offX + c.x * unit + unit / 2} cy={offY + c.y * unit + unit / 2} r={1.6}
-              color={highlight ? colors.dark : 'white'} opacity={0.6} />
-          )}
-        </React.Fragment>
+        c.bridge ? (
+          <rect key={i} x={offX + c.x * unit + 0.8} y={offY + c.y * unit + 0.8} width={unit - 1.6} height={unit - 1.6} rx={2.2}
+            fill={colors.light} fillOpacity={0.35} stroke={colors.dark} strokeWidth={1.1} strokeDasharray="2 1.3" />
+        ) : (
+          <CandyBlock key={i} x={offX + c.x * unit + 0.3} y={offY + c.y * unit + 0.3} s={unit - 0.6} player={player} prefix="g" />
+        )
       ))}
     </svg>
   );
@@ -48,19 +44,19 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
   const squaresLeft = pieces.reduce((acc, p) => acc + p.size, 0);
 
   return (
-    <div className={`tray w-full flex flex-col gap-1 px-2.5 pt-2 pb-1 rounded-2xl transition-all duration-300 ${disabled ? 'opacity-40 pointer-events-none saturate-50' : ''}`}
+    <div className={`tray w-full flex flex-col gap-0.5 px-2.5 pt-2 pb-1 rounded-[22px] transition-all duration-300 ${disabled ? 'opacity-60 pointer-events-none saturate-[.4]' : ''}`}
       style={{ ['--accent' as string]: colors.glow }}>
       <div className="flex justify-between items-center px-1 shorter:hidden">
-        <h3 className={`font-orbitron text-[10px] tracking-[0.2em] uppercase flex items-center gap-2 ${colors.text}`}>
-          <span className={`w-1.5 h-1.5 rounded-full ${colors.bg} ${disabled ? '' : 'animate-pulse'}`}></span>
+        <h3 className="font-display text-[15px] leading-none flex items-center gap-2 text-[#3b2fae]">
+          <span className="w-3 h-3 rounded-[4px]" style={{ background: colors.primary, boxShadow: `inset 0 -2px 0 ${colors.dark}, inset 0 1px 0 ${colors.light}` }} />
           {label}
         </h3>
-        <span className="text-[9px] text-slate-500 uppercase tracking-widest">
-          {pieces.length} pieces • {squaresLeft} squares
+        <span className="text-[11px] font-extrabold text-[#7369c6]">
+          <span className="text-[#3b2fae]">{pieces.length}</span> pieces · <span className="text-[#3b2fae]">{squaresLeft}</span> squares
         </span>
       </div>
 
-      <div data-tray-scroll className="flex overflow-x-auto gap-2.5 pb-2.5 pt-1.5 px-1 custom-scrollbar snap-x">
+      <div data-tray-scroll className="flex overflow-x-auto gap-2.5 pb-2.5 pt-2.5 px-1.5 custom-scrollbar snap-x">
         {pieces.map((piece) => {
           const isSelected = selectedPieceId === piece.id;
           const fits = playable ? playable.has(piece.id) : true;
@@ -75,23 +71,21 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
               // Touch drags are handled in script: sideways swipes scroll the tray, anything else pulls the piece out
               style={{ touchAction: 'none' }}
               title={fits ? `${isBridge ? 'Bridge piece: dashed squares can hop over enemy squares' : `${piece.size}-square piece`}. Drag onto the board, tap again to rotate` : 'No legal placement right now'}
-              className={`piece-btn select-none flex-shrink-0 w-[56px] h-[56px] shorter:w-12 shorter:h-12 relative flex items-center justify-center rounded-xl border snap-center
-                ${isSelected
-                  ? `${colors.bg} border-white/80 selected`
-                  : 'border-white/10 bg-white/[0.04] hover:bg-white/10 hover:border-white/30'}
-                ${fits ? '' : 'opacity-30'}`}
+              className={`piece-btn slot select-none flex-shrink-0 w-[58px] h-[58px] shorter:w-12 shorter:h-12 relative flex items-center justify-center rounded-2xl snap-center
+                ${isSelected ? 'selected' : ''}
+                ${fits ? '' : 'opacity-35 grayscale'}`}
             >
-              <PieceGlyph piece={piece} player={player} highlight={isSelected} />
-              <span className="absolute -bottom-1.5 -right-1.5 bg-slate-900 text-[9px] min-w-[16px] px-1 rounded-md font-bold border border-white/15 text-slate-300">{piece.size}</span>
+              <PieceGlyph piece={piece} player={player} highlight={isSelected} size={48} />
+              <span className="absolute -bottom-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full font-display text-[11px] leading-[18px] text-white bg-[#4a3fd0] shadow-[0_2px_0_#2a1f8f,inset_0_1px_0_rgba(255,255,255,0.35)]">{piece.size}</span>
               {isBridge && (
-                <span className="absolute -top-1.5 -left-1.5 bg-violet-500/90 text-[7px] px-1 rounded font-bold tracking-wider text-white">BRIDGE</span>
+                <span className="absolute -top-1.5 -left-1 font-display text-[9px] px-1.5 leading-[14px] rounded-full text-white bg-gradient-to-b from-[#c29cff] to-[#8152ff] shadow-[0_2px_0_#4c24b8]">BRIDGE</span>
               )}
             </button>
           );
         })}
         {pieces.length === 0 && (
-          <div className="w-full flex items-center justify-center py-4 text-[10px] text-slate-500 uppercase tracking-widest italic">
-            All pieces placed
+          <div className="w-full flex items-center justify-center py-4 font-display text-sm text-[#7369c6]">
+            All pieces placed!
           </div>
         )}
       </div>

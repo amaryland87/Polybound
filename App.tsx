@@ -69,6 +69,16 @@ const Svg: React.FC<{ children: React.ReactNode; className?: string }> = ({ chil
   <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 20 20" fill="currentColor" aria-hidden>{children}</svg>
 );
 
+// Soft candy blocks drifting behind every screen
+const BG_BLOCKS = [
+  { left: '-4%', top: '8%', size: 46, r: 12, c: ['#ff9aa8', '#ff3d5a'] },
+  { left: '86%', top: '4%', size: 34, r: -10, c: ['#8fd2ff', '#1f9bff'] },
+  { left: '90%', top: '46%', size: 52, r: 8, c: ['#fff071', '#ffbe0b'] },
+  { left: '-6%', top: '58%', size: 40, r: -14, c: ['#a6f07a', '#36b04f'] },
+  { left: '78%', top: '84%', size: 38, r: 16, c: ['#ff8fd0', '#ee3fa0'] },
+  { left: '8%', top: '90%', size: 30, r: -8, c: ['#c29cff', '#8152ff'] },
+];
+
 type OnlineState = { status: OnlineLobby['status']; role?: 'host' | 'guest'; code?: string; error?: string };
 
 // A room code in the URL (?join=ABCDE) opens the online lobby with it filled in
@@ -475,7 +485,7 @@ const App: React.FC = () => {
       if (gained > 0) {
         sfx.core(gained);
         newEffects.push({
-          key: ++effectKey.current, kind: 'core', text: '', color: '#fbbf24',
+          key: ++effectKey.current, kind: 'core', text: '', color: '#ffd23f',
           cells: cells.filter(p => isInCore(p.x, p.y, gameState.board.length)),
         });
       }
@@ -484,7 +494,7 @@ const App: React.FC = () => {
       if (squares > 0 && cells.length) {
         newEffects.push({
           key: ++effectKey.current, kind: 'gain', text: gained ? `+${squares} ◆` : `+${squares}`,
-          color: gained ? '#fcd34d' : PLAYER_COLORS[placed.playerId].light, cells,
+          color: gained ? '#ffd23f' : '#ffffff', cells,
         });
       }
       const first = placed.shape.reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x < a.x) ? b : a));
@@ -852,10 +862,16 @@ const App: React.FC = () => {
   };
 
   const background = (
-    <div className="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
-      <div className="absolute inset-0 bg-grid" />
-      <div className="orb orb-red" />
-      <div className="orb orb-blue" />
+    <div className="app-bg fixed inset-0 -z-10 overflow-hidden pointer-events-none" aria-hidden>
+      <div className="absolute inset-0 bg-pattern" />
+      {BG_BLOCKS.map((b, i) => (
+        <span key={i} className="bg-block" style={{
+          left: b.left, top: b.top, width: b.size, height: b.size, animationDelay: `${i * -1.3}s`, ['--r' as string]: `${b.r}deg`,
+          background: `linear-gradient(180deg, ${b.c[0]}, ${b.c[1]})`,
+          boxShadow: `inset 0 -${b.size / 8}px 0 rgba(0,0,0,0.18), inset 0 ${b.size / 10}px 0 rgba(255,255,255,0.45)`,
+          transform: `rotate(${b.r / 2}deg)`,
+        }} />
+      ))}
     </div>
   );
 
@@ -947,21 +963,30 @@ const App: React.FC = () => {
     const pieces = p === 1 ? gameState.player1Pieces : gameState.player2Pieces;
     const lowTime = gameState.timeLimit !== null && gameState.timers[p] < 30;
     return (
-      <div key={`score-${p}`} className={`score-card flex-1 min-w-0 flex items-center gap-2 sm:gap-3 px-2 sm:px-3 py-1.5 sm:py-2 rounded-2xl ${p === 2 ? 'flex-row-reverse text-right' : ''} ${active ? 'active' : 'opacity-60'}`}
+      <div key={`score-${p}`} className={`score-card relative flex-1 min-w-0 flex items-center gap-2 px-1.5 sm:px-2.5 py-1.5 rounded-2xl ${p === 2 ? 'flex-row-reverse text-right' : ''} ${active ? 'active' : 'opacity-75'}`}
         style={{ ['--accent' as string]: colors.glow, ['--accent-solid' as string]: colors.primary }}
         aria-label={`${playerName(p)}, ${colors.name}: ${gameState.scores[p]} points, ${pieces.length} pieces left${active ? ', to move' : ''}`}>
-        <div key={gameState.scores[p]} className={`score-pop font-orbitron font-bold text-xl sm:text-2xl ${colors.text} min-w-[2.5ch]`} aria-hidden>
-          {gameState.scores[p]}
-        </div>
+        {active && (
+          <span className="turn-chip absolute -top-2.5 left-1/2 -translate-x-1/2 px-2 rounded-full font-display text-[10px] leading-[16px] text-white whitespace-nowrap z-10"
+            style={{ background: colors.primary, boxShadow: `0 2px 0 ${colors.dark}, inset 0 1px 0 rgba(255,255,255,0.4)` }} aria-hidden>
+            {localPlayer === p ? 'YOUR TURN' : 'TURN'}
+          </span>
+        )}
+        <span className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-[10px] flex items-center justify-center" aria-hidden
+          style={{ background: `linear-gradient(180deg, ${colors.light}, ${colors.primary} 55%, ${colors.dark})`, boxShadow: `inset 0 -3px 0 ${colors.dark}, inset 0 2px 0 rgba(255,255,255,0.5), 0 2px 0 rgba(0,0,0,0.25)` }}>
+          {p === 1
+            ? <span className="w-2.5 h-2.5 rounded-full bg-white/85" />
+            : <span className="w-3 h-3 rounded-full border-[3px] border-white/85" />}
+        </span>
         <div className="flex-1 min-w-0" aria-hidden>
-          <div className="text-[10px] font-orbitron uppercase tracking-widest text-slate-300 truncate">{playerName(p)}</div>
-          <div className={`flex items-center gap-2 text-[10px] text-slate-500 whitespace-nowrap ${p === 2 ? 'justify-end' : ''}`}>
-            <span>{pieces.length}<span className="hidden sm:inline"> left</span></span>
-            {gameState.timeLimit !== null && (
-              <span className={`font-mono ${lowTime ? 'text-red-400 animate-pulse' : 'text-slate-400'}`}>{formatTime(gameState.timers[p])}</span>
-            )}
-          </div>
+          <div className="text-[10px] sm:text-[11px] font-extrabold text-slate-300 truncate leading-tight">{playerName(p)}</div>
+          <span key={gameState.scores[p]} className="score-pop inline-block font-display text-[22px] sm:text-[26px] leading-none text-white txt-pop">{gameState.scores[p]}</span>
         </div>
+        {gameState.timeLimit !== null && (
+          <span className={`absolute -bottom-2.5 ${p === 1 ? 'right-2' : 'left-2'} font-display text-[11px] leading-[16px] px-1.5 rounded-full z-10 ${lowTime ? 'bg-[#ff3d5a] text-white animate-pulse' : 'bg-[#1b1250] text-slate-100'}`} aria-hidden>
+            {formatTime(gameState.timers[p])}
+          </span>
+        )}
       </div>
     );
   };
@@ -984,7 +1009,8 @@ const App: React.FC = () => {
                 ? 'Touch your home row'
                 : 'Connect corner to corner';
 
-  const ctrlBtn = 'ctrl-btn flex-1 py-2.5 short:py-1.5 rounded-xl flex flex-col items-center justify-center gap-1 transition-all active:scale-95 disabled:opacity-25 disabled:pointer-events-none';
+  const ctrlBtn = 'btn3d flex-1 min-w-0 py-2 short:py-1.5 rounded-2xl flex flex-col items-center justify-center gap-0.5';
+  const ctrlLabel = 'font-display text-[12px] leading-none';
   const trayPlayer = localPlayer ?? gameState.currentPlayer;
   const trayPieces = localPlayer ? (localPlayer === 1 ? gameState.player1Pieces : gameState.player2Pieces) : currentPieces;
   const currentLesson = lesson !== null ? LESSONS[lesson] : null;
@@ -992,17 +1018,17 @@ const App: React.FC = () => {
   return (
     <div className="screen game-shell flex flex-col items-center px-3 pt-3 lg:pt-5">
       {background}
-      <div className="w-full max-w-[560px] flex items-center gap-1.5 sm:gap-2 shrink-0">
-        <button onClick={goToMenu} className="p-1.5 sm:p-2 glass-card rounded-xl text-slate-400 hover:text-white transition-colors shrink-0" aria-label="Main menu">
+      <div className="w-full max-w-[560px] flex items-center gap-1.5 sm:gap-2 shrink-0 pt-2">
+        <button onClick={goToMenu} className="btn3d btn-indigo btn-icon !w-10 !h-10 sm:!w-[42px] sm:!h-[42px]" aria-label="Main menu">
           <Svg><path fillRule="evenodd" d="M9.707 16.707a1 1 0 01-1.414 0l-6-6a1 1 0 010-1.414l6-6a1 1 0 011.414 1.414L5.414 9H17a1 1 0 110 2H5.414l4.293 4.293a1 1 0 010 1.414z" clipRule="evenodd" /></Svg>
         </button>
         {renderScoreCard(1)}
-        <span className="hidden sm:inline text-slate-600 font-orbitron text-[10px]" aria-hidden>VS</span>
+        <span className="hidden sm:inline font-display text-lg text-[#ffd23f] txt-pop" aria-hidden>VS</span>
         {renderScoreCard(2)}
-        <button onClick={() => setShowRules(true)} className="p-1.5 sm:p-2 glass-card rounded-xl text-slate-400 hover:text-white transition-colors shrink-0" aria-label="How to play">
+        <button onClick={() => setShowRules(true)} className="btn3d btn-indigo btn-icon !w-10 !h-10 sm:!w-[42px] sm:!h-[42px]" aria-label="How to play">
           <Svg><path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" /></Svg>
         </button>
-        <button onClick={toggleMute} className="p-1.5 sm:p-2 glass-card rounded-xl text-slate-400 hover:text-white transition-colors shrink-0" aria-label={muted ? 'Unmute' : 'Mute'}>
+        <button onClick={toggleMute} className="btn3d btn-indigo btn-icon !w-10 !h-10 sm:!w-[42px] sm:!h-[42px]" aria-label={muted ? 'Unmute' : 'Mute'}>
           <Svg>
             {muted
               ? <path fillRule="evenodd" d="M9.4 3.2A1 1 0 0111 4v12a1 1 0 01-1.6.8L5.6 14H3a1 1 0 01-1-1V7a1 1 0 011-1h2.6l3.8-2.8zM13.3 7.3a1 1 0 011.4 0L16 8.6l1.3-1.3a1 1 0 111.4 1.4L17.4 10l1.3 1.3a1 1 0 01-1.4 1.4L16 11.4l-1.3 1.3a1 1 0 01-1.4-1.4l1.3-1.3-1.3-1.3a1 1 0 010-1.4z" clipRule="evenodd" />
@@ -1014,39 +1040,49 @@ const App: React.FC = () => {
       {!inLesson && (() => {
         const c1 = gameState.breakdown[1].core, c2 = gameState.breakdown[2].core;
         return (
-          <div className="w-full max-w-[560px] mt-1.5 flex items-center gap-2 shrink-0 text-[10px] font-orbitron"
+          <div className="w-full max-w-[560px] mt-3.5 flex items-center gap-1.5 shrink-0 font-display text-[13px]"
             role="img" aria-label={`Core: ${playerName(1)} ${c1} squares, ${playerName(2)} ${c2} squares, out of 16`}>
-            <span className="text-red-300 w-5 text-right" aria-hidden>{c1}</span>
-            <div className="flex-1 flex gap-[2px] h-1.5" aria-hidden>
-              {Array.from({ length: 16 }, (_, i) => (
-                <span key={i} className="flex-1 rounded-sm transition-colors duration-500"
-                  style={{ background: i < c1 ? PLAYER_COLORS[1].primary : i >= 16 - c2 ? PLAYER_COLORS[2].primary : 'rgba(251,191,36,0.18)' }} />
-              ))}
+            <span className="w-5 text-right text-white txt-pop" aria-hidden>{c1}</span>
+            <div className="well flex-1 flex gap-[2px] h-[14px] p-[3px] rounded-full" aria-hidden>
+              {Array.from({ length: 16 }, (_, i) => {
+                const owner = i < c1 ? 1 : i >= 16 - c2 ? 2 : null;
+                const col = owner ? PLAYER_COLORS[owner] : null;
+                return (
+                  <span key={i} className="flex-1 rounded-full transition-all duration-500"
+                    style={col
+                      ? { background: `linear-gradient(180deg, ${col.light}, ${col.primary})`, boxShadow: `inset 0 -1.5px 0 ${col.dark}` }
+                      : { background: 'rgba(255, 210, 63, 0.16)' }} />
+                );
+              })}
             </div>
-            <span className="text-blue-300 w-5" aria-hidden>{c2}</span>
-            <span className="text-amber-300/80 tracking-widest" aria-hidden>CORE</span>
+            <span className="w-5 text-white txt-pop" aria-hidden>{c2}</span>
+            <span className="px-2 rounded-full leading-[18px] text-[#6e3b00] bg-gradient-to-b from-[#fff071] to-[#ffbe0b] shadow-[0_2px_0_#c27a00,inset_0_1px_0_rgba(255,255,255,0.6)]" aria-hidden>CORE ×2</span>
           </div>
         );
       })()}
 
       {currentLesson && lesson !== null && (
-        <div className={`w-full max-w-[560px] mt-2 px-3 py-2.5 rounded-2xl border transition-colors shrink-0 ${lessonDone ? 'border-emerald-400/50 bg-emerald-500/10' : 'border-amber-400/40 bg-amber-500/10'}`}
+        <div className={`panel-light w-full max-w-[560px] mt-2.5 px-3 py-2.5 rounded-2xl transition-colors shrink-0 pop-in ${lessonDone ? '!bg-gradient-to-b !from-white !to-[#dcffd0]' : ''}`}
           aria-live="polite">
-          <div className="flex items-baseline justify-between gap-3 mb-1">
-            <h2 className={`font-orbitron text-xs uppercase tracking-widest ${lessonDone ? 'text-emerald-300' : 'text-amber-300'}`}>
+          <div className="flex items-center justify-between gap-3 mb-1">
+            <h2 className={`font-display text-[17px] leading-none ${lessonDone ? 'text-[#1a8f2a]' : 'text-[#3b2fae]'}`}>
               {lessonDone ? 'Nice!' : currentLesson.title}
             </h2>
-            <span className="text-[10px] font-orbitron text-slate-500">Lesson {lesson + 1} of {LESSONS.length}</span>
+            <span className="flex gap-1" aria-label={`Lesson ${lesson + 1} of ${LESSONS.length}`}>
+              {LESSONS.map((_, i) => (
+                <span key={i} className={`w-2.5 h-2.5 rounded-full ${i < lesson || (i === lesson && lessonDone) ? 'bg-[#2fbf3a]' : i === lesson ? 'bg-[#ffbe0b]' : 'bg-[#cdd2f5]'}`} />
+              ))}
+            </span>
           </div>
-          <p className="text-[13px] shorter:text-xs text-slate-200 leading-snug">{lessonDone ? currentLesson.success : currentLesson.goal}</p>
+          <p className="text-[13px] shorter:text-xs text-[#2b2272] font-bold leading-snug">{lessonDone ? currentLesson.success : currentLesson.goal}</p>
           {lessonDone && (
             <div className="flex gap-2 mt-2">
               {lesson + 1 < LESSONS.length ? (
-                <button onClick={nextLesson} className="flex-1 py-2.5 rounded-xl bg-white text-slate-950 font-orbitron font-bold text-xs">NEXT LESSON</button>
+                <button onClick={nextLesson} className="btn3d btn-green flex-1 py-2.5 rounded-xl font-display text-base">NEXT LESSON</button>
               ) : (
                 <>
-                  <button onClick={() => finishTutorial(true)} className="flex-1 py-2.5 rounded-xl bg-white text-slate-950 font-orbitron font-bold text-xs">PLAY THE EASY AI</button>
-                  <button onClick={() => finishTutorial(false)} className="px-4 py-2.5 rounded-xl border border-white/20 text-slate-300 font-orbitron text-xs">MENU</button>
+                  <button onClick={() => finishTutorial(true)} className="btn3d btn-green flex-1 py-2.5 rounded-xl font-display text-base">PLAY THE EASY AI</button>
+                  <button onClick={() => finishTutorial(false)} className="btn3d btn-indigo px-4 py-2.5 rounded-xl font-display text-base">MENU</button>
                 </>
               )}
             </div>
@@ -1083,58 +1119,58 @@ const App: React.FC = () => {
           />
 
           {toast && (
-            <div key={toast.key} className="toast absolute top-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-slate-900/95 border border-white/15 shadow-xl z-30 text-xs font-orbitron tracking-wider text-white whitespace-nowrap" aria-hidden>
+            <div key={toast.key} className="toast panel-light absolute top-4 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full z-30 font-display text-[15px] whitespace-nowrap" aria-hidden>
               {toast.text}
             </div>
           )}
 
           {isAIThinking && !toast && (
-            <div className="absolute top-4 left-1/2 -translate-x-1/2 px-4 py-2 bg-slate-900/90 backdrop-blur rounded-full border border-blue-500/50 shadow-lg flex items-center gap-2 z-30 fade-in">
+            <div className="panel absolute top-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full flex items-center gap-2 z-30 fade-in">
               <span className="thinking-dot" /><span className="thinking-dot" style={{ animationDelay: '0.15s' }} /><span className="thinking-dot" style={{ animationDelay: '0.3s' }} />
-              <span className="text-[10px] font-orbitron text-blue-300 uppercase tracking-widest ml-1">AI Thinking</span>
+              <span className="font-display text-[14px] text-white ml-1 txt-soft">Thinking…</span>
             </div>
           )}
 
         </div>
       </div>
 
-      <div className="w-full max-w-[560px] flex flex-col gap-2 shrink-0">
+      <div className="w-full max-w-[560px] flex flex-col gap-3 shrink-0">
         <div className="flex justify-center gap-2 w-full">
-          <button onClick={handleRotate} disabled={!selectedPiece || !humanCanAct} className={ctrlBtn} title="Rotate (R / right-click / tap the piece)">
-            <Svg>{Icon.rotate}</Svg><span className="text-[8px] font-bold uppercase tracking-wider">Rotate</span>
+          <button onClick={handleRotate} disabled={!selectedPiece || !humanCanAct} className={`${ctrlBtn} btn-blue`} title="Rotate (R / right-click / tap the piece)">
+            <Svg>{Icon.rotate}</Svg><span className={ctrlLabel}>Rotate</span>
           </button>
-          <button onClick={handleFlip} disabled={!selectedPiece || !humanCanAct} className={ctrlBtn} title="Flip (F)">
-            <Svg>{Icon.flip}</Svg><span className="text-[8px] font-bold uppercase tracking-wider">Flip</span>
+          <button onClick={handleFlip} disabled={!selectedPiece || !humanCanAct} className={`${ctrlBtn} btn-blue`} title="Flip (F)">
+            <Svg>{Icon.flip}</Svg><span className={ctrlLabel}>Flip</span>
           </button>
           {selectedPiece && humanCanAct ? (
             <>
-              <button onClick={deselect} className={ctrlBtn} title="Put the piece back (Esc)">
-                <Svg>{Icon.cancel}</Svg><span className="text-[8px] font-bold uppercase tracking-wider">Cancel</span>
+              <button onClick={deselect} className={`${ctrlBtn} btn-white`} title="Put the piece back (Esc)">
+                <Svg>{Icon.cancel}</Svg><span className={ctrlLabel}>Cancel</span>
               </button>
               <button onClick={confirmPlacement} disabled={!placement || !currentMoveIsValid}
-                className={`${ctrlBtn} flex-[2] !border-emerald-400/60 !bg-emerald-500/20 hover:!bg-emerald-500/30 text-emerald-300 ${placement && currentMoveIsValid ? 'confirm-ready' : ''}`}
+                className={`${ctrlBtn} btn-green flex-[2] ${placement && currentMoveIsValid ? 'confirm-ready' : ''}`}
                 title="Confirm placement (Enter)">
-                <Svg>{Icon.check}</Svg><span className="text-[8px] font-bold uppercase tracking-wider">{placement ? 'Confirm' : 'Place on board'}</span>
+                <Svg>{Icon.check}</Svg><span className={ctrlLabel}>{placement ? 'Confirm' : 'Place on board'}</span>
               </button>
             </>
           ) : (
             <>
               {inLesson ? (
-                <button onClick={() => lesson !== null && startLesson(lesson)} className={ctrlBtn} title="Start this lesson again">
-                  <Svg>{Icon.undo}</Svg><span className="text-[8px] font-bold uppercase tracking-wider">Reset</span>
+                <button onClick={() => lesson !== null && startLesson(lesson)} className={`${ctrlBtn} btn-blue`} title="Start this lesson again">
+                  <Svg>{Icon.undo}</Svg><span className={ctrlLabel}>Reset</span>
                 </button>
               ) : !isOnline && (
-                <button onClick={handleUndo} disabled={!canUndo} className={ctrlBtn} title="Undo (U)">
-                  <Svg>{Icon.undo}</Svg><span className="text-[8px] font-bold uppercase tracking-wider">Undo</span>
+                <button onClick={handleUndo} disabled={!canUndo} className={`${ctrlBtn} btn-blue`} title="Undo (U)">
+                  <Svg>{Icon.undo}</Svg><span className={ctrlLabel}>Undo</span>
                 </button>
               )}
-              <button onClick={toggleHints} aria-pressed={showHints} className={`${ctrlBtn} ${showHints ? 'text-amber-300' : ''}`} title="Toggle move hints (H)">
-                <Svg>{Icon.hint}</Svg><span className="text-[8px] font-bold uppercase tracking-wider">Hints {showHints ? 'On' : 'Off'}</span>
+              <button onClick={toggleHints} aria-pressed={showHints} className={`${ctrlBtn} ${showHints ? 'btn-yellow' : 'btn-white'}`} title="Toggle move hints (H)">
+                <Svg>{Icon.hint}</Svg><span className={ctrlLabel}>Hints {showHints ? 'On' : 'Off'}</span>
               </button>
               {!inLesson && (
                 <button onClick={handleResign} disabled={gameState.gameOver || (!isOnline && !humanCanAct)}
-                  className={`${ctrlBtn} !border-red-500/30 text-red-400 ${confirmResign ? '!bg-red-500/30 animate-pulse' : '!bg-red-500/5 hover:!bg-red-500/10'}`}>
-                  <Svg>{Icon.flag}</Svg><span className="text-[8px] font-bold uppercase tracking-wider">{confirmResign ? 'Confirm?' : 'Resign'}</span>
+                  className={`${ctrlBtn} btn-red ${confirmResign ? 'animate-pulse' : ''}`}>
+                  <Svg>{Icon.flag}</Svg><span className={ctrlLabel}>{confirmResign ? 'Confirm?' : 'Resign'}</span>
                 </button>
               )}
             </>
@@ -1153,17 +1189,17 @@ const App: React.FC = () => {
         />
       </div>
 
-      <div className="turn-bar shrink-0 self-stretch -mx-3 mt-2 pt-2.5 shorter:pt-1.5 font-orbitron text-center text-[10px] tracking-[0.3em] uppercase z-40"
-        style={{ ['--accent-solid' as string]: gameState.gameOver ? '#334155' : PLAYER_COLORS[gameState.currentPlayer].primary }}>
+      <div className="turn-bar shrink-0 self-stretch -mx-3 mt-3 pt-2 shorter:pt-1.5 font-display text-center text-[15px] tracking-wide txt-pop z-40"
+        style={{ ['--accent-solid' as string]: gameState.gameOver ? '#5248a6' : PLAYER_COLORS[gameState.currentPlayer].primary }}>
         {statusText}
       </div>
 
       {opponentLeft && !gameState.gameOver && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4 bg-slate-950/80 backdrop-blur-md fade-in">
-          <div className="text-center p-6 pop-in" role="alert">
-            <h2 className="text-2xl font-orbitron font-bold mb-2 text-slate-200">OPPONENT LEFT</h2>
-            <p className="text-sm text-slate-400 mb-6">The connection to your opponent closed.</p>
-            <button onClick={goToMenu} className="start-btn px-8 py-3 bg-white text-slate-950 font-orbitron font-bold rounded-xl">MAIN MENU</button>
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4 bg-[#1c1552]/70 backdrop-blur-sm fade-in">
+          <div className="panel rounded-3xl text-center p-6 pop-in" role="alert">
+            <h2 className="text-3xl font-display mb-2 text-white txt-pop">OPPONENT LEFT</h2>
+            <p className="text-sm text-slate-200 mb-6">The connection to your opponent closed.</p>
+            <button onClick={goToMenu} className="btn3d btn-green px-8 py-3 font-display text-lg rounded-2xl">MAIN MENU</button>
           </div>
         </div>
       )}
@@ -1198,13 +1234,13 @@ const App: React.FC = () => {
 
       {gameState.gameOver && peek && (
         <button onClick={() => setPeek(false)}
-          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-6 py-3 rounded-full bg-white text-slate-950 font-orbitron font-bold text-xs shadow-xl pop-in">
+          className="btn3d btn-yellow fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-7 py-3 rounded-full font-display text-base pop-in">
           SHOW RESULTS
         </button>
       )}
 
       {trayDrag && !trayDrag.overBoard && (
-        <div className="fixed z-[60] pointer-events-none -translate-x-1/2 -translate-y-1/2 opacity-90 drop-shadow-[0_8px_16px_rgba(0,0,0,0.6)]"
+        <div className="fixed z-[60] pointer-events-none -translate-x-1/2 -translate-y-1/2 drop-shadow-[0_10px_14px_rgba(20,8,80,0.55)]"
           style={{ left: trayDrag.x, top: trayDrag.y }}>
           <PieceGlyph piece={trayDrag.piece} player={trayPlayer} size={72} />
         </div>
