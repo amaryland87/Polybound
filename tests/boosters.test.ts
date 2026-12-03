@@ -1,0 +1,52 @@
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  STARTER_BOOSTERS, awardBoosters, formatBoosterGrant, leastHeldBooster,
+  loadBoosters, makeBridgePiece, makePocketPiece, spendBooster,
+} from '../utils/boosters';
+import { applyMove, createInitialState, isValidMove } from '../utils/gameLogic';
+import { replay, startingHand } from '../utils/review';
+import { recordGame } from '../utils/storage';
+
+beforeEach(() => localStorage.clear());
+
+describe('boosters', () => {
+  it('starts with the starter stash and decrements on spend until empty', () => {
+    expect(loadBoosters()).toEqual(STARTER_BOOSTERS);
+    expect(spendBooster('bridge')).toEqual({ ...STARTER_BOOSTERS, bridge: 1 });
+    expect(spendBooster('bridge')).toEqual({ ...STARTER_BOOSTERS, bridge: 0 });
+    expect(spendBooster('bridge')).toBeNull();
+    expect(loadBoosters().bridge).toBe(0);
+  });
+
+  it('awards boosters, picks the least-held one, and formats rewards', () => {
+    expect(leastHeldBooster(loadBoosters())).toBe('bridge');
+    const updated = awardBoosters({ hammer: 1, pocket: 1, bridge: 1 });
+    expect(updated).toEqual({ hammer: 4, pocket: 4, bridge: 3 });
+    expect(formatBoosterGrant({ hammer: 1, pocket: 1, bridge: 1 })).toBe('+1 of every booster');
+    expect(formatBoosterGrant({ hammer: 1 })).toBe('+1 Rock Breaker');
+    expect(formatBoosterGrant({})).toBe('');
+  });
+
+  it('creates legal bonus pieces that work cleanly with post-game review', () => {
+    const pocket = makePocketPiece();
+    const bridge = makeBridgePiece();
+    let s = createInitialState(null, 1, [{ x: 2, y: 12 }]);
+    s = { ...s, player1Pieces: [pocket, ...s.player1Pieces, bridge] };
+    expect(isValidMove(pocket.shape, { x: 0, y: 13 }, 1, s.board, true)).toBe(true);
+    s = applyMove(s, pocket, { x: 0, y: 13 });
+    // Bridge connects diagonally to (0, 13) and hops over the rock at (2, 12)
+    expect(isValidMove(bridge.shape, { x: 1, y: 12 }, 1, s.board, false)).toBe(true);
+    expect(startingHand(s, 1).some(p => p.id === 'boost-1')).toBe(true);
+    expect(replay(s).at(-1)!.scores).toEqual(s.scores);
+  });
+
+  it('flags firstThreeStar only the first time a level earns 3 stars', () => {
+    const twoStar = recordGame({ won: true, score: 30, enclosures: 0, core: 0, ladder: 1, levelStars: 2 });
+    expect(twoStar.firstThreeStar).toBe(false);
+    const firstThree = recordGame({ won: true, score: 45, enclosures: 0, core: 0, ladder: 1, levelStars: 3 });
+    expect(firstThree.firstThreeStar).toBe(true);
+    const repeatThree = recordGame({ won: true, score: 50, enclosures: 0, core: 0, ladder: 1, levelStars: 3 });
+    expect(repeatThree.firstThreeStar).toBe(false);
+  });
+});

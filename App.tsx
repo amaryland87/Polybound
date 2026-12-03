@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
-import { Player, Piece, Point, GameState } from './types';
+import { Player, Piece, Point, GameState, ROCK } from './types';
 import { PLAYER_COLORS } from './constants';
 import {
   rotatePiece, flipPiece, normalizeShape, isValidMove, applyMove, createInitialState, finishGame,
@@ -22,6 +22,10 @@ import { LESSONS, Lesson, lessonState, applyLessonMove } from './utils/lessons';
 import { PUZZLES, puzzleMovesMade } from './utils/puzzles';
 import HintShop from './components/HintShop';
 import { hintBalance, spendHint } from './utils/hints';
+import {
+  BOOSTERS, BoosterId, BoosterInventory, loadBoosters, spendBooster, awardBoosters,
+  leastHeldBooster, formatBoosterGrant, makePocketPiece, makeBridgePiece,
+} from './utils/boosters';
 import { myWeek, weekLine } from './utils/weekly';
 import { achievementTitle } from './utils/achievements';
 import { getLevel, goalMet, goalProgress, goalText, GoalStatus, levelStars, LEVEL_COUNT, WORLDS } from './utils/levels';
@@ -172,6 +176,10 @@ const App: React.FC = () => {
   // Lessons run either the tutorial or a puzzle
   const [track, setTrack] = useState<'tutorial' | 'puzzles'>('tutorial');
   const [hints, setHints] = useState(hintBalance);
+  const [boosters, setBoosters] = useState<BoosterInventory>(loadBoosters);
+  const [usedBoosters, setUsedBoosters] = useState<BoosterId[]>([]);
+  const [hammerMode, setHammerMode] = useState(false);
+  const [boosterReward, setBoosterReward] = useState<string | null>(null);
   const [showShop, setShowShop] = useState(false);
   const [showWeekly, setShowWeekly] = useState(false);
   // The in-app "Reduce motion" setting works through a class on <html>; the CSS also follows the device setting
@@ -281,25 +289,6 @@ const App: React.FC = () => {
   const currentMoveIsValid = !!(selectedPiece && previewOrigin && humanCanAct &&
     isValidMove(selectedPiece.shape, previewOrigin, gameState.currentPlayer, gameState.board, isFirstMove, bridged));
 
-  // After a drag, a piece dropped just off a legal spot slides to the nearest one within two squares
-  const snapRef = useRef<() => void>(() => {});
-  snapRef.current = () => {
-    if (!selectedPiece || !placement || !previewOrigin || currentMoveIsValid) return;
-    const n = gameState.board.length;
-    const offsets: Point[] = [];
-    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (dx || dy) offsets.push({ x: dx, y: dy });
-    offsets.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
-    for (const o of offsets) {
-      const origin = { x: previewOrigin.x + o.x, y: previewOrigin.y + o.y };
-      const w = Math.max(...selectedPiece.shape.map(c => c.x)), h = Math.max(...selectedPiece.shape.map(c => c.y));
-      if (origin.x < 0 || origin.y < 0 || origin.x + w >= n || origin.y + h >= n) continue;
-      if (isValidMove(selectedPiece.shape, origin, gameState.currentPlayer, gameState.board, isFirstMove, bridged)) {
-        setPlacement(pivotOf(selectedPiece.shape, origin));
-        return;
-      }
-    }
-  };
-  const snapAfterDrop = useCallback(() => requestAnimationFrame(() => snapRef.current()), []);
 
   // Why the preview doesn't fit, or what it would score if it does
   const invalidReason = useMemo(() => {
@@ -342,12 +331,14 @@ const App: React.FC = () => {
     setSelectedPiece(null);
     setHoverCell(null);
     setPlacement(null);
+    setHammerMode(false);
     setIsAIThinking(false);
     setToast(null);
     setEffects([]);
     setConfirmResign(false);
     setRematchAsked(false);
     setOutcome(null);
+    setBoosterReward(null);
     setMisses(null);
     setPeek(false);
   };
@@ -382,6 +373,7 @@ const App: React.FC = () => {
     const game = state.gameOver || state.placedHistory.length === 0 ? null : {
       mode, state, undo: undoStack,
       ...(mode === 'Ladder' ? { ladder: ladderRung } : {}),
+      ...(mode === 'Ladder' && usedBoosters.length ? { usedBoosters } : {}),
       ...(mode === 'Daily' && dailyKey ? { daily: dailyKey } : {}),
     };
     saveGame(game);
@@ -652,7 +644,27 @@ const App: React.FC = () => {
         });
         setOutcome(rec);
         setProgress(rec.progress);
-        if (rec.unlocked.length || rec.achieved.length) sfx.unlock();
+        // Earn boosters from Boss clears, first-time 3-star clears, and Daily first wins
+        const grant: Partial<BoosterInventory> = {};
+        if (mode === 'Ladder' && level) {
+          if (level.boss && rec.ladderUp) {
+            grant.hammer = 1;
+            grant.pocket = 1;
+            grant.bridge = 1;
+          } else if (rec.firstThreeStar) {
+            const pick = leastHeldBooster(loadBoosters());
+            grant[pick] = 1;
+          }
+        } else if (mode === 'Daily' && rec.dailyFirstWin) {
+          const pick = leastHeldBooster(loadBoosters());
+          grant[pick] = 1;
+        }
+        const rewardText = formatBoosterGrant(grant);
+        if (rewardText) {
+          setBoosters(awardBoosters(grant));
+          setBoosterReward(rewardText);
+        }
+        if (rec.unlocked.length || rec.achieved.length || rewardText) sfx.unlock();
         if (gameState.placedHistory.some(p => p.playerId === localPlayer)) {
           setMisses('loading');
           const turn = gameState.turn;
@@ -687,6 +699,7 @@ const App: React.FC = () => {
       const solved = markPuzzleSolved(puzzle.id);
       let latest = solved.progress;
       const unlocked = [...solved.achieved];
+      let dailyBoosterText = '';
       if (dailyKey) {
         const rec = recordGame({
           won: true,
@@ -697,11 +710,20 @@ const App: React.FC = () => {
         });
         latest = rec.progress;
         unlocked.push(...rec.achieved);
+        if (rec.dailyFirstWin) {
+          const pick = leastHeldBooster(loadBoosters());
+          const grant: Partial<BoosterInventory> = { [pick]: 1 };
+          setBoosters(awardBoosters(grant));
+          dailyBoosterText = formatBoosterGrant(grant);
+        }
       }
       setProgress(latest);
       if (unlocked.length) {
         window.setTimeout(() => sfx.unlock(), 200);
         showToast(`🏆 ${achievementTitle(unlocked[0])}`);
+      } else if (dailyBoosterText) {
+        window.setTimeout(() => sfx.unlock(), 200);
+        showToast(`🎁 ${dailyBoosterText}`);
       }
     } else if (lesson === LESSONS.length - 1) {
       updatePrefs({ tutorialDone: true });
@@ -792,9 +814,76 @@ const App: React.FC = () => {
     });
   };
 
+  // Saga-level boosters (Rock Breaker, Pocket 1×1, Bonus Bridge) — Saga campaign only, 1 of each per level
+  const boostersAllowed = !inLesson && mode === 'Ladder' && !gameState.gameOver;
+  const hasRocks = useMemo(() => gameState.board.some(row => row.some(v => v === ROCK)), [gameState.board]);
+
+  const useBooster = (id: BoosterId) => {
+    if (!boostersAllowed || !humanCanAct) return;
+    if (usedBoosters.includes(id)) {
+      showToast('Already used on this level');
+      return;
+    }
+    if (boosters[id] <= 0) {
+      showToast('Earn more from Daily wins, 3-star clears & Bosses');
+      return;
+    }
+    if (id === 'hammer') {
+      if (!hasRocks) {
+        showToast('No rocks left on this board');
+        return;
+      }
+      sfx.tap();
+      deselect();
+      setHammerMode(m => !m);
+      return;
+    }
+    const nextInv = spendBooster(id);
+    if (!nextInv) return;
+    setBoosters(nextInv);
+    setUsedBoosters(u => [...u, id]);
+    setHammerMode(false);
+    setUndoStack([]);
+    const bonus = id === 'pocket' ? makePocketPiece() : makeBridgePiece();
+    setGameState(prev => withScores({
+      ...prev,
+      player1Pieces: id === 'pocket' ? [bonus, ...prev.player1Pieces] : [...prev.player1Pieces, bonus],
+    }));
+    setSelectedPiece(bonus);
+    setPlacement(null);
+    sfx.unlock();
+    showToast(id === 'pocket' ? 'Pocket 1×1 added to your hand!' : 'Bonus Bridge added to your hand!');
+  };
+
+  const handleSmashRock = (cell: Point) => {
+    if (!hammerMode || !boostersAllowed || !humanCanAct) return;
+    if (gameState.board[cell.y]?.[cell.x] !== ROCK) return;
+    const nextInv = spendBooster('hammer');
+    if (!nextInv) {
+      setHammerMode(false);
+      return;
+    }
+    setBoosters(nextInv);
+    setUsedBoosters(u => [...u, 'hammer']);
+    setHammerMode(false);
+    setUndoStack([]);
+    setGameState(prev => {
+      const nextBoard = prev.board.map(row => [...row]);
+      nextBoard[cell.y][cell.x] = null;
+      return withScores({ ...prev, board: nextBoard });
+    });
+    sfx.surround(1);
+    setShakeKey(k => k + 1);
+    const k = ++effectKey.current;
+    setEffects(list => [...list, { key: k, kind: 'enclose', text: '💥', color: '#ffd23f', cells: [cell] }]);
+    window.setTimeout(() => setEffects(list => list.filter(e => e.key !== k)), 1400);
+    showToast('Rock smashed!');
+  };
+
   // Tapping a tray piece picks it up; tapping it again rotates it
   const handleSelect = (piece: Piece) => {
     if (!humanCanAct || performance.now() < suppressTrayClickUntil.current) return;
+    if (hammerMode) setHammerMode(false);
     if (selectedPiece?.id === piece.id) {
       handleRotate();
       return;
@@ -853,7 +942,6 @@ const App: React.FC = () => {
       setTrayDrag(null);
       // A drop on the board leaves the piece staged there; anywhere else it stays in hand
       if (ev.type === 'pointercancel') setPlacement(null);
-      else snapAfterDrop();
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onEnd);
@@ -936,7 +1024,8 @@ const App: React.FC = () => {
       if (key === 'r') handleRotate();
       else if (key === 'f') handleFlip();
       else if (key === 'escape') {
-        if (placement) setPlacement(null);
+        if (hammerMode) setHammerMode(false);
+        else if (placement) setPlacement(null);
         else deselect();
       }
       // Enter only confirms a staged piece, so it still activates focused buttons otherwise
@@ -950,7 +1039,7 @@ const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [view, showRules, showPause, handleRotate, handleFlip, handleUndo, placement, selectedPiece, deselect, confirmPlacement, nudge, toggleHints]);
+  }, [view, showRules, showPause, handleRotate, handleFlip, handleUndo, placement, selectedPiece, deselect, confirmPlacement, nudge, toggleHints, hammerMode]);
 
   // ---- Starting and leaving games ----
 
@@ -962,6 +1051,7 @@ const App: React.FC = () => {
     setSaved(null);
     setMode(gameMode);
     setLesson(null);
+    setUsedBoosters([]);
     if (gameMode === 'Ladder') setLadderRung(opts.rung ?? 0);
     setDailyKey(challenge?.key ?? null);
     resetUi();
@@ -989,6 +1079,7 @@ const App: React.FC = () => {
     if (!saved) return;
     setMode(saved.mode);
     setLesson(null);
+    setUsedBoosters(saved.usedBoosters ?? []);
     if (saved.ladder !== undefined) setLadderRung(saved.ladder);
     setDailyKey(saved.daily ?? null);
     resetUi();
@@ -1123,6 +1214,7 @@ const App: React.FC = () => {
         {introLevel !== null && (
           <LevelIntro level={getLevel(introLevel)} best={progress.stars[introLevel] ?? 0}
             resume={introLevel !== 0 && saved?.mode === 'Ladder' && saved.ladder === introLevel}
+            boosters={boosters}
             onPlay={() => {
               const rung = introLevel;
               setIntroLevel(null);
@@ -1359,15 +1451,25 @@ const App: React.FC = () => {
             shakeKey={shakeKey}
             theme={themeById(prefs.theme)}
             skin={skinById(prefs.skin).id}
-            interactive={humanCanAct}
+            interactive={humanCanAct && !hammerMode}
             svgRef={boardSvgRef}
             onHover={setHoverCell}
             onStage={setPlacement}
             onRotate={handleRotate}
-            onDrop={snapAfterDrop}
+            smashMode={hammerMode}
+            onSmashRock={handleSmashRock}
           />
 
-          {movesLeft !== null && movesLeft > 0 && movesLeft <= 3 && !toast && (
+          {hammerMode && (
+            <div role="status" className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3.5 py-1.5 rounded-full font-display text-[13px] whitespace-nowrap text-[#5a2b00] bg-gradient-to-b from-[#ffe27a] to-[#ffb800] shadow-[0_3px_0_#a86a00,0_8px_18px_rgba(20,8,70,0.35)] border-2 border-white pop-in">
+              <span>🔨 Tap any rock to smash it</span>
+              <button onClick={() => setHammerMode(false)} className="px-2 py-0.5 rounded-full bg-white/85 text-[#3b2fae] text-[11px] hover:bg-white">
+                Cancel
+              </button>
+            </div>
+          )}
+
+          {movesLeft !== null && movesLeft > 0 && movesLeft <= 3 && !toast && !hammerMode && (
             <div role="status" className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 px-3 py-1 rounded-full font-display text-[13px] whitespace-nowrap text-[#4a2a00] bg-gradient-to-b from-[#ffe27a] to-[#ffb800] shadow-[0_3px_0_#a86a00] fade-in">
               ⚠ Only {movesLeft} {movesLeft === 1 ? 'move' : 'moves'} left, then your turns are skipped
             </div>
@@ -1391,6 +1493,49 @@ const App: React.FC = () => {
 
       <div className="game-sheet w-[calc(100%+12px)] -mx-1.5 px-2.5 pt-2 flex flex-col items-center shrink-0 rounded-t-[22px] z-40">
       <div className="w-full max-w-[560px] flex flex-col gap-2 shrink-0">
+        {boostersAllowed && !selectedPiece && (
+          <div className="flex items-center justify-center gap-1.5 w-full" role="group" aria-label="Level boosters">
+            {BOOSTERS.map(b => {
+              const used = usedBoosters.includes(b.id);
+              const count = boosters[b.id];
+              const active = b.id === 'hammer' && hammerMode;
+              const disabled = !humanCanAct || used || count <= 0 || (b.id === 'hammer' && !hasRocks);
+              return (
+                <button
+                  key={b.id}
+                  onClick={() => useBooster(b.id)}
+                  disabled={disabled && !active}
+                  title={`${b.name}: ${b.detail}`}
+                  aria-pressed={active}
+                  className="group relative flex-1 min-w-0 disabled:opacity-45"
+                >
+                  <span
+                    className={`relative w-full h-[32px] px-2 rounded-full flex items-center justify-center gap-1.5 transition-transform group-active:translate-y-[2px] ${active ? 'ring-2 ring-white' : ''}`}
+                    style={{
+                      background: `linear-gradient(180deg, ${b.colors[0]}, ${b.colors[1]})`,
+                      boxShadow: `0 3px 0 ${b.colors[2]}, inset 0 1.5px 0 rgba(255,255,255,0.55)`,
+                      color: 'white',
+                    }}
+                  >
+                    <span className="text-[13px] leading-none" aria-hidden>{b.icon}</span>
+                    <span className="font-display text-[11.5px] leading-none whitespace-nowrap" style={{ textShadow: '0 1.5px 0 rgba(0,0,0,0.22)' }}>
+                      {active ? 'Cancel' : b.short}
+                    </span>
+                    <span
+                      className={`ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full font-display text-[10.5px] leading-[18px] text-center ${
+                        used ? 'bg-[#2fbf3a] text-white' : 'bg-[#1b1250]/45 text-white'
+                      }`}
+                      aria-hidden
+                    >
+                      {used ? '✓' : count}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         <div className="flex justify-center gap-1.5 w-full">
           {selectedPiece && humanCanAct ? (
             <>
@@ -1470,6 +1615,7 @@ const App: React.FC = () => {
           share={shareDaily}
           onWeekly={mode === 'Daily' ? () => setShowWeekly(true) : undefined}
           levelStars={levelResult ? levelResult.stars : null}
+          boosterReward={boosterReward}
           primary={nextRung !== null
             ? {
               label: `NEXT: LEVEL ${nextRung + 1}`,
@@ -1548,6 +1694,7 @@ const App: React.FC = () => {
       {introLevel !== null && (
         <LevelIntro level={getLevel(introLevel)} best={progress.stars[introLevel] ?? 0}
           resume={introLevel !== 0 && saved?.mode === 'Ladder' && saved.ladder === introLevel}
+          boosters={boosters}
           onPlay={() => {
             const rung = introLevel;
             setIntroLevel(null);

@@ -42,7 +42,8 @@ interface BoardProps {
   onHover: (cell: Point | null) => void;
   onStage: (pivot: Point) => void;
   onRotate: () => void;
-  onDrop?: () => void; // a drag on the board ended
+  smashMode?: boolean;
+  onSmashRock?: (cell: Point) => void;
 }
 
 // How far above the finger a piece rides while it's dragged by touch, in CSS pixels
@@ -409,7 +410,8 @@ const Board: React.FC<BoardProps> = ({
   onHover,
   onStage,
   onRotate,
-  onDrop,
+  smashMode,
+  onSmashRock,
 }) => {
   // Active drag of the piece on the board. `fresh` means this press just set the piece down.
   const dragRef = useRef<{ pointerId: number; startCell: Point; startOrigin: Point; moved: boolean; fresh: boolean; lift: number } | null>(null);
@@ -478,7 +480,6 @@ const Board: React.FC<BoardProps> = ({
     dragRef.current = null;
     // Tapping the piece without moving it rotates it
     if (!drag.moved && !drag.fresh) onRotate();
-    else onDrop?.();
   };
 
   const previewCells = selectedPiece && previewOrigin
@@ -580,7 +581,28 @@ const Board: React.FC<BoardProps> = ({
             fontSize={22} letterSpacing={3} fill="#ffd23f" opacity={0.35}>CORE</text>
         </g>
 
-        {rocks.map(r => <Rock key={`r-${r.x}-${r.y}`} x={r.x} y={r.y} />)}
+        {rocks.map(r => (
+          <g key={`r-${r.x}-${r.y}`}>
+            <Rock x={r.x} y={r.y} />
+            {smashMode && onSmashRock && (
+              <rect
+                x={r.x * C + 1}
+                y={r.y * C + 1}
+                width={C - 2}
+                height={C - 2}
+                rx={R + 1}
+                fill="rgba(255, 190, 11, 0.25)"
+                stroke="#ffd23f"
+                strokeWidth={3.5}
+                className="core-pulse cursor-pointer"
+                onPointerDown={e => {
+                  e.stopPropagation();
+                  onSmashRock(r);
+                }}
+              />
+            )}
+          </g>
+        ))}
 
         {/* Pieces */}
         {placedHistory.map(piece => (
