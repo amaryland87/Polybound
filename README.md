@@ -1,6 +1,6 @@
 # Polybound
 
-A tactical two-player polyomino game on a 14×14 grid. Play a friend on the same screen, a friend online, an AI (Easy, Medium, Hard), climb a ladder of seven AI rivals, or take on the daily mini challenge. New players can start with a six-lesson interactive tutorial.
+A tactical two-player polyomino game on a 14×14 grid. Play a friend on the same screen, a friend online, an AI (Easy, Medium, Hard), climb 100 levels, or take on the daily mini challenge. New players can start with a six-lesson interactive tutorial.
 
 ## Run locally
 
@@ -29,13 +29,13 @@ Keyboard only: tab to a piece in the tray, press Space, move it with the arrow k
 
 ## Features
 
-- **Menu:** a bottom tab bar switches between Locker, Puzzles, Play, Daily and Awards. The Play tab shows the ladder as a winding path of rivals, with a big PLAY button for the next one and Quick Match for any other game.
-- **Daily mini challenge:** a quick game on a 10×10 board with a 9-piece hand, mirrored rocks and a rival from the ladder. The board, hand and rival come from the date, so everyone gets the same game on the same day. Win to keep your streak 🔥 going, then share your result (wins and losses): a row of your moves plus your week so far. Tap the streak on the menu for **This Week**, a Monday-to-Sunday leaderboard of your best daily scores. Add friends by pasting the result they shared; each share carries their whole week. There's no server, so this is a friends board rather than a global one.
+- **Menu:** a bottom tab bar switches between Locker, Puzzles, Play, Daily and Awards. The Play tab is a scrolling map of the 100 levels, with a big PLAY button for the next level and Quick Match for any other game.
+- **Daily mini challenge:** a quick game on a 10×10 board with a 9-piece hand, mirrored rocks and one of the seven rivals. The board, hand and rival come from the date, so everyone gets the same game on the same day. Win to keep your streak 🔥 going, then share your result (wins and losses): a row of your moves plus your week so far. Tap the streak on the menu for **This Week**, a Monday-to-Sunday leaderboard of your best daily scores. Add friends by pasting the result they shared; each share carries their whole week. There's no server, so this is a friends board rather than a global one.
 - **Puzzles:** six set positions with a goal to reach in one or two moves (enclose a piece, take the Core, hop a wall). Solved puzzles are ticked off on the menu.
 - **AI hints:** the Ask AI button sets the strongest AI's best move on the board for you to confirm. One hint is free each day; more come in packs from the hint shop. Payments aren't connected yet: `utils/store.ts` is where a provider (StoreKit in the iOS app, a checkout on the web) plugs in. Until then, development builds grant packs for free and production builds say purchases aren't available.
-- **The ladder:** seven named AI rivals, each with its own style (Core hoarder, hunter, blocker, look-ahead…). Beat one to unlock the next.
-- **Awards:** fifteen achievements (wins, enclosures, Core squares, big scores, the ladder, daily streaks, puzzles) with progress bars, announced on the end screen when reached.
-- **Locker:** board themes and piece skins unlocked by wins, ladder progress, streaks, enclosures and Core control.
+- **100 levels** in ten worlds (`utils/levels.ts`), each generated from its number so everyone gets the same ones. Seven named rivals take turns, each with its own style (Core hoarder, hunter, blocker, look-ahead…), and they get sharper as you climb: less randomness and deeper look-ahead. Later levels add rocks (scattered, walls with gaps, Core guards), bigger boards, a rival that moves first, has a head start of pieces already down or holds extra pieces, a clock, and goals on top of winning (hold the Core, enclose pieces, win big, place most of your hand, keep every piece safe). Every 10th level is a boss. Each level shows its rival, obstacles and goal on an intro card, and earns 1–3 stars by winning margin; clearing it unlocks the next. Level games are played in their world's colours.
+- **Awards:** nineteen achievements (wins, enclosures, Core squares, big scores, levels and stars, daily streaks, puzzles) with progress bars, announced on the end screen when reached.
+- **Locker:** board themes and piece skins unlocked by wins, levels cleared, streaks, enclosures and Core control.
 - **Live feedback:** a Core control bar, a points preview on the piece you're placing, a red marker on the exact edge that makes a move illegal, and a dashed **+2** on the last open side of any piece.
 - **Post-game summary:** lead chart, turning point, biggest move, and a review of how many points you left on the table (computed in the AI worker).
 - **Saved games:** a game against the AI or a local friend is saved in the browser and can be resumed from the menu.
