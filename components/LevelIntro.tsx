@@ -1,0 +1,72 @@
+import React from 'react';
+import Modal from './Modal';
+import { Level, WORLDS, goalText, levelModifiers } from '../utils/levels';
+
+const Star: React.FC<{ on: boolean; size?: number }> = ({ on, size = 18 }) => (
+  <svg viewBox="0 0 20 20" width={size} height={size} aria-hidden>
+    <path d="M10 1.8l2.5 5.2 5.7.8-4.1 4 1 5.6L10 14.7l-5.1 2.7 1-5.6-4.1-4 5.7-.8L10 1.8z"
+      fill={on ? '#ffd23f' : 'rgba(255,255,255,0.25)'} stroke={on ? '#c27a00' : 'rgba(0,0,0,0.15)'} strokeWidth={1.4} strokeLinejoin="round" />
+  </svg>
+);
+
+export const Stars: React.FC<{ n: number; size?: number; className?: string }> = ({ n, size, className = '' }) => (
+  <span className={`inline-flex items-end gap-0.5 ${className}`} aria-label={`${n} of 3 stars`}>
+    {[0, 1, 2].map(i => <span key={i} className={i === 1 ? '-translate-y-1' : ''}><Star on={i < n} size={size} /></span>)}
+  </span>
+);
+
+// The card shown before a level: who you face, what's in the way, the goal and the star targets
+const LevelIntro: React.FC<{ level: Level; best: number; resume: boolean; onPlay: () => void; onClose: () => void }> = ({ level, best, resume, onPlay, onClose }) => {
+  const world = WORLDS[level.world];
+  const r = level.rival;
+  return (
+    <Modal title={`Level ${level.number}`} onClose={onClose}>
+      <div className="text-center -mt-1 mb-3">
+        <span className="text-[12px] font-extrabold text-white/80 tracking-wide uppercase">{world.name}{level.boss ? ' · Boss level' : ''}</span>
+        <div className="mt-1"><Stars n={best} size={26} /></div>
+      </div>
+
+      <div className="flex items-center gap-3 p-3 rounded-2xl well mb-3">
+        <span className="w-12 h-12 shrink-0 rounded-full flex items-center justify-center font-display text-2xl text-white"
+          style={{ background: `linear-gradient(180deg, color-mix(in srgb, ${r.color} 55%, white), ${r.color})`, boxShadow: '0 3px 0 rgba(0,0,0,0.25), inset 0 2px 0 rgba(255,255,255,0.45), 0 0 0 3px white' }}>
+          {r.name[0]}
+        </span>
+        <span className="flex-1 min-w-0 text-left">
+          <span className="block font-display text-lg text-white leading-tight">{level.boss ? `Boss: ${r.name}` : r.name} <span className="text-[12px] font-sans font-extrabold text-[#fff071]">{r.title}</span></span>
+          <span className="block text-[12px] font-bold text-slate-200">{r.taunt}</span>
+        </span>
+      </div>
+
+      {level.goal && (
+        <div className="flex items-center gap-2 p-3 rounded-2xl mb-3 bg-gradient-to-b from-[#fff071] to-[#ffbe0b] text-[#6e3b00] shadow-[0_4px_0_#c27a00]">
+          <span className="text-xl" aria-hidden>🎯</span>
+          <span className="text-left">
+            <span className="block font-display text-[15px] leading-tight">Goal</span>
+            <span className="block text-[13px] font-extrabold">Win and {goalText(level.goal).toLowerCase()}</span>
+          </span>
+        </div>
+      )}
+
+      <ul className="flex flex-wrap gap-1.5 justify-center mb-3">
+        {levelModifiers(level).map(m => (
+          <li key={m.text} className="px-2.5 py-1 rounded-full bg-white/12 text-[12px] font-extrabold text-white">
+            <span aria-hidden className="mr-1">{m.icon}</span>{m.text}
+          </li>
+        ))}
+      </ul>
+
+      <div className="grid grid-cols-3 gap-2 mb-4 text-center">
+        {[['Win', 1], [`Win by ${level.stars[0]}+`, 2], [`Win by ${level.stars[1]}+`, 3]].map(([label, n]) => (
+          <div key={n} className="rounded-xl bg-[#1b1250]/40 py-2">
+            <Stars n={n as number} size={13} />
+            <span className="block text-[11px] font-extrabold text-slate-200 mt-0.5">{label}</span>
+          </div>
+        ))}
+      </div>
+
+      <button onClick={onPlay} className="btn3d btn-green shine w-full py-3.5 rounded-2xl font-display text-3xl">{resume ? 'RESUME' : 'PLAY!'}</button>
+    </Modal>
+  );
+};
+
+export default LevelIntro;

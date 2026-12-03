@@ -278,6 +278,12 @@
       }
       @keyframes shine { 0%, 60% { left: -60%; } 100% { left: 130%; } }
       /* The next stop on the ladder path: a ring that keeps pulsing outward */
+      /* Level map: the next level's ring pulses and its tag bobs */
+      .map-ping { animation: ladder-ping 1.6s ease-out infinite; }
+      .map-bob { animation: map-bob 1.4s ease-in-out infinite; }
+      @keyframes map-bob { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, -4px); } }
+      .level-map { scrollbar-width: none; }
+      .level-map::-webkit-scrollbar { display: none; }
       .ladder-ping { animation: ladder-ping 1.6s ease-out infinite; }
       @keyframes ladder-ping { from { transform: scale(0.9); opacity: 0.9; } to { transform: scale(1.35); opacity: 0; } }
       .tab-bar > div { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 6px); }

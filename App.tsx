@@ -4,9 +4,9 @@ import { PLAYER_COLORS } from './constants';
 import {
   rotatePiece, flipPiece, normalizeShape, isValidMove, applyMove, createInitialState, finishGame,
   canPlacePiece, getAnchors, hasPlaced, opponentOf, clampOrigin, originAround, pivotOf, ownedCells, isInCore, withScores,
-  explainInvalid, moveGain, bridgedSquares, findAllValidMoves, enclosureThreats, InvalidReason,
+  explainInvalid, moveGain, bridgedSquares, findAllValidMoves, enclosureThreats, InvalidReason, placePiece,
 } from './utils/gameLogic';
-import { AIDifficulty, AIProfile, AI_PROFILES } from './utils/aiLogic';
+import { AIDifficulty, AIProfile, AI_PROFILES, getAIMove } from './utils/aiLogic';
 import { requestAIMove, requestReview } from './utils/aiClient';
 import { sfx, isMuted, setMuted } from './utils/sound';
 import {
@@ -14,7 +14,6 @@ import {
   loadProgress, recordGame, RecordOutcome,
   markPuzzleSolved,
 } from './utils/storage';
-import { LADDER } from './utils/ladder';
 import { dailyChallenge, dateKey, currentStreak } from './utils/daily';
 import { themeById, skinById } from './utils/cosmetics';
 import { publicUrl } from './utils/native';
@@ -26,6 +25,8 @@ import HintShop from './components/HintShop';
 import { hintBalance, spendHint } from './utils/hints';
 import { myWeek, weekLine } from './utils/weekly';
 import { achievementTitle } from './utils/achievements';
+import { getLevel, goalMet, GoalStatus, levelStars, LEVEL_COUNT } from './utils/levels';
+import LevelIntro from './components/LevelIntro';
 import AchievementsModal from './components/AchievementsModal';
 import WeeklyBoard from './components/WeeklyBoard';
 import { connect, Link, normalizeCode, CODE_LENGTH } from './utils/online';
@@ -112,6 +113,8 @@ const App: React.FC = () => {
   const [showPause, setShowPause] = useState(false);
   // Which menu tab is showing
   const [homeTab, setHomeTab] = useState<HomeTab>('home');
+  // The level whose intro card is open
+  const [introLevel, setIntroLevel] = useState<number | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [progress, setProgress] = useState(loadProgress);
   // Today's challenge; refreshed whenever the menu is shown so a new day brings a new board
@@ -176,8 +179,20 @@ const App: React.FC = () => {
   const puzzleFailed = !!puzzle && !lessonDone && puzzleMovesMade(gameState) >= puzzle.moves;
   const isOnline = !inLesson && mode === 'Online';
   const vsAI = !inLesson && (mode === 'Easy' || mode === 'Medium' || mode === 'Hard' || mode === 'Ladder' || mode === 'Daily');
-  const rival = mode === 'Ladder' ? LADDER[ladderRung] : mode === 'Daily' && dailyKey ? dailyChallenge(dailyKey).rival : null;
-  const aiProfile: AIProfile = rival ? rival.profile : AI_PROFILES[(mode as AIDifficulty)] ?? AI_PROFILES.Medium;
+  const level = mode === 'Ladder' ? getLevel(ladderRung) : null;
+  const rival = level ? level.rival : mode === 'Daily' && dailyKey ? dailyChallenge(dailyKey).rival : null;
+  const aiProfile: AIProfile = level ? level.profile : rival ? rival.profile : AI_PROFILES[(mode as AIDifficulty)] ?? AI_PROFILES.Medium;
+  // Where you stand on the level's goal (and its stars)
+  const goalStatus: GoalStatus = {
+    core: gameState.breakdown[1].core,
+    enclosed: gameState.breakdown[1].surround / 2,
+    margin: gameState.scores[1] - gameState.scores[2],
+    placed: gameState.placedHistory.filter(p => p.playerId === 1).length,
+    ownEnclosed: gameState.placedHistory.filter(p => p.playerId === 1 && gameState.surrounded.includes(p.instanceId)).length,
+  };
+  const levelResult = level && gameState.gameOver
+    ? { goalMet: goalMet(level.goal, goalStatus), stars: levelStars(level, gameState.winner === 1, goalMet(level.goal, goalStatus), goalStatus.margin) }
+    : null;
   // The player at this screen, or null in pass-and-play where both players share it
   const localPlayer: Player | null = inLesson || vsAI ? 1 : isOnline ? (online.role === 'guest' ? 2 : 1) : null;
   const isAITurn = vsAI && gameState.currentPlayer === 2 && !gameState.gameOver;
@@ -595,7 +610,7 @@ const App: React.FC = () => {
         const me = gameState.breakdown[localPlayer];
         const rec = recordGame({
           won: w === localPlayer, score: gameState.scores[localPlayer], enclosures: me.surround / 2, core: me.core,
-          ...(mode === 'Ladder' ? { ladder: ladderRung } : {}),
+          ...(mode === 'Ladder' ? { ladder: ladderRung, levelStars: levelResult?.stars ?? 0 } : {}),
           ...(mode === 'Daily' && dailyKey ? { daily: dailyKey } : {}),
         });
         setOutcome(rec);
@@ -889,8 +904,21 @@ const App: React.FC = () => {
     if (gameMode === 'Ladder') setLadderRung(opts.rung ?? 0);
     setDailyKey(challenge?.key ?? null);
     resetUi();
-    loadState(createInitialState(challenge || gameMode === 'Ladder' ? null : timeLimit, first, challenge?.rocks ?? [],
-      challenge ? { size: challenge.size, pieces: challenge.pieces } : {}));
+    if (gameMode === 'Ladder') {
+      const l = getLevel(opts.rung ?? 0);
+      const opener: Player = l.rivalFirst ? 2 : 1;
+      let s = createInitialState(l.timeLimit, opener, l.rocks, { size: l.size, pieces: l.hand, pieces2: l.rivalHand });
+      // Head start: the rival puts pieces down before the game begins
+      for (let k = 0; k < l.headStart; k++) {
+        const m = getAIMove(2, s.player2Pieces, s.player1Pieces, s.board, s.placedHistory, l.profile);
+        if (!m) break;
+        s = placePiece({ ...s, currentPlayer: 2 }, m.piece, m.origin);
+      }
+      loadState({ ...s, currentPlayer: opener, lastPlacement: null });
+    } else {
+      loadState(createInitialState(challenge ? null : timeLimit, first, challenge?.rocks ?? [],
+        challenge ? { size: challenge.size, pieces: challenge.pieces } : {}));
+    }
     announceFirst.current = true;
     setUndoStack([]);
     setView('game');
@@ -991,10 +1019,7 @@ const App: React.FC = () => {
             if (saved?.mode === 'Daily' && saved.daily === daily.key) resumeGame();
             else startGame('Daily', null, { day: daily.key });
           }}
-          onLadderPlay={rung => {
-            if (saved?.mode === 'Ladder' && saved.ladder === rung) resumeGame();
-            else startGame('Ladder', null, { rung });
-          }}
+          onLadderPlay={rung => setIntroLevel(rung)}
           onSettings={() => setShowSettings(true)}
         />
         {showSettings && (
@@ -1008,13 +1033,26 @@ const App: React.FC = () => {
             onClose={() => setShowSettings(false)} />
         )}
         {showRules && <RulesModal onClose={() => setShowRules(false)} onTutorial={() => { setShowRules(false); startLesson(0); }} />}
+        {introLevel !== null && (
+          <LevelIntro level={getLevel(introLevel)} best={progress.stars[introLevel] ?? 0}
+            resume={saved?.mode === 'Ladder' && saved.ladder === introLevel}
+            onPlay={() => {
+              const rung = introLevel;
+              setIntroLevel(null);
+              if (saved?.mode === 'Ladder' && saved.ladder === rung) resumeGame();
+              else startGame('Ladder', null, { rung });
+            }}
+            onClose={() => setIntroLevel(null)} />
+        )}
         {liveRegion}
       </div>
     );
   }
 
   const winnerColor = gameState.winner === 1 ? PLAYER_COLORS[1] : gameState.winner === 2 ? PLAYER_COLORS[2] : null;
-  const endTitle = gameState.winner === 'Draw'
+  const endTitle = levelResult && gameState.winner === localPlayer && !levelResult.goalMet
+    ? 'Goal missed'
+    : gameState.winner === 'Draw'
     ? 'Draw'
     : localPlayer ? (gameState.winner === localPlayer ? 'Victory' : 'Defeat')
       : gameState.winner ? `${playerName(gameState.winner)} wins` : '';
@@ -1026,14 +1064,14 @@ const App: React.FC = () => {
       : 'No moves remain';
   const record = recordText(mode, stats);
   const opponentLeft = isOnline && online.status === 'closed';
-  const nextRung = mode === 'Ladder' && gameState.winner === localPlayer && ladderRung + 1 < LADDER.length ? ladderRung + 1 : null;
-  const rewardLine = mode === 'Ladder' && outcome?.ladderUp
-    ? ladderRung + 1 < LADDER.length
-      ? `${LADDER[ladderRung].name} defeated! ${LADDER[ladderRung + 1].name} unlocked.`
-      : 'Apex defeated! You climbed the whole ladder.'
-    : mode === 'Ladder' && gameState.winner !== localPlayer
-      ? `${LADDER[ladderRung].name}: ${LADDER[ladderRung].taunt}`
-      : null;
+  const nextRung = levelResult && levelResult.stars > 0 && ladderRung + 1 < LEVEL_COUNT ? ladderRung + 1 : null;
+  const rewardLine = level && levelResult
+    ? levelResult.stars > 0
+      ? `Level ${level.number} cleared! ${'★'.repeat(levelResult.stars)}${'☆'.repeat(3 - levelResult.stars)}${outcome?.ladderUp && level.number < LEVEL_COUNT ? ` · Level ${level.number + 1} unlocked` : level.number === LEVEL_COUNT ? ' · You cleared every level!' : ''}`
+      : gameState.winner === localPlayer && level.goal
+        ? `You won, but the goal wasn't met. Try again!`
+        : `${level.rival.name}: ${level.rival.taunt}`
+    : null;
   const shareDaily = mode === 'Daily' && dailyKey && gameState.gameOver ? () => {
     const challenge = dailyChallenge(dailyKey);
     const tries = outcome?.progress.dailyTries[dailyKey]?.tries ?? 1;
@@ -1339,13 +1377,14 @@ const App: React.FC = () => {
           share={shareDaily}
           onWeekly={mode === 'Daily' ? () => setShowWeekly(true) : undefined}
           primary={nextRung !== null
-            ? { label: `NEXT: ${LADDER[nextRung].name.toUpperCase()}`, onClick: () => startGame('Ladder', null, { rung: nextRung }) }
+            ? { label: `NEXT: LEVEL ${nextRung + 1}`, onClick: () => setIntroLevel(nextRung) }
             : opponentLeft ? null
               : {
-                label: isOnline && online.role === 'guest' ? (rematchAsked ? 'WAITING FOR HOST…' : 'ASK FOR REMATCH') : mode === 'Daily' && gameState.winner !== localPlayer ? 'TRY AGAIN' : 'REMATCH',
+                label: isOnline && online.role === 'guest' ? (rematchAsked ? 'WAITING FOR HOST…' : 'ASK FOR REMATCH')
+                  : (mode === 'Daily' && gameState.winner !== localPlayer) || (levelResult && !levelResult.stars) ? 'TRY AGAIN' : mode === 'Ladder' ? 'PLAY AGAIN' : 'REMATCH',
                 onClick: rematch, disabled: rematchAsked,
               }}
-          secondary={nextRung !== null ? { label: 'REMATCH', onClick: rematch } : null}
+          secondary={nextRung !== null ? { label: 'PLAY AGAIN', onClick: rematch } : null}
           onMenu={goToMenu}
           onPeek={() => setPeek(true)}
         />
@@ -1381,6 +1420,17 @@ const App: React.FC = () => {
           onTutorial={inLesson || isOnline ? undefined : () => { setShowRules(false); persistRef.current(); startLesson(0); }} />
       )}
       {showWeekly && <WeeklyBoard progress={outcome?.progress ?? progress} onClose={() => setShowWeekly(false)} />}
+      {introLevel !== null && (
+        <LevelIntro level={getLevel(introLevel)} best={progress.stars[introLevel] ?? 0}
+          resume={saved?.mode === 'Ladder' && saved.ladder === introLevel}
+          onPlay={() => {
+            const rung = introLevel;
+            setIntroLevel(null);
+            if (saved?.mode === 'Ladder' && saved.ladder === rung) resumeGame();
+            else startGame('Ladder', null, { rung });
+          }}
+          onClose={() => setIntroLevel(null)} />
+      )}
       {showShop && <HintShop balance={hints} onBought={() => setHints(hintBalance())} onClose={() => setShowShop(false)} />}
       {liveRegion}
     </div>
