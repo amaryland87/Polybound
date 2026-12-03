@@ -22,6 +22,8 @@ import { Miss, startingBoard, startingHand, replay } from './utils/review';
 import { LESSONS, Lesson, lessonState, applyLessonMove } from './utils/lessons';
 import { PUZZLES, puzzleMovesMade } from './utils/puzzles';
 import PuzzlesModal from './components/PuzzlesModal';
+import HintShop from './components/HintShop';
+import { hintBalance, spendHint } from './utils/hints';
 import { connect, Link, normalizeCode, CODE_LENGTH } from './utils/online';
 import { NetMessage, applyRemoteMove } from './utils/netProtocol';
 import Board, { BoardEffect, cellFromPoint, TOUCH_LIFT } from './components/Board';
@@ -63,6 +65,7 @@ const Icon = {
   rotate: <path fillRule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clipRule="evenodd" />,
   flip: <path fillRule="evenodd" d="M10 2a1 1 0 011 1v14a1 1 0 11-2 0V3a1 1 0 011-1zM7.3 5.3a.75.75 0 01.2.5v8.4a.75.75 0 01-1.3.5L2.4 10.5a.75.75 0 010-1l3.8-4.2a.75.75 0 011.1 0zm5.4 0a.75.75 0 011.1 0l3.8 4.2a.75.75 0 010 1l-3.8 4.2a.75.75 0 01-1.3-.5V5.8a.75.75 0 01.2-.5z" clipRule="evenodd" />,
   undo: <path fillRule="evenodd" d="M7.7 3.3a1 1 0 010 1.4L5.4 7H11a6 6 0 010 12H9a1 1 0 110-2h2a4 4 0 000-8H5.4l2.3 2.3a1 1 0 11-1.4 1.4l-4-4a1 1 0 010-1.4l4-4a1 1 0 011.4 0z" clipRule="evenodd" />,
+  spark: <path d="M10 1.5l1.9 4.6 4.6 1.9-4.6 1.9L10 14.5l-1.9-4.6L3.5 8l4.6-1.9L10 1.5zM15.5 13l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9.9-2.1z" />,
   hint: <path d="M10 2a6 6 0 00-3.5 10.9V15a1 1 0 001 1h5a1 1 0 001-1v-2.1A6 6 0 0010 2zM8 17.5a.5.5 0 01.5-.5h3a.5.5 0 01.5.5 1.5 1.5 0 01-1.5 1.5h-1A1.5 1.5 0 018 17.5z" />,
   check: <path fillRule="evenodd" d="M16.7 5.3a1 1 0 010 1.4l-8 8a1 1 0 01-1.4 0l-4-4a1 1 0 111.4-1.4L8 12.6l7.3-7.3a1 1 0 011.4 0z" clipRule="evenodd" />,
   cancel: <path fillRule="evenodd" d="M4.3 4.3a1 1 0 011.4 0L10 8.6l4.3-4.3a1 1 0 111.4 1.4L11.4 10l4.3 4.3a1 1 0 01-1.4 1.4L10 11.4l-4.3 4.3a1 1 0 01-1.4-1.4L8.6 10 4.3 5.7a1 1 0 010-1.4z" clipRule="evenodd" />,
@@ -126,6 +129,9 @@ const App: React.FC = () => {
   // Lessons run either the tutorial or a puzzle
   const [track, setTrack] = useState<'tutorial' | 'puzzles'>('tutorial');
   const [showPuzzles, setShowPuzzles] = useState(false);
+  const [hints, setHints] = useState(hintBalance);
+  const [showShop, setShowShop] = useState(false);
+  const [hintBusy, setHintBusy] = useState(false);
   const [online, setOnline] = useState<OnlineState>({ status: 'idle' });
   const [joinCode, setJoinCode] = useState(initialJoinCode);
   const [rematchAsked, setRematchAsked] = useState(false);
@@ -662,6 +668,39 @@ const App: React.FC = () => {
     setPlacement(null);
     setHoverCell(null);
   }, []);
+
+  // AI hint: the best move the strongest AI can find, set down on the board for the player to confirm
+  const hintsAllowed = !inLesson && !isOnline;
+  // The free hint comes back each day, so recount whenever a screen opens
+  useEffect(() => setHints(hintBalance()), [view]);
+  const askHint = () => {
+    if (!humanCanAct || hintBusy || !hintsAllowed) return;
+    const now = hintBalance();
+    setHints(now);
+    if (now.total === 0) {
+      setShowShop(true);
+      return;
+    }
+    const s = stateRef.current;
+    const me = s.currentPlayer;
+    setHintBusy(true);
+    requestAIMove({
+      player: me, pieces: me === 1 ? s.player1Pieces : s.player2Pieces, opponentPieces: me === 1 ? s.player2Pieces : s.player1Pieces,
+      board: s.board, history: s.placedHistory, profile: { ...AI_PROFILES.Hard, noise: 0 },
+    }).then(move => {
+      setHintBusy(false);
+      // Ignore an answer that arrives after the turn moved on
+      if (!move || stateRef.current.turn !== s.turn) return;
+      spendHint();
+      setHints(hintBalance());
+      const shape = normalizeShape(move.piece.shape);
+      sfx.select();
+      setSelectedPiece({ ...move.piece, shape });
+      setPlacement(pivotOf(shape, move.origin));
+      showToast('AI hint: confirm to play it');
+      setAnnouncement('AI hint placed on the board. Confirm to play it, or move it.');
+    });
+  };
 
   // Tapping a tray piece picks it up; tapping it again rotates it
   const handleSelect = (piece: Piece) => {
@@ -1221,6 +1260,16 @@ const App: React.FC = () => {
                   <Svg>{Icon.undo}</Svg><span className={ctrlLabel}>Undo</span>
                 </button>
               )}
+              {hintsAllowed && (
+                <button onClick={askHint} disabled={!humanCanAct || hintBusy || gameState.gameOver}
+                  className={`${ctrlBtn} btn-purple relative`} title="Ask the AI for its best move (one free a day)"
+                  aria-label={`Ask AI for a hint, ${hints.total} left`}>
+                  <Svg>{Icon.spark}</Svg><span className={ctrlLabel}>{hintBusy ? 'Thinking' : 'Ask AI'}</span>
+                  <span className={`absolute -top-1.5 -right-1 min-w-[18px] h-[18px] px-1 rounded-full font-display text-[11px] leading-[18px] text-center ${hints.total ? 'bg-[#ffbe0b] text-[#6e3b00]' : 'bg-white text-[#5b4fd6]'}`} aria-hidden>
+                    {hints.total || '+'}
+                  </span>
+                </button>
+              )}
               <button onClick={toggleHints} aria-pressed={showHints} className={`${ctrlBtn} ${showHints ? 'btn-yellow' : 'btn-white'}`} title="Toggle move hints (H)">
                 <Svg>{Icon.hint}</Svg><span className={ctrlLabel}>Hints {showHints ? 'On' : 'Off'}</span>
               </button>
@@ -1319,6 +1368,7 @@ const App: React.FC = () => {
           // Leaving a game for the tutorial saves it first, so it can be resumed from the menu
           onTutorial={inLesson || isOnline ? undefined : () => { setShowRules(false); persistRef.current(); startLesson(0); }} />
       )}
+      {showShop && <HintShop balance={hints} onBought={() => setHints(hintBalance())} onClose={() => setShowShop(false)} />}
       {liveRegion}
     </div>
   );
