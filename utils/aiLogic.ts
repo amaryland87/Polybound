@@ -1,5 +1,4 @@
 import { Player, Piece, PlacedPiece } from '../types';
-import { BOARD_SIZE } from '../constants';
 import {
   Board, Move, findAllValidMoves, getAnchors, isInCore, checkSurroundings, opponentOf, hasPlaced,
 } from './gameLogic';
@@ -30,8 +29,6 @@ interface ScoredMove extends Move {
   score: number;
 }
 
-const CENTER = (BOARD_SIZE - 1) / 2;
-
 function simulate(board: Board, move: Move, player: Player): Board {
   const next = board.map(row => [...row]);
   for (const c of move.piece.shape) {
@@ -55,7 +52,7 @@ interface Gain {
 function immediateGain(board: Board, after: Board, history: PlacedPiece[], move: Move, player: Player): Gain {
   const opponent = opponentOf(player);
   const cells = move.piece.shape.map(c => ({ x: c.x + move.origin.x, y: c.y + move.origin.y }));
-  const core = cells.filter(p => isInCore(p.x, p.y) && board[p.y][p.x] === null).length;
+  const core = cells.filter(p => isInCore(p.x, p.y, board.length) && board[p.y][p.x] === null).length;
   const newHistory = simulateHistory(history, move, player);
   const before = new Set(checkSurroundings(board, history));
   let surrounds = 0;
@@ -99,13 +96,15 @@ function evaluate(
   const after = simulate(board, move, player);
   const cells = move.piece.shape.map(c => ({ x: c.x + move.origin.x, y: c.y + move.origin.y }));
   const early = history.length < 10;
+  const n = board.length;
+  const center = (n - 1) / 2;
 
   const gain = immediateGain(board, after, history, move, player);
   let score = gain.points * 10 + gain.core * ai.core + gain.surrounds * ai.enclose;
 
   // Push toward the centre
-  const centerDist = cells.reduce((acc, p) => acc + Math.abs(p.x - CENTER) + Math.abs(p.y - CENTER), 0) / cells.length;
-  score += (BOARD_SIZE - centerDist) * ai.center;
+  const centerDist = cells.reduce((acc, p) => acc + Math.abs(p.x - center) + Math.abs(p.y - center), 0) / cells.length;
+  score += (n - centerDist) * ai.center;
 
   if (ai.mobility || ai.block) {
     const newHistory = simulateHistory(history, move, player);
@@ -117,7 +116,7 @@ function evaluate(
 
   if (ai.advance) {
     // Advance toward the enemy home row to claim territory
-    const progress = cells.reduce((acc, p) => acc + (player === 2 ? p.y : BOARD_SIZE - 1 - p.y), 0) / cells.length;
+    const progress = cells.reduce((acc, p) => acc + (player === 2 ? p.y : n - 1 - p.y), 0) / cells.length;
     score += progress * (early ? ai.advance : ai.advance / 3);
   }
 

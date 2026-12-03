@@ -1,14 +1,13 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ROCK } from '../types';
-import { BOARD_SIZE } from '../constants';
 import {
   applyMove, createInitialState, enclosureThreats, explainInvalid, finishGame, hasPlaced, isValidMove, moveGain,
-  checkSurroundings, canPlayerMove,
+  checkSurroundings, canPlayerMove, isInCore,
 } from '../utils/gameLogic';
 import { getAIMove } from '../utils/aiLogic';
 import { LADDER } from '../utils/ladder';
-import { dailyChallenge, currentStreak, bestStreak, shiftKey, challengeNumber } from '../utils/daily';
+import { dailyChallenge, currentStreak, bestStreak, shiftKey, challengeNumber, DAILY_SIZE } from '../utils/daily';
 import { replay, turningPoint, findMisses, startingBoard } from '../utils/review';
 import { loadProgress, recordGame } from '../utils/storage';
 import { THEMES, SKINS, isUnlocked } from '../utils/cosmetics';
@@ -55,6 +54,23 @@ describe('rocks', () => {
   });
 });
 
+describe('board sizes', () => {
+  it('centres the Core on any board', () => {
+    expect([isInCore(5, 5), isInCore(8, 8), isInCore(4, 5), isInCore(9, 8)]).toEqual([true, true, false, false]);
+    expect([isInCore(3, 3, 10), isInCore(6, 6, 10), isInCore(2, 3, 10), isInCore(7, 6, 10)]).toEqual([true, true, false, false]);
+  });
+
+  it('uses the small board for home rows, edges and Core points', () => {
+    const s = createInitialState(null, 1, [], { size: 10, pieces: [piece('1-1'), piece('2-1')] });
+    expect(isValidMove(mono, { x: 0, y: 9 }, 1, s.board, true)).toBe(true);
+    expect(isValidMove(mono, { x: 0, y: 13 }, 1, s.board, true)).toBe(false);
+    const core = stateWith([]);
+    expect(core.board).toHaveLength(14);
+    const a = applyMove(s, piece('1-1'), { x: 3, y: 9 });
+    expect(a.breakdown[1].core).toBe(0);
+  });
+});
+
 describe('moveGain', () => {
   it('splits a move into squares, Core and enclosures', () => {
     const s = stateWith([{ player: 1, cells: [[4, 9]] }]);
@@ -97,17 +113,45 @@ describe('daily challenge', () => {
 
   it('mirrors rocks through the centre and keeps the home rows clear', () => {
     for (let i = 0; i < 60; i++) {
-      const { rocks } = dailyChallenge(shiftKey('2026-12-01', i));
+      const day = dailyChallenge(shiftKey('2026-12-01', i));
+      const { rocks, size } = day;
+      expect(size).toBe(DAILY_SIZE);
       expect(rocks.length).toBeGreaterThan(0);
       const set = new Set(rocks.map(r => `${r.x},${r.y}`));
       for (const r of rocks) {
-        expect(set.has(`${BOARD_SIZE - 1 - r.x},${BOARD_SIZE - 1 - r.y}`)).toBe(true);
+        expect(set.has(`${size - 1 - r.x},${size - 1 - r.y}`)).toBe(true);
         expect(r.y).toBeGreaterThanOrEqual(2);
-        expect(r.y).toBeLessThan(BOARD_SIZE - 2);
+        expect(r.y).toBeLessThan(size - 2);
       }
-      const s = createInitialState(null, 1, rocks);
+      const s = createInitialState(null, 1, rocks, { size, pieces: day.pieces });
       expect(canPlayerMove(1, s.player1Pieces, s.board, s.placedHistory)).toBe(true);
     }
+  });
+
+  it('deals a nine-piece hand with a bridge, the same for everyone that day', () => {
+    const day = dailyChallenge('2026-12-09');
+    expect(day.pieces).toHaveLength(9);
+    expect(new Set(day.pieces.map(p => p.id)).size).toBe(9);
+    expect(day.pieces.some(p => p.shape.some(c => c.bridge))).toBe(true);
+    expect(dailyChallenge('2026-12-09').pieces.map(p => p.id)).toEqual(day.pieces.map(p => p.id));
+  });
+
+  it('plays a whole mini game on the small board', () => {
+    const day = dailyChallenge('2026-12-04');
+    let s = createInitialState(null, 1, day.rocks, { size: day.size, pieces: day.pieces });
+    expect(s.board).toHaveLength(10);
+    for (let turn = 0; turn < 40 && !s.gameOver; turn++) {
+      const p = s.currentPlayer;
+      const move = getAIMove(p, p === 1 ? s.player1Pieces : s.player2Pieces, p === 1 ? s.player2Pieces : s.player1Pieces,
+        s.board, s.placedHistory, 'Medium');
+      if (!move) break;
+      expect(move.origin.x + Math.max(...move.piece.shape.map(c => c.x))).toBeLessThan(10);
+      s = applyMove(s, move.piece, move.origin);
+    }
+    expect(s.gameOver).toBe(true);
+    expect(s.placedHistory.length).toBeLessThanOrEqual(18);
+    // The Core sits in the middle of the small board: squares 3–6
+    expect(replay(s).at(-1)!.scores).toEqual(s.scores);
   });
 
   it('numbers challenges from the first day', () => {

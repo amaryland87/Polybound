@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import { Player, Piece, Point, GameState } from './types';
-import { BOARD_SIZE, PLAYER_COLORS } from './constants';
+import { PLAYER_COLORS } from './constants';
 import {
   rotatePiece, flipPiece, normalizeShape, isValidMove, applyMove, createInitialState, finishGame,
   canPlacePiece, getAnchors, hasPlaced, opponentOf, clampOrigin, originAround, pivotOf, ownedCells, isInCore, withScores,
@@ -16,7 +16,7 @@ import {
 import { LADDER } from './utils/ladder';
 import { dailyChallenge, dateKey, currentStreak } from './utils/daily';
 import { themeById, skinById } from './utils/cosmetics';
-import { Miss, startingBoard, replay } from './utils/review';
+import { Miss, startingBoard, startingHand, replay } from './utils/review';
 import { LESSONS, lessonState, applyLessonMove } from './utils/lessons';
 import { connect, Link, normalizeCode, CODE_LENGTH } from './utils/online';
 import { NetMessage, applyRemoteMove } from './utils/netProtocol';
@@ -27,6 +27,7 @@ import Landing, { OnlineLobby, modeLabel, recordText } from './components/Landin
 import Summary from './components/Summary';
 import LadderModal from './components/LadderModal';
 import Locker from './components/Locker';
+import SettingsModal from './components/SettingsModal';
 
 // On touch screens the finger hides whatever is under it, so a dragged piece is held this far above it
 const TOUCH_LIFT = 56;
@@ -52,7 +53,7 @@ function invalidText(r: InvalidReason): string {
 }
 
 // Board coordinates as spoken to screen readers: columns A–N from the left, rows 1–14 from Crimson's side
-const cellName = (p: Point) => `${String.fromCharCode(65 + p.x)}${BOARD_SIZE - p.y}`;
+const cellName = (p: Point, n: number) => `${String.fromCharCode(65 + p.x)}${n - p.y}`;
 
 const Icon = {
   rotate: <path fillRule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clipRule="evenodd" />,
@@ -100,6 +101,7 @@ const App: React.FC = () => {
   const [showRules, setShowRules] = useState(false);
   const [showLadder, setShowLadder] = useState(false);
   const [showLocker, setShowLocker] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [progress, setProgress] = useState(loadProgress);
   // Today's challenge; refreshed whenever the menu is shown so a new day brings a new board
   const [daily, setDaily] = useState(() => dailyChallenge());
@@ -181,8 +183,8 @@ const App: React.FC = () => {
   // Centre the piece on the staged square (or the pointer) and keep it inside the board
   const pivot = placement ?? hoverCell;
   const previewOrigin = useMemo<Point | null>(
-    () => (selectedPiece && pivot ? originAround(selectedPiece.shape, pivot) : null),
-    [selectedPiece, pivot]
+    () => (selectedPiece && pivot ? originAround(selectedPiece.shape, pivot, gameState.board.length) : null),
+    [selectedPiece, pivot, gameState.board.length]
   );
 
   const currentMoveIsValid = !!(selectedPiece && previewOrigin && humanCanAct &&
@@ -297,18 +299,16 @@ const App: React.FC = () => {
   }, []);
   useEffect(() => closeLink, [closeLink]);
 
-  const firstPlayerFromPrefs = (): Player => {
-    if (prefs.firstMove === 'me') return 1;
-    if (prefs.firstMove === 'them') return 2;
-    updatePrefs({ nextAlternate: opponentOf(prefs.nextAlternate) });
-    return prefs.nextAlternate;
-  };
+  // Who moves first is a coin flip, announced when the game starts
+  const coinFlip = (): Player => (Math.random() < 0.5 ? 1 : 2);
+  const announceFirst = useRef(false);
 
   const beginOnlineGame = (timeLimit: number | null, first: Player) => {
     setMode('Online');
     setLesson(null);
     resetUi();
     loadState(createInitialState(timeLimit, first));
+    announceFirst.current = true;
     setUndoStack([]);
     setOnline(o => ({ ...o, status: 'playing', error: undefined }));
     setView('game');
@@ -316,7 +316,7 @@ const App: React.FC = () => {
 
   // Host only: start a game (or rematch) and tell the guest
   const hostStart = (timeLimit: number | null) => {
-    const first = firstPlayerFromPrefs();
+    const first = coinFlip();
     linkRef.current?.send({ t: 'start', timeLimit, first });
     beginOnlineGame(timeLimit, first);
   };
@@ -476,7 +476,7 @@ const App: React.FC = () => {
         sfx.core(gained);
         newEffects.push({
           key: ++effectKey.current, kind: 'core', text: '', color: '#fbbf24',
-          cells: cells.filter(p => isInCore(p.x, p.y)),
+          cells: cells.filter(p => isInCore(p.x, p.y, gameState.board.length)),
         });
       }
       // Float the points for the squares themselves (enclosures get their own label)
@@ -488,7 +488,7 @@ const App: React.FC = () => {
         });
       }
       const first = placed.shape.reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x < a.x) ? b : a));
-      messages.push(`${PLAYER_COLORS[placed.playerId].name} placed a ${placed.shape.length}-square piece at ${cellName({ x: first.x + placed.origin.x, y: first.y + placed.origin.y })}.`);
+      messages.push(`${PLAYER_COLORS[placed.playerId].name} placed a ${placed.shape.length}-square piece at ${cellName({ x: first.x + placed.origin.x, y: first.y + placed.origin.y }, gameState.board.length)}.`);
     }
 
     const newlySurrounded = gameState.surrounded.filter(id => !prev.surrounded.includes(id));
@@ -545,7 +545,7 @@ const App: React.FC = () => {
         if (gameState.placedHistory.some(p => p.playerId === localPlayer)) {
           setMisses('loading');
           const turn = gameState.turn;
-          requestReview(startingBoard(gameState.board), gameState.placedHistory, localPlayer)
+          requestReview(startingBoard(gameState.board), gameState.placedHistory, localPlayer, startingHand(gameState, localPlayer))
             .then(m => { if (stateRef.current.turn === turn && stateRef.current.gameOver) setMisses(m); });
         }
       }
@@ -554,6 +554,16 @@ const App: React.FC = () => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameState]);
+
+  // Say who won the coin flip once the new game is on screen
+  useEffect(() => {
+    if (!announceFirst.current || view !== 'game') return;
+    announceFirst.current = false;
+    const p = gameState.currentPlayer;
+    const name = playerName(p);
+    showToast(`Coin flip: ${name === 'You' ? 'you go' : `${name} goes`} first`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, gameState]);
 
   // Lessons end as soon as their goal is met
   useEffect(() => {
@@ -574,7 +584,7 @@ const App: React.FC = () => {
   // Tell screen reader users where a staged piece is and whether it fits
   useEffect(() => {
     if (placement && selectedPiece && humanCanAct) {
-      setAnnouncement(`${cellName(placement)}, ${currentMoveIsValid ? 'can place' : 'blocked'}`);
+      setAnnouncement(`${cellName(placement, gameState.board.length)}, ${currentMoveIsValid ? 'can place' : 'blocked'}`);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [placement, selectedPiece]);
@@ -693,8 +703,9 @@ const App: React.FC = () => {
     if (!previewOrigin) {
       // Keyboard placement starts where the piece fits as held, else at a connection point or the centre
       const { shape } = selectedPiece;
-      for (let y = 0; y < BOARD_SIZE; y++) {
-        for (let x = 0; x < BOARD_SIZE; x++) {
+      const n = gameState.board.length;
+      for (let y = 0; y < n; y++) {
+        for (let x = 0; x < n; x++) {
           const origin = { x, y };
           if (isValidMove(shape, origin, gameState.currentPlayer, gameState.board, isFirstMove)) {
             setPlacement(pivotOf(shape, origin));
@@ -702,10 +713,10 @@ const App: React.FC = () => {
           }
         }
       }
-      setPlacement(anchors?.[0] ?? { x: Math.floor(BOARD_SIZE / 2), y: Math.floor(BOARD_SIZE / 2) });
+      setPlacement(anchors?.[0] ?? { x: Math.floor(n / 2), y: Math.floor(n / 2) });
       return;
     }
-    const origin = clampOrigin(selectedPiece.shape, { x: previewOrigin.x + dx, y: previewOrigin.y + dy });
+    const origin = clampOrigin(selectedPiece.shape, { x: previewOrigin.x + dx, y: previewOrigin.y + dy }, gameState.board.length);
     setPlacement(pivotOf(selectedPiece.shape, origin));
   }, [selectedPiece, previewOrigin, humanCanAct, anchors, gameState.currentPlayer, gameState.board, isFirstMove]);
 
@@ -766,8 +777,8 @@ const App: React.FC = () => {
 
   const startGame = (gameMode: Mode, timeLimit: number | null, opts: { rung?: number; day?: string } = {}) => {
     const challenge = gameMode === 'Daily' ? dailyChallenge(opts.day ?? dateKey()) : null;
-    // The ladder and the daily challenge are untimed, and in the daily challenge you always move first
-    const first = challenge ? 1 : firstPlayerFromPrefs();
+    // The ladder and the daily challenge are untimed
+    const first = coinFlip();
     saveGame(null);
     setSaved(null);
     setMode(gameMode);
@@ -775,7 +786,9 @@ const App: React.FC = () => {
     if (gameMode === 'Ladder') setLadderRung(opts.rung ?? 0);
     setDailyKey(challenge?.key ?? null);
     resetUi();
-    loadState(createInitialState(challenge || gameMode === 'Ladder' ? null : timeLimit, first, challenge?.rocks ?? []));
+    loadState(createInitialState(challenge || gameMode === 'Ladder' ? null : timeLimit, first, challenge?.rocks ?? [],
+      challenge ? { size: challenge.size, pieces: challenge.pieces } : {}));
+    announceFirst.current = true;
     setUndoStack([]);
     setShowLadder(false);
     setView('game');
@@ -870,7 +883,17 @@ const App: React.FC = () => {
           }}
           onLadder={() => setShowLadder(true)}
           onLocker={() => setShowLocker(true)}
+          onSettings={() => setShowSettings(true)}
         />
+        {showSettings && (
+          <SettingsModal
+            sound={!muted} onSound={on => { setMuted(!on); setMutedState(!on); }}
+            hints={prefs.showHints} onHints={on => updatePrefs({ showHints: on })}
+            onTutorial={() => { setShowSettings(false); startLesson(0); }}
+            onRules={() => { setShowSettings(false); setShowRules(true); }}
+            onLocker={() => { setShowSettings(false); setShowLocker(true); }}
+            onClose={() => setShowSettings(false)} />
+        )}
         {showRules && <RulesModal onClose={() => setShowRules(false)} />}
         {showLadder && (
           <LadderModal beaten={progress.ladder} onClose={() => setShowLadder(false)}

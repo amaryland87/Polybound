@@ -46,6 +46,8 @@ describe('storage', () => {
   it('merges saved preferences over the defaults', () => {
     expect(loadPrefs()).toEqual(DEFAULT_PREFS);
     savePrefs({ ...DEFAULT_PREFS, mode: 'PvP', timeLimit: null });
-    expect(loadPrefs()).toMatchObject({ mode: 'PvP', timeLimit: null, firstMove: 'me' });
+    expect(loadPrefs()).toMatchObject({ mode: 'PvP', timeLimit: null, showHints: true });
+    localStorage.setItem('polybound-prefs-v1', JSON.stringify({ firstMove: 'them', nextAlternate: 2, mode: 'Hard' }));
+    expect(loadPrefs()).toEqual({ ...DEFAULT_PREFS, mode: 'Hard' });
   });
 });

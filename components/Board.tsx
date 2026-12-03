@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { BOARD_SIZE, PLAYER_COLORS, CORE_START, CORE_END } from '../constants';
+import { BOARD_SIZE, PLAYER_COLORS } from '../constants';
 import { Player, Point, Piece, PlacedPiece, ROCK } from '../types';
 import {
-  Board as BoardGrid, isInCore, ownedCells, clampOrigin, originAround, pivotOf, opponentOf, InvalidReason, MoveGain,
+  Board as BoardGrid, isInCore, coreStart, CORE_SIZE, ownedCells, clampOrigin, originAround, pivotOf, opponentOf, InvalidReason, MoveGain,
 } from '../utils/gameLogic';
 import { Theme, SkinId, THEMES } from '../utils/cosmetics';
 
@@ -45,7 +45,6 @@ interface BoardProps {
 export const C = 40;     // cell size in SVG units
 const G = 2.5;    // inset from each cell edge
 const R = 6;      // corner radius
-const SIZE = BOARD_SIZE * C;
 
 const cellKey = (x: number, y: number) => y * BOARD_SIZE + x;
 
@@ -59,13 +58,15 @@ export const PlayerMark: React.FC<{ player: Player; cx: number; cy: number; r: n
     : <circle cx={cx} cy={cy} r={r} fill="none" stroke={color} strokeWidth={r * 0.55} opacity={opacity} pointerEvents="none" />;
 
 // Board square under a screen point. With clamp, points off the board snap to the nearest edge square.
+// The board's size in squares is read from the svg, since the daily mini game uses a smaller board.
 export function cellFromPoint(svg: SVGSVGElement | null, clientX: number, clientY: number, clamp = false): Point | null {
   const rect = svg?.getBoundingClientRect();
-  if (!rect) return null;
-  const x = Math.floor(((clientX - rect.left) / rect.width) * BOARD_SIZE);
-  const y = Math.floor(((clientY - rect.top) / rect.height) * BOARD_SIZE);
-  if (clamp) return { x: Math.max(0, Math.min(BOARD_SIZE - 1, x)), y: Math.max(0, Math.min(BOARD_SIZE - 1, y)) };
-  return x >= 0 && x < BOARD_SIZE && y >= 0 && y < BOARD_SIZE ? { x, y } : null;
+  if (!svg || !rect) return null;
+  const n = Number(svg.dataset.size) || BOARD_SIZE;
+  const x = Math.floor(((clientX - rect.left) / rect.width) * n);
+  const y = Math.floor(((clientY - rect.top) / rect.height) * n);
+  if (clamp) return { x: Math.max(0, Math.min(n - 1, x)), y: Math.max(0, Math.min(n - 1, y)) };
+  return x >= 0 && x < n && y >= 0 && y < n ? { x, y } : null;
 }
 
 // Gradients, patterns and filters shared by the board and the skin previews
@@ -270,6 +271,8 @@ const Board: React.FC<BoardProps> = ({
   const dragRef = useRef<{ pointerId: number; startCell: Point; startOrigin: Point; moved: boolean; fresh: boolean } | null>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const colors = PLAYER_COLORS[currentPlayer];
+  const n = board.length;
+  const SIZE = n * C;
   const surroundedSet = useMemo(() => new Set(surrounded), [surrounded]);
 
   // A short shake when a piece is enclosed
@@ -287,7 +290,7 @@ const Board: React.FC<BoardProps> = ({
     if (!cell) return;
     const onPiece = staged && previewOrigin &&
       selectedPiece.shape.some(c => c.x + previewOrigin.x === cell.x && c.y + previewOrigin.y === cell.y);
-    const startOrigin = onPiece ? previewOrigin : originAround(selectedPiece.shape, cell);
+    const startOrigin = onPiece ? previewOrigin : originAround(selectedPiece.shape, cell, n);
     if (!onPiece) onStage(pivotOf(selectedPiece.shape, startOrigin));
     dragRef.current = { pointerId: e.pointerId, startCell: cell, startOrigin, moved: false, fresh: !onPiece };
     svgRef.current?.setPointerCapture(e.pointerId);
@@ -301,7 +304,7 @@ const Board: React.FC<BoardProps> = ({
       const dx = cell.x - drag.startCell.x, dy = cell.y - drag.startCell.y;
       if (!drag.moved && !dx && !dy) return;
       drag.moved = true;
-      const origin = clampOrigin(selectedPiece.shape, { x: drag.startOrigin.x + dx, y: drag.startOrigin.y + dy });
+      const origin = clampOrigin(selectedPiece.shape, { x: drag.startOrigin.x + dx, y: drag.startOrigin.y + dy }, n);
       onStage(pivotOf(selectedPiece.shape, origin));
     } else if (e.pointerType === 'mouse' && !staged) {
       const cell = cellFromPoint(svgRef.current, e.clientX, e.clientY);
@@ -321,8 +324,8 @@ const Board: React.FC<BoardProps> = ({
     ? selectedPiece.shape.map(c => ({ x: c.x + previewOrigin.x, y: c.y + previewOrigin.y, bridge: c.bridge }))
     : [];
 
-  const cs = CORE_START * C;
-  const csSize = (CORE_END - CORE_START + 1) * C;
+  const cs = coreStart(n) * C;
+  const csSize = CORE_SIZE * C;
 
   const rocks = useMemo(() => {
     const list: Point[] = [];
@@ -369,7 +372,8 @@ const Board: React.FC<BoardProps> = ({
         ref={svgRef}
         viewBox={`-4 -4 ${SIZE + 8} ${SIZE + 8}`}
         role="application"
-        aria-label={`Game board, ${BOARD_SIZE} by ${BOARD_SIZE}. Pick a piece from your tray, then move it with the arrow keys, rotate with R, flip with F and place it with Enter.`}
+        data-size={n}
+        aria-label={`Game board, ${n} by ${n}. Pick a piece from your tray, then move it with the arrow keys, rotate with R, flip with F and place it with Enter.`}
         className="block touch-none select-none overflow-visible"
         style={{ width: Math.max(size - FRAME, 160), height: Math.max(size - FRAME, 160), cursor: selectedPiece && !staged ? 'crosshair' : 'default' }}
         onPointerDown={handleDown}
@@ -385,14 +389,14 @@ const Board: React.FC<BoardProps> = ({
         <BoardDefs />
 
         {/* Home rows */}
-        <rect x={0} y={(BOARD_SIZE - 1) * C} width={SIZE} height={C} fill="url(#home-1)" rx={8} />
+        <rect x={0} y={(n - 1) * C} width={SIZE} height={C} fill="url(#home-1)" rx={8} />
         <rect x={0} y={0} width={SIZE} height={C} fill="url(#home-2)" rx={8} />
 
         {/* Empty squares */}
         {board.map((row, y) =>
           row.map((_, x) => (
             <rect key={`c-${x}-${y}`} x={x * C + G} y={y * C + G} width={C - 2 * G} height={C - 2 * G} rx={R}
-              fill={isInCore(x, y) ? 'rgba(251,191,36,0.07)' : theme.cell}
+              fill={isInCore(x, y, n) ? 'rgba(251,191,36,0.07)' : theme.cell}
               stroke={theme.cellStroke} />
           ))
         )}
@@ -453,7 +457,7 @@ const Board: React.FC<BoardProps> = ({
         {previewCells.length > 0 && (
           <g pointerEvents={staged ? 'auto' : 'none'} style={{ cursor: staged ? 'grab' : undefined }}>
             {previewCells.map(({ x, y, bridge }, i) => {
-              const inside = x >= 0 && x < BOARD_SIZE && y >= 0 && y < BOARD_SIZE;
+              const inside = x >= 0 && x < n && y >= 0 && y < n;
               if (!inside) return null;
               return (
                 <rect key={`p-${i}`} x={x * C + G} y={y * C + G} width={C - 2 * G} height={C - 2 * G} rx={R}

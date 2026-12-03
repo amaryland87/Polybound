@@ -1,7 +1,8 @@
-// The daily challenge. Everything about a day's board comes from its date, so every player gets the
-// same rocks and the same rival on the same calendar day, with no server involved.
-import { Point } from '../types';
-import { BOARD_SIZE } from '../constants';
+// The daily challenge: a quick mini game on a smaller board with a smaller hand. Everything about a
+// day's game comes from its date, so every player gets the same board, pieces and rival on the same
+// calendar day, with no server involved.
+import { Piece, Point } from '../types';
+import { PIECES_TEMPLATE } from '../constants';
 import { isInCore } from './gameLogic';
 import { LADDER, Rival } from './ladder';
 
@@ -53,9 +54,14 @@ const CLUSTERS: Point[][] = [
   [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }],
 ];
 
+// The mini game's board size and hand
+export const DAILY_SIZE = 10;
+
 export interface DailyChallenge {
   key: string;
   number: number;
+  size: number;
+  pieces: Piece[]; // both players get the same hand
   rocks: Point[];
   rivalIndex: number;
   rival: Rival;
@@ -66,24 +72,25 @@ export function dailyChallenge(key: string = dateKey()): DailyChallenge {
   const pick = <T,>(list: T[]) => list[Math.floor(rand() * list.length)];
   const taken = new Set<string>();
   const rocks: Point[] = [];
+  const n = DAILY_SIZE;
   const free = (p: Point) =>
     // Keep both home rows and the rows next to them clear so every opening still works
-    p.x >= 0 && p.x < BOARD_SIZE && p.y >= 2 && p.y < BOARD_SIZE - 2 && !taken.has(`${p.x},${p.y}`);
-  const coreRocks = () => rocks.filter(r => isInCore(r.x, r.y)).length;
+    p.x >= 0 && p.x < n && p.y >= 2 && p.y < n - 2 && !taken.has(`${p.x},${p.y}`);
+  const coreRocks = () => rocks.filter(r => isInCore(r.x, r.y, n)).length;
 
   // Rocks come in pairs, mirrored through the centre, so neither side gets the easier board
-  const clusters = 3 + Math.floor(rand() * 3);
+  const clusters = 2 + Math.floor(rand() * 2);
   let placed = 0;
   for (let tries = 0; placed < clusters && tries < 80; tries++) {
     const shape = pick(CLUSTERS);
-    const at = { x: Math.floor(rand() * BOARD_SIZE), y: 2 + Math.floor(rand() * (BOARD_SIZE / 2 - 2)) };
+    const at = { x: Math.floor(rand() * n), y: 2 + Math.floor(rand() * (n / 2 - 2)) };
     const cells = shape.map(c => ({ x: c.x + at.x, y: c.y + at.y }));
-    const mirrored = cells.map(c => ({ x: BOARD_SIZE - 1 - c.x, y: BOARD_SIZE - 1 - c.y }));
+    const mirrored = cells.map(c => ({ x: n - 1 - c.x, y: n - 1 - c.y }));
     const all = [...cells, ...mirrored];
     if (!all.every(free)) continue;
     // A rock or two in the Core makes it interesting; more would kill it
-    const inCore = all.filter(c => isInCore(c.x, c.y)).length;
-    if (inCore && coreRocks() + inCore > 4) continue;
+    const inCore = all.filter(c => isInCore(c.x, c.y, n)).length;
+    if (inCore && coreRocks() + inCore > 2) continue;
     const keys = new Set(all.map(c => `${c.x},${c.y}`));
     if (keys.size !== all.length) continue; // overlaps its own mirror
     for (const c of all) {
@@ -95,7 +102,26 @@ export function dailyChallenge(key: string = dateKey()): DailyChallenge {
 
   // A mid-ladder rival: tough enough to matter, beatable on a coffee break
   const rivalIndex = 1 + Math.floor(rand() * 5);
-  return { key, number: challengeNumber(key), rocks, rivalIndex, rival: LADDER[rivalIndex] };
+
+  // Nine pieces: the 1, the 2, a 3, three 4s, two 5s and a bridge
+  const byId = (id: string) => PIECES_TEMPLATE.find(p => p.id === id)!;
+  const take = (ids: string[], count: number) => {
+    const pool = [...ids];
+    const out: string[] = [];
+    while (out.length < count) out.push(pool.splice(Math.floor(rand() * pool.length), 1)[0]);
+    return out;
+  };
+  const ids = [
+    '1-1', '2-1',
+    ...take(['3-1', '3-2'], 1),
+    ...take(['4-1', '4-2', '4-3', '4-4', '4-5'], 3),
+    ...take(['5-1', '5-2', '5-3', '5-4', '5-5', 'A-1', 'A-2'], 2),
+    ...take(['B-1', 'B-2'], 1),
+  ];
+  // Keep the tray in the usual small-to-big order
+  const pieces = PIECES_TEMPLATE.filter(p => ids.includes(p.id)).map(p => byId(p.id));
+
+  return { key, number: challengeNumber(key), size: n, pieces, rocks, rivalIndex, rival: LADDER[rivalIndex] };
 }
 
 // Days in a row with a win, counting back from today (or yesterday, if today isn't won yet)

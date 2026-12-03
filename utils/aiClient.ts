@@ -14,14 +14,14 @@ export interface AIRequest {
 
 export type WorkerJob =
   | { kind: 'move'; req: AIRequest }
-  | { kind: 'review'; start: Board; history: PlacedPiece[]; player: Player };
+  | { kind: 'review'; start: Board; history: PlacedPiece[]; player: Player; hand: Piece[] };
 
 function runHere(job: WorkerJob): unknown {
   if (job.kind === 'move') {
     const r = job.req;
     return getAIMove(r.player, r.pieces, r.opponentPieces, r.board, r.history, r.profile);
   }
-  return findMisses(job.start, job.history, job.player);
+  return findMisses(job.start, job.history, job.player, job.hand);
 }
 
 let worker: Worker | null | undefined;
@@ -63,5 +63,5 @@ function run<T>(job: WorkerJob): Promise<T> {
 
 export const requestAIMove = (req: AIRequest) => run<Move | null>({ kind: 'move', req });
 
-export const requestReview = (start: Board, history: PlacedPiece[], player: Player) =>
-  run<Miss[]>({ kind: 'review', start, history, player });
+export const requestReview = (start: Board, history: PlacedPiece[], player: Player, hand: Piece[]) =>
+  run<Miss[]>({ kind: 'review', start, history, player, hand });

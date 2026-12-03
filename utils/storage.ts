@@ -1,12 +1,11 @@
 // Local persistence: the game in progress, win/loss records, progress (ladder, daily streak,
 // unlocks) and menu preferences.
 // Every access is guarded because storage can be unavailable (private mode, blocked site data).
-import { GameState, Player } from '../types';
+import { GameState } from '../types';
 import { unlockedIds } from './cosmetics';
 
 export type Mode = 'PvP' | 'Easy' | 'Medium' | 'Hard' | 'Online' | 'Ladder' | 'Daily';
 export const ALL_MODES: Mode[] = ['PvP', 'Easy', 'Medium', 'Hard', 'Online', 'Ladder', 'Daily'];
-export type FirstMove = 'me' | 'them' | 'alternate';
 
 export interface SavedGame {
   mode: Exclude<Mode, 'Online'>;
@@ -27,8 +26,6 @@ export type Stats = Record<Mode, Record3>;
 export interface Prefs {
   mode: Mode;
   timeLimit: number | null;
-  firstMove: FirstMove;
-  nextAlternate: Player; // who starts the next game when alternating
   showHints: boolean;
   tutorialDone: boolean;
   theme: string;
@@ -94,15 +91,21 @@ export function recordResult(mode: Mode, result: keyof Record3): Stats {
 export const DEFAULT_PREFS: Prefs = {
   mode: 'Medium',
   timeLimit: 360,
-  firstMove: 'me',
-  nextAlternate: 1,
   showHints: true,
   tutorialDone: false,
   theme: 'midnight',
   skin: 'classic',
 };
 
-export const loadPrefs = (): Prefs => ({ ...DEFAULT_PREFS, ...read<Partial<Prefs>>(KEYS.prefs) });
+export function loadPrefs(): Prefs {
+  // Keep only known settings (older versions also stored a first-move choice)
+  const saved = read<Record<string, unknown>>(KEYS.prefs) ?? {};
+  const known = Object.fromEntries(Object.keys(DEFAULT_PREFS).filter(k => k in saved).map(k => [k, saved[k]]));
+  const prefs = { ...DEFAULT_PREFS, ...known } as Prefs;
+  // The daily and ladder modes are started from their own buttons, never from the setup screen
+  if (prefs.mode === 'Ladder' || prefs.mode === 'Daily') prefs.mode = DEFAULT_PREFS.mode;
+  return prefs;
+}
 export const savePrefs = (prefs: Prefs) => write(KEYS.prefs, prefs);
 
 const EMPTY_PROGRESS: Progress = {

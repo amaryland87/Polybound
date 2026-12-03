@@ -19,8 +19,14 @@ export interface ReplayStep {
 // The board before any piece went down: rocks stay, everything else is cleared
 export const startingBoard = (board: Board): Board => board.map(row => row.map(v => (v === ROCK ? ROCK : null)));
 
-const handSize = (history: PlacedPiece[], player: Player, upTo: number) =>
-  PIECES_TEMPLATE.length - history.slice(0, upTo).filter(p => p.playerId === player).length;
+// The hand a player started with: what's left plus everything they placed
+export function startingHand(state: GameState, player: Player): Piece[] {
+  const left = player === 1 ? state.player1Pieces : state.player2Pieces;
+  const placed = state.placedHistory.filter(p => p.playerId === player)
+    .map(p => PIECES_TEMPLATE.find(t => t.id === p.id))
+    .filter((p): p is Piece => !!p);
+  return [...left, ...placed];
+}
 
 // calculateScores only looks at how many pieces are left in each hand
 const fakeHand = (n: number) => new Array(Math.max(0, n)).fill(PIECES_TEMPLATE[0]) as Piece[];
@@ -31,6 +37,9 @@ export function replay(state: GameState): ReplayStep[] {
   let surrounded: string[] = [];
   let prev = { 1: 0, 2: 0 };
   const steps: ReplayStep[] = [];
+  const start = { 1: startingHand(state, 1).length, 2: startingHand(state, 2).length };
+  const handSize = (h: PlacedPiece[], player: Player, upTo: number) =>
+    start[player] - h.slice(0, upTo).filter(p => p.playerId === player).length;
   state.placedHistory.forEach((piece, index) => {
     for (const c of piece.shape) {
       const x = c.x + piece.origin.x, y = c.y + piece.origin.y;
@@ -44,7 +53,7 @@ export function replay(state: GameState): ReplayStep[] {
     const p = piece.playerId, o = opponentOf(p);
     const core = piece.shape.filter(c => {
       const x = c.x + piece.origin.x, y = c.y + piece.origin.y;
-      return isInCore(x, y) && board[y][x] === p;
+      return isInCore(x, y, board.length) && board[y][x] === p;
     }).length;
     steps.push({
       index, player: p, piece,
@@ -93,13 +102,13 @@ export interface Miss {
 
 // For each of the player's moves, compare its immediate points with the best available. Slow:
 // runs in the AI worker.
-export function findMisses(start: Board, history: PlacedPiece[], player: Player): Miss[] {
+export function findMisses(start: Board, history: PlacedPiece[], player: Player, startHand: Piece[] = PIECES_TEMPLATE): Miss[] {
   const board = start.map(row => [...row]);
   const misses: Miss[] = [];
   const placed = new Set<string>();
   history.forEach((piece, index) => {
     if (piece.playerId === player) {
-      const hand = PIECES_TEMPLATE.filter(t => !placed.has(t.id));
+      const hand = startHand.filter(t => !placed.has(t.id));
       const sofar = history.slice(0, index);
       const move = { piece: { ...PIECES_TEMPLATE.find(t => t.id === piece.id)!, shape: piece.shape }, origin: piece.origin };
       const actual = scoreMove(board, sofar, move, player);

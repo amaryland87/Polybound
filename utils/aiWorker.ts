@@ -14,6 +14,6 @@ scope.onmessage = e => {
     const r = job.req;
     scope.postMessage({ id, result: getAIMove(r.player, r.pieces, r.opponentPieces, r.board, r.history, r.profile) });
   } else {
-    scope.postMessage({ id, result: findMisses(job.start, job.history, job.player) });
+    scope.postMessage({ id, result: findMisses(job.start, job.history, job.player, job.hand) });
   }
 };

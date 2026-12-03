@@ -1,5 +1,5 @@
 import { Point, Cell, Player, Piece, PlacedPiece, GameState, ScoreBreakdown, EndReason, Square, ROCK } from '../types';
-import { BOARD_SIZE, CORE_START, CORE_END, PIECES_TEMPLATE } from '../constants';
+import { BOARD_SIZE, PIECES_TEMPLATE } from '../constants';
 
 export type Board = Square[][];
 
@@ -8,7 +8,8 @@ const DIAG = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
 
 export const opponentOf = (player: Player): Player => (player === 1 ? 2 : 1);
 
-export const inBounds = (x: number, y: number) => x >= 0 && x < BOARD_SIZE && y >= 0 && y < BOARD_SIZE;
+// Boards are square; the regular game is 14×14 and the daily mini game smaller
+export const inBounds = (x: number, y: number, n: number = BOARD_SIZE) => x >= 0 && x < n && y >= 0 && y < n;
 
 export function rotatePiece(shape: Cell[]): Cell[] {
   return shape.map(p => ({ ...p, x: -p.y, y: p.x }));
@@ -52,17 +53,17 @@ const half = (shape: Cell[]) => ({
 });
 
 // Shift an origin so the whole shape stays on the board.
-export function clampOrigin(shape: Cell[], origin: Point): Point {
+export function clampOrigin(shape: Cell[], origin: Point, n: number = BOARD_SIZE): Point {
   const w = Math.max(...shape.map(p => p.x));
   const h = Math.max(...shape.map(p => p.y));
-  const clamp = (v: number, max: number) => Math.max(0, Math.min(v, BOARD_SIZE - 1 - max));
+  const clamp = (v: number, max: number) => Math.max(0, Math.min(v, n - 1 - max));
   return { x: clamp(origin.x, w), y: clamp(origin.y, h) };
 }
 
 // Origin that centres a shape on a pivot square. Rotating around the same pivot is reversible.
-export function originAround(shape: Cell[], pivot: Point): Point {
+export function originAround(shape: Cell[], pivot: Point, n: number = BOARD_SIZE): Point {
   const c = half(shape);
-  return clampOrigin(shape, { x: pivot.x - c.x, y: pivot.y - c.y });
+  return clampOrigin(shape, { x: pivot.x - c.x, y: pivot.y - c.y }, n);
 }
 
 // Inverse of originAround for an unclamped origin.
@@ -71,13 +72,18 @@ export function pivotOf(shape: Cell[], origin: Point): Point {
   return { x: origin.x + c.x, y: origin.y + c.y };
 }
 
-export function isInCore(x: number, y: number): boolean {
-  return x >= CORE_START && x <= CORE_END && y >= CORE_START && y <= CORE_END;
+// The Core is the 4×4 block in the middle of the board
+export const CORE_SIZE = 4;
+export const coreStart = (n: number = BOARD_SIZE) => Math.floor(n / 2) - CORE_SIZE / 2;
+
+export function isInCore(x: number, y: number, n: number = BOARD_SIZE): boolean {
+  const s = coreStart(n);
+  return x >= s && x < s + CORE_SIZE && y >= s && y < s + CORE_SIZE;
 }
 
 export const hasPlaced = (history: PlacedPiece[], player: Player) => history.some(p => p.playerId === player);
 
-export const startRow = (player: Player) => (player === 1 ? BOARD_SIZE - 1 : 0);
+export const startRow = (player: Player, n: number = BOARD_SIZE) => (player === 1 ? n - 1 : 0);
 
 export function isValidMove(
   shape: Cell[],
@@ -88,12 +94,12 @@ export function isValidMove(
 ): boolean {
   let touchesCorner = false;
   let touchesStartingEdge = false;
-  const home = startRow(player);
+  const home = startRow(player, board.length);
 
   for (const cell of shape) {
     const x = cell.x + origin.x;
     const y = cell.y + origin.y;
-    if (!inBounds(x, y)) return false;
+    if (!inBounds(x, y, board.length)) return false;
 
     // Solid squares need an empty square. Bridge squares may pass over the opponent or a rock, never over yourself.
     const occupant = board[y][x];
@@ -104,14 +110,14 @@ export function isValidMove(
     for (const [dx, dy] of ORTHO) {
       const nx = x + dx, ny = y + dy;
       // Own pieces may only share edges inside the Core
-      if (inBounds(nx, ny) && board[ny][nx] === player && !(isInCore(x, y) && isInCore(nx, ny))) {
+      if (inBounds(nx, ny, board.length) && board[ny][nx] === player && !(isInCore(x, y, board.length) && isInCore(nx, ny, board.length))) {
         return false;
       }
     }
     if (!touchesCorner) {
       for (const [dx, dy] of DIAG) {
         const nx = x + dx, ny = y + dy;
-        if (inBounds(nx, ny) && board[ny][nx] === player) {
+        if (inBounds(nx, ny, board.length) && board[ny][nx] === player) {
           touchesCorner = true;
           break;
         }
@@ -134,8 +140,8 @@ export function findAllValidMoves(player: Player, pieces: Piece[], board: Board,
     for (const shape of getOrientations(piece.shape)) {
       const w = Math.max(...shape.map(p => p.x));
       const h = Math.max(...shape.map(p => p.y));
-      for (let y = 0; y + h < BOARD_SIZE; y++) {
-        for (let x = 0; x + w < BOARD_SIZE; x++) {
+      for (let y = 0; y + h < board.length; y++) {
+        for (let x = 0; x + w < board.length; x++) {
           if (isValidMove(shape, { x, y }, player, board, isFirstMove)) {
             moves.push({ piece: { ...piece, shape }, origin: { x, y } });
           }
@@ -149,8 +155,8 @@ export function findAllValidMoves(player: Player, pieces: Piece[], board: Board,
 export function canPlacePiece(player: Player, piece: Piece, board: Board, history: PlacedPiece[]): boolean {
   const isFirstMove = !hasPlaced(history, player);
   for (const shape of getOrientations(piece.shape)) {
-    for (let y = 0; y < BOARD_SIZE; y++) {
-      for (let x = 0; x < BOARD_SIZE; x++) {
+    for (let y = 0; y < board.length; y++) {
+      for (let x = 0; x < board.length; x++) {
         if (isValidMove(shape, { x, y }, player, board, isFirstMove)) return true;
       }
     }
@@ -166,23 +172,23 @@ export function canPlayerMove(player: Player, pieces: Piece[], board: Board, his
 export function getAnchors(player: Player, board: Board, history: PlacedPiece[]): Point[] {
   const anchors: Point[] = [];
   if (!hasPlaced(history, player)) {
-    const y = startRow(player);
-    for (let x = 0; x < BOARD_SIZE; x++) if (board[y][x] === null) anchors.push({ x, y });
+    const y = startRow(player, board.length);
+    for (let x = 0; x < board.length; x++) if (board[y][x] === null) anchors.push({ x, y });
     return anchors;
   }
-  for (let y = 0; y < BOARD_SIZE; y++) {
-    for (let x = 0; x < BOARD_SIZE; x++) {
+  for (let y = 0; y < board.length; y++) {
+    for (let x = 0; x < board.length; x++) {
       if (board[y][x] !== null) continue;
       let blocked = false;
       for (const [dx, dy] of ORTHO) {
         const nx = x + dx, ny = y + dy;
-        if (inBounds(nx, ny) && board[ny][nx] === player && !(isInCore(x, y) && isInCore(nx, ny))) {
+        if (inBounds(nx, ny, board.length) && board[ny][nx] === player && !(isInCore(x, y, board.length) && isInCore(nx, ny, board.length))) {
           blocked = true;
           break;
         }
       }
       if (blocked) continue;
-      if (DIAG.some(([dx, dy]) => inBounds(x + dx, y + dy) && board[y + dy][x + dx] === player)) {
+      if (DIAG.some(([dx, dy]) => inBounds(x + dx, y + dy, board.length) && board[y + dy][x + dx] === player)) {
         anchors.push({ x, y });
       }
     }
@@ -203,7 +209,7 @@ export function checkSurroundings(board: Board, history: PlacedPiece[], owner?: 
     if (owner && piece.playerId !== owner) continue;
     const cells = ownedCells(piece, board);
     const enclosed = cells.every(({ x, y }) =>
-      ORTHO.every(([dx, dy]) => !inBounds(x + dx, y + dy) || board[y + dy][x + dx] !== null)
+      ORTHO.every(([dx, dy]) => !inBounds(x + dx, y + dy, board.length) || board[y + dy][x + dx] !== null)
     );
     if (enclosed) surroundedIds.push(piece.instanceId);
   }
@@ -226,8 +232,9 @@ export function calculateScores(
   });
   const result = { 1: make(player1Pieces), 2: make(player2Pieces) };
 
-  for (let y = CORE_START; y <= CORE_END; y++) {
-    for (let x = CORE_START; x <= CORE_END; x++) {
+  const cs = coreStart(board.length);
+  for (let y = cs; y < cs + CORE_SIZE; y++) {
+    for (let x = cs; x < cs + CORE_SIZE; x++) {
       const owner = board[y][x];
       if (owner === 1 || owner === 2) result[owner].core += 1;
     }
@@ -255,8 +262,14 @@ export function withScores(state: GameState): GameState {
   return { ...state, breakdown, scores: { 1: breakdown[1].total, 2: breakdown[2].total } };
 }
 
-export function createInitialState(timeLimit: number | null, firstPlayer: Player = 1, rocks: Point[] = []): GameState {
-  const board: Board = Array.from({ length: BOARD_SIZE }, () => Array<Square>(BOARD_SIZE).fill(null));
+export interface Variant {
+  size?: number;   // board width and height
+  pieces?: Piece[]; // each player's hand
+}
+
+export function createInitialState(timeLimit: number | null, firstPlayer: Player = 1, rocks: Point[] = [], variant: Variant = {}): GameState {
+  const n = variant.size ?? BOARD_SIZE;
+  const board: Board = Array.from({ length: n }, () => Array<Square>(n).fill(null));
   for (const r of rocks) board[r.y][r.x] = ROCK;
   return withScores({
     board,
@@ -264,8 +277,8 @@ export function createInitialState(timeLimit: number | null, firstPlayer: Player
     turn: 0,
     scores: { 1: 0, 2: 0 },
     breakdown: { 1: {} as ScoreBreakdown, 2: {} as ScoreBreakdown },
-    player1Pieces: [...PIECES_TEMPLATE],
-    player2Pieces: [...PIECES_TEMPLATE],
+    player1Pieces: [...(variant.pieces ?? PIECES_TEMPLATE)],
+    player2Pieces: [...(variant.pieces ?? PIECES_TEMPLATE)],
     placedHistory: [],
     surrounded: [],
     gameOver: false,
@@ -364,7 +377,7 @@ export type InvalidReason =
 
 export function explainInvalid(shape: Cell[], origin: Point, player: Player, board: Board, isFirstMove: boolean): InvalidReason | null {
   const cells = shape.map(c => ({ x: c.x + origin.x, y: c.y + origin.y, bridge: c.bridge }));
-  if (cells.some(c => !inBounds(c.x, c.y))) return { kind: 'offboard' };
+  if (cells.some(c => !inBounds(c.x, c.y, board.length))) return { kind: 'offboard' };
   const bridgeOwn = cells.filter(c => c.bridge && board[c.y][c.x] === player);
   if (bridgeOwn.length) return { kind: 'bridgeOwn', cells: bridgeOwn };
   const taken = cells.filter(c => !c.bridge && board[c.y][c.x] !== null);
@@ -373,13 +386,13 @@ export function explainInvalid(shape: Cell[], origin: Point, player: Player, boa
   for (const c of cells) {
     for (const [dx, dy] of ORTHO) {
       const n = { x: c.x + dx, y: c.y + dy };
-      if (inBounds(n.x, n.y) && board[n.y][n.x] === player && !(isInCore(c.x, c.y) && isInCore(n.x, n.y))) {
+      if (inBounds(n.x, n.y, board.length) && board[n.y][n.x] === player && !(isInCore(c.x, c.y, board.length) && isInCore(n.x, n.y, board.length))) {
         edges.push([{ x: c.x, y: c.y }, n]);
       }
     }
   }
   if (edges.length) {
-    return { kind: 'ownEdge', edges, nearCore: edges.some(([a, b]) => isInCore(a.x, a.y) || isInCore(b.x, b.y)) };
+    return { kind: 'ownEdge', edges, nearCore: edges.some(([a, b]) => isInCore(a.x, a.y, board.length) || isInCore(b.x, b.y, board.length)) };
   }
   if (isValidMove(shape, origin, player, board, isFirstMove)) return null;
   return isFirstMove ? { kind: 'homeRow' } : { kind: 'noCorner' };
@@ -398,7 +411,7 @@ export function enclosureThreats(board: Board, history: PlacedPiece[], surrounde
     for (const { x, y } of cells) {
       for (const [dx, dy] of ORTHO) {
         const nx = x + dx, ny = y + dy;
-        if (inBounds(nx, ny) && board[ny][nx] === null) open.set(`${nx},${ny}`, { x: nx, y: ny });
+        if (inBounds(nx, ny, board.length) && board[ny][nx] === null) open.set(`${nx},${ny}`, { x: nx, y: ny });
       }
     }
     if (open.size === 1) {
