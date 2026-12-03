@@ -114,7 +114,8 @@ export function isValidMove(
         return false;
       }
     }
-    if (!touchesCorner) {
+    // Only solid squares can link to your own pieces at a corner; bridge squares never connect
+    if (!touchesCorner && !cell.bridge) {
       for (const [dx, dy] of DIAG) {
         const nx = x + dx, ny = y + dy;
         if (inBounds(nx, ny, board.length) && board[ny][nx] === player) {

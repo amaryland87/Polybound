@@ -72,6 +72,16 @@ describe('isValidMove', () => {
     const own = stateWith([{ player: 1, cells: [[7, 12]] }, { player: 1, cells: [[8, 10]] }]).board;
     expect(isValidMove(bridge, { x: 8, y: 8 }, 1, own, false)).toBe(false);
   });
+
+  it('only connects through solid squares, never bridge squares', () => {
+    const z = piece('B-2').shape; // (0,0) (1,0)b (1,1)b (2,1)
+    // Own square at (5,7) touches only the bridge elbow (6,6) at a corner
+    const viaBridge = stateWith([{ player: 1, cells: [[5, 7]] }]).board;
+    expect(isValidMove(z, { x: 5, y: 5 }, 1, viaBridge, false)).toBe(false);
+    // Own square at (8,7) touches the solid end (7,6) at a corner
+    const viaSolid = stateWith([{ player: 1, cells: [[8, 7]] }]).board;
+    expect(isValidMove(z, { x: 5, y: 5 }, 1, viaSolid, false)).toBe(true);
+  });
 });
 
 describe('getAnchors', () => {
