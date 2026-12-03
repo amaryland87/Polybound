@@ -4,7 +4,7 @@ import { DailyChallenge, currentStreak } from '../utils/daily';
 import { PUZZLES } from '../utils/puzzles';
 import { ACHIEVEMENTS, isAchieved } from '../utils/achievements';
 import { LEVEL_COUNT, WORLDS, getLevel } from '../utils/levels';
-import LevelMap from './LevelMap';
+import LevelMap, { LevelUpAnim } from './LevelMap';
 import { WorldRibbon } from './MapScenery';
 import { CODE_LENGTH, normalizeCode } from '../utils/online';
 import { publicUrl, shareOrCopy } from '../utils/native';
@@ -66,6 +66,8 @@ interface LandingProps {
   onLadderPlay: (rung: number) => void;
   tab: HomeTab;
   onTab: (tab: HomeTab) => void;
+  levelUpAnim?: LevelUpAnim | null;
+  onLevelUpDone?: () => void;
   // The other tabs' pages, built by the app (they need its state)
   pages: Record<Exclude<HomeTab, 'home'>, React.ReactNode>;
 }
@@ -344,7 +346,7 @@ const StarGlyph: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) 
 
 const Landing: React.FC<LandingProps> = ({
   prefs, onPrefs, stats, saved, online, onStart, onResume, onTutorial, onRules, onSettings, progress, daily, onDaily, onLadderPlay,
-  tab, onTab, pages,
+  tab, onTab, levelUpAnim, onLevelUpDone, pages,
 }) => {
   // An invite link, or an online room being set up, opens straight on the setup screen
   const [screen, setScreen] = React.useState<'home' | 'setup'>(
@@ -448,6 +450,8 @@ const Landing: React.FC<LandingProps> = ({
           stars={progress.stars}
           onPick={onLadderPlay}
           onWorldChange={setVisibleWorld}
+          levelUpAnim={levelUpAnim}
+          onLevelUpDone={onLevelUpDone}
         />
 
         {/* Atmospheric 3D horizon mist + Floating Top HUD + World Ribbon + Compact Banner */}

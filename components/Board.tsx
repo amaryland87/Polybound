@@ -46,7 +46,16 @@ interface BoardProps {
 }
 
 // How far above the finger a piece rides while it's dragged by touch, in CSS pixels
-export const TOUCH_LIFT = 56;
+export const TOUCH_LIFT = 46;
+
+// Taper touch lift smoothly down to 0 near the bottom edge of the board so small pieces
+// (like 1×1 and 1×2) can always reach the bottom rows without dragging off the board.
+export function applyTouchLift(svg: SVGSVGElement | null, clientY: number, lift: number): number {
+  if (!lift || !svg) return clientY - lift;
+  const rect = svg.getBoundingClientRect();
+  const effectiveLift = Math.max(0, Math.min(lift, rect.bottom - clientY));
+  return clientY - effectiveLift;
+}
 
 export const C = 40;     // cell size in SVG units
 const G = 2.5;    // inset from each cell edge
@@ -73,6 +82,16 @@ export function cellFromPoint(svg: SVGSVGElement | null, clientX: number, client
   const y = Math.floor(((clientY - rect.top) / rect.height) * n);
   if (clamp) return { x: Math.max(0, Math.min(n - 1, x)), y: Math.max(0, Math.min(n - 1, y)) };
   return x >= 0 && x < n && y >= 0 && y < n ? { x, y } : null;
+}
+
+function rawCellFromPoint(svg: SVGSVGElement | null, clientX: number, clientY: number): Point | null {
+  const rect = svg?.getBoundingClientRect();
+  if (!svg || !rect) return null;
+  const n = Number(svg.dataset.size) || BOARD_SIZE;
+  return {
+    x: Math.floor(((clientX - rect.left) / rect.width) * n),
+    y: Math.floor(((clientY - rect.top) / rect.height) * n),
+  };
 }
 
 // Gradients for the glossy candy block: a rim that runs light to dark, and a face that runs bright to base
@@ -356,8 +375,8 @@ const edgeLine = (a: Point, b: Point) => {
   return { x1: x, y1: a.y * C + 5, x2: x, y2: (a.y + 1) * C - 5 };
 };
 
-// Padding plus border of the frame around the board
-const FRAME = 22;
+// Padding plus border of the frame around the board (kept slim so 12×12 and 14×14 squares stay roomy)
+const FRAME = 12;
 
 const PARTICLES = Array.from({ length: 12 }, (_, i) => {
   const angle = (i / 12) * Math.PI * 2;
@@ -415,9 +434,11 @@ const Board: React.FC<BoardProps> = ({
     if (!cell) return;
     const onPiece = staged && previewOrigin &&
       selectedPiece.shape.some(c => c.x + previewOrigin.x === cell.x && c.y + previewOrigin.y === cell.y);
-    // A fresh touch puts the piece above the finger so it isn't hidden under it
-    const lift = !onPiece && e.pointerType === 'touch' ? TOUCH_LIFT : 0;
-    const target = lift ? cellFromPoint(svgRef.current, e.clientX, e.clientY - lift, true)! : cell;
+    // A fresh touch lifts the piece above the finger, tapering smoothly near the bottom rows
+    const lift = !onPiece && e.pointerType !== 'mouse' ? TOUCH_LIFT : 0;
+    const target = lift
+      ? cellFromPoint(svgRef.current, e.clientX, applyTouchLift(svgRef.current, e.clientY, lift), true)!
+      : cell;
     const startOrigin = onPiece ? previewOrigin : originAround(selectedPiece.shape, target, n);
     if (!onPiece) onStage(pivotOf(selectedPiece.shape, startOrigin));
     dragRef.current = { pointerId: e.pointerId, startCell: cell, startOrigin, moved: false, fresh: !onPiece, lift };
@@ -428,12 +449,23 @@ const Board: React.FC<BoardProps> = ({
     if (!interactive || !selectedPiece) return;
     const drag = dragRef.current;
     if (drag && drag.pointerId === e.pointerId) {
-      const cell = cellFromPoint(svgRef.current, e.clientX, e.clientY, true)!;
-      const dx = cell.x - drag.startCell.x, dy = cell.y - drag.startCell.y;
-      if (!drag.moved && !dx && !dy) return;
-      drag.moved = true;
-      const origin = clampOrigin(selectedPiece.shape, { x: drag.startOrigin.x + dx, y: drag.startOrigin.y + dy }, n);
-      onStage(pivotOf(selectedPiece.shape, origin));
+      if (drag.fresh && drag.lift > 0) {
+        // Track the tapered lifted position directly so even 1×1 pieces glide smoothly down to row n-1
+        const target = cellFromPoint(svgRef.current, e.clientX, applyTouchLift(svgRef.current, e.clientY, drag.lift), true)!;
+        const origin = originAround(selectedPiece.shape, target, n);
+        if (!drag.moved && origin.x === drag.startOrigin.x && origin.y === drag.startOrigin.y) return;
+        drag.moved = true;
+        onStage(pivotOf(selectedPiece.shape, origin));
+      } else {
+        // Use unclamped pointer deltas so dragging an already-staged piece can always reach any edge
+        const cell = rawCellFromPoint(svgRef.current, e.clientX, e.clientY);
+        if (!cell) return;
+        const dx = cell.x - drag.startCell.x, dy = cell.y - drag.startCell.y;
+        if (!drag.moved && !dx && !dy) return;
+        drag.moved = true;
+        const origin = clampOrigin(selectedPiece.shape, { x: drag.startOrigin.x + dx, y: drag.startOrigin.y + dy }, n);
+        onStage(pivotOf(selectedPiece.shape, origin));
+      }
     } else if (e.pointerType === 'mouse' && !staged) {
       const cell = cellFromPoint(svgRef.current, e.clientX, e.clientY);
       if (cell) onHover(cell);
@@ -493,7 +525,7 @@ const Board: React.FC<BoardProps> = ({
   }
 
   return (
-    <div ref={frameRef} className="board-frame relative p-[9px]"
+    <div ref={frameRef} className="board-frame relative p-[5px]"
       style={{
         background: `linear-gradient(180deg, ${theme.frame[0]}, ${theme.frame[1]})`,
         boxShadow: `inset 0 3px 0 rgba(255,255,255,0.5), inset 0 -3px 0 rgba(0,0,0,0.15), 0 6px 0 ${theme.lip}, 0 18px 40px ${theme.glow}`,

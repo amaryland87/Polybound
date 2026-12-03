@@ -8,7 +8,7 @@ import {
 } from './utils/gameLogic';
 import { AIDifficulty, AIProfile, AI_PROFILES, getAIMove } from './utils/aiLogic';
 import { requestAIMove, requestReview } from './utils/aiClient';
-import { sfx, isMuted, setMuted } from './utils/sound';
+import { sfx, isMuted, setMuted, isMusicMuted, setMusicMuted, initAudioOnGesture } from './utils/sound';
 import {
   Mode, Prefs, SavedGame, loadGame, saveGame, loadPrefs, savePrefs, loadStats, recordResult,
   loadProgress, recordGame, RecordOutcome,
@@ -31,8 +31,9 @@ import AchievementsModal from './components/AchievementsModal';
 import WeeklyBoard from './components/WeeklyBoard';
 import { connect, Link, normalizeCode, CODE_LENGTH } from './utils/online';
 import { NetMessage, applyRemoteMove } from './utils/netProtocol';
-import Board, { BoardEffect, cellFromPoint, TOUCH_LIFT } from './components/Board';
+import Board, { BoardEffect, applyTouchLift, cellFromPoint, TOUCH_LIFT } from './components/Board';
 import PieceTray, { PieceGlyph } from './components/PieceTray';
+import { LevelUpAnim } from './components/LevelMap';
 import RulesModal from './components/RulesModal';
 import Landing, { HomeTab, OnlineLobby, modeLabel, recordText } from './components/Landing';
 import Summary from './components/Summary';
@@ -90,7 +91,7 @@ const TILE: Record<string, [string, string, string]> = {
   white: ['#ffffff', '#dfe3ff', '#9ea6e3'],
 };
 
-// A game control in the same style as the menu's tab bar: a glossy icon tile with its label underneath
+// Sleek horizontal game control button so the board gets maximum vertical space
 const CtrlTile: React.FC<{
   onClick: () => void; icon: React.ReactNode; label: string; color: keyof typeof TILE; disabled?: boolean; wide?: boolean;
   pressed?: boolean; title?: string; badge?: React.ReactNode; pulse?: boolean; ariaLabel?: string;
@@ -99,17 +100,17 @@ const CtrlTile: React.FC<{
   const dark = color === 'white' || color === 'yellow';
   return (
     <button onClick={onClick} disabled={disabled} title={title} aria-pressed={pressed} aria-label={ariaLabel}
-      className={`ctrl-tile group relative ${wide ? 'flex-[1.8]' : 'flex-1'} min-w-0 flex flex-col items-center gap-1 disabled:opacity-40`}>
-      <span className={`relative w-full h-[46px] short:h-[40px] rounded-2xl flex items-center justify-center transition-transform group-active:translate-y-[3px] ${pulse ? 'confirm-ready' : ''}`}
+      className={`ctrl-tile group relative ${wide ? 'flex-[1.25]' : 'flex-1'} min-w-0 disabled:opacity-40`}>
+      <span className={`relative w-full h-[38px] px-1.5 rounded-2xl flex items-center justify-center gap-1 transition-transform group-active:translate-y-[3px] ${pulse ? 'confirm-ready' : ''}`}
         style={{
           background: `linear-gradient(180deg, ${top}, ${bottom})`,
-          boxShadow: `0 4px 0 ${edge}, inset 0 2px 0 rgba(255,255,255,0.55)`,
+          boxShadow: `0 3.5px 0 ${edge}, inset 0 2px 0 rgba(255,255,255,0.55)`,
           color: dark ? (color === 'yellow' ? '#6e3b00' : '#3b2fae') : 'white',
         }}>
-        {icon}
+        <span className="shrink-0">{icon}</span>
+        <span className="font-display text-[12px] leading-none whitespace-nowrap" style={{ textShadow: dark ? 'none' : '0 1.5px 0 rgba(0,0,0,0.22)' }}>{label}</span>
         {badge}
       </span>
-      <span className="font-display text-[12px] leading-none text-white txt-soft whitespace-nowrap">{label}</span>
     </button>
   );
 };
@@ -154,11 +155,14 @@ const App: React.FC = () => {
   // Today's challenge; refreshed whenever the menu is shown so a new day brings a new board
   const [daily, setDaily] = useState(() => dailyChallenge());
   const [muted, setMutedState] = useState(isMuted());
+  const [musicMuted, setMusicMutedState] = useState(isMusicMuted());
+  useEffect(() => initAudioOnGesture(), []);
 
   // Settings of the game on screen (the menu selection can differ while a game is paused)
   const [mode, setMode] = useState<Mode>(prefs.mode);
   const [lesson, setLesson] = useState<number | null>(null);
   const [ladderRung, setLadderRung] = useState(0);
+  const [levelUpAnim, setLevelUpAnim] = useState<LevelUpAnim | null>(null);
   const [dailyKey, setDailyKey] = useState<string | null>(null);
   // End of game: what it unlocked, the move review, and whether the summary is hidden to see the board
   const [outcome, setOutcome] = useState<RecordOutcome | null>(null);
@@ -810,7 +814,7 @@ const App: React.FC = () => {
         setSelectedPiece(dragPiece);
         setHoverCell(null);
       }
-      const y = ev.clientY - lift;
+      const y = applyTouchLift(boardSvgRef.current, ev.clientY, lift);
       const cell = cellFromPoint(boardSvgRef.current, ev.clientX, y);
       setPlacement(cell);
       setTrayDrag({ piece: dragPiece, x: ev.clientX, y, overBoard: !!cell });
@@ -884,7 +888,7 @@ const App: React.FC = () => {
     setUndoStack(undoStack.slice(0, -1));
     // Keep clocks running as they are; undo shouldn't refund time
     setGameState(prev => ({ ...snapshot, timers: prev.timers }));
-    sfx.rotate();
+    sfx.undo();
   }, [canUndo, undoStack]);
 
   const handleResign = () => {
@@ -1039,9 +1043,15 @@ const App: React.FC = () => {
           onStart={() => startGame(prefs.mode, prefs.timeLimit)}
           onResume={resumeGame}
           onTutorial={() => startLesson(0)}
-          onRules={() => setShowRules(true)}
+          onRules={() => { sfx.tap(); setShowRules(true); }}
           tab={homeTab}
-          onTab={setHomeTab}
+          onTab={t => { sfx.tap(); setHomeTab(t); }}
+          levelUpAnim={levelUpAnim}
+          onLevelUpDone={() => {
+            const doneAnim = levelUpAnim;
+            setLevelUpAnim(null);
+            if (doneAnim?.autoOpenNext) setIntroLevel(doneAnim.to);
+          }}
           pages={{
             locker: <Locker page progress={progress} theme={prefs.theme} skin={prefs.skin} onEquip={updatePrefs} />,
             puzzles: <PuzzlesModal page solved={progress.puzzles} onPlay={i => startLesson(i, 'puzzles')} />,
@@ -1051,15 +1061,17 @@ const App: React.FC = () => {
           progress={progress}
           daily={daily}
           onDaily={() => {
+            sfx.tap();
             if (saved?.mode === 'Daily' && saved.daily === daily.key) resumeGame();
             else startGame('Daily', null, { day: daily.key });
           }}
-          onLadderPlay={rung => setIntroLevel(rung)}
-          onSettings={() => setShowSettings(true)}
+          onLadderPlay={rung => { sfx.tap(); setIntroLevel(rung); }}
+          onSettings={() => { sfx.tap(); setShowSettings(true); }}
         />
         {showSettings && (
           <SettingsModal
             sound={!muted} onSound={on => { setMuted(!on); setMutedState(!on); }}
+            music={!musicMuted} onMusic={on => { setMusicMuted(!on); setMusicMutedState(!on); }}
             hints={prefs.showHints} onHints={on => updatePrefs({ showHints: on })}
             calm={prefs.reduceMotion} onCalm={on => updatePrefs({ reduceMotion: on })}
             onTutorial={() => { setShowSettings(false); startLesson(0); }}
@@ -1178,7 +1190,7 @@ const App: React.FC = () => {
   const currentLesson = lesson !== null ? trackList[lesson] : null;
 
   return (
-    <div className="screen game-shell flex flex-col items-center px-3 pt-3 lg:pt-5">
+    <div className="screen game-shell flex flex-col items-center px-1.5 pt-2 lg:pt-4">
       {level ? (
         // Level games are played in their world's colours, like the map
         <div className="fixed inset-0 -z-10 overflow-hidden pointer-events-none" aria-hidden
@@ -1186,8 +1198,8 @@ const App: React.FC = () => {
           <div className="absolute inset-0 bg-pattern opacity-30" />
         </div>
       ) : background}
-      <div className="game-hud w-[calc(100%+24px)] -mx-3 -mt-3 lg:-mt-5 px-3 pt-4 pb-3 flex flex-col items-center shrink-0 rounded-b-[26px]">
-      <div className="w-full max-w-[560px] flex items-center gap-2 shrink-0 pt-1">
+      <div className="game-hud w-[calc(100%+12px)] -mx-1.5 -mt-2 lg:-mt-4 px-2.5 pt-2.5 pb-2 flex flex-col items-center shrink-0 rounded-b-[22px]">
+      <div className="w-full max-w-[560px] flex items-center gap-2 shrink-0 pt-0.5">
         {renderScoreCard(1)}
         <span className="hidden sm:inline font-display text-lg text-[#ffd23f] txt-pop" aria-hidden>VS</span>
         {renderScoreCard(2)}
@@ -1199,23 +1211,23 @@ const App: React.FC = () => {
       {!inLesson && (() => {
         const c1 = gameState.breakdown[1].core, c2 = gameState.breakdown[2].core;
         return (
-          <div className="w-full max-w-[560px] mt-3.5 flex items-center gap-1.5 shrink-0 font-display text-[13px]"
+          <div className="w-full max-w-[560px] mt-1.5 flex items-center gap-1.5 shrink-0 font-display text-[12px]"
             role="img" aria-label={`Core: ${playerName(1)} ${c1} squares, ${playerName(2)} ${c2} squares, out of 16`}>
-            <span className="w-5 text-right text-white txt-pop" aria-hidden>{c1}</span>
-            <div className="well flex-1 flex gap-[2px] h-[14px] p-[3px] rounded-full" aria-hidden>
+            <span className="w-4 text-right text-white txt-pop" aria-hidden>{c1}</span>
+            <div className="well flex-1 flex gap-[2px] h-[10px] p-[2px] rounded-full" aria-hidden>
               {Array.from({ length: 16 }, (_, i) => {
                 const owner = i < c1 ? 1 : i >= 16 - c2 ? 2 : null;
                 const col = owner ? PLAYER_COLORS[owner] : null;
                 return (
                   <span key={i} className="flex-1 rounded-full transition-all duration-500"
                     style={col
-                      ? { background: `linear-gradient(180deg, ${col.light}, ${col.primary})`, boxShadow: `inset 0 -1.5px 0 ${col.dark}` }
+                      ? { background: `linear-gradient(180deg, ${col.light}, ${col.primary})`, boxShadow: `inset 0 -1px 0 ${col.dark}` }
                       : { background: 'rgba(255, 210, 63, 0.16)' }} />
                 );
               })}
             </div>
-            <span className="w-5 text-white txt-pop" aria-hidden>{c2}</span>
-            <span className="px-2 rounded-full leading-[18px] text-[#6e3b00] bg-gradient-to-b from-[#fff071] to-[#ffbe0b] shadow-[0_2px_0_#c27a00,inset_0_1px_0_rgba(255,255,255,0.6)]" aria-hidden>CORE ×2</span>
+            <span className="w-4 text-white txt-pop" aria-hidden>{c2}</span>
+            <span className="px-1.5 rounded-full text-[11px] leading-[16px] text-[#6e3b00] bg-gradient-to-b from-[#fff071] to-[#ffbe0b] shadow-[0_1.5px_0_#c27a00,inset_0_1px_0_rgba(255,255,255,0.6)]" aria-hidden>CORE ×2</span>
           </div>
         );
       })()}
@@ -1224,13 +1236,13 @@ const App: React.FC = () => {
         const progress = level.goal ? goalProgress(level.goal, goalStatus) : null;
         const met = progress ? progress[0] >= progress[1] : false;
         return (
-          <div className="w-full max-w-[560px] mt-2.5 flex items-center gap-2 font-display text-[12px] text-white" aria-live="polite">
-            <span className="px-2.5 py-0.5 rounded-full shrink-0" style={{ background: `linear-gradient(180deg, ${WORLDS[level.world].sky[0]}, ${WORLDS[level.world].sky[1]})`, boxShadow: '0 0 0 2px rgba(255,255,255,0.8)' }}>
-              {level.boss ? '👑 ' : ''}LEVEL {level.number}
+          <div className="w-full max-w-[560px] mt-1.5 flex items-center gap-1.5 font-display text-[11px] text-white" aria-live="polite">
+            <span className="px-2 py-0.5 rounded-full shrink-0" style={{ background: `linear-gradient(180deg, ${WORLDS[level.world].sky[0]}, ${WORLDS[level.world].sky[1]})`, boxShadow: '0 0 0 1.5px rgba(255,255,255,0.8)' }}>
+              {level.boss ? 'BOSS ' : ''}LVL {level.number}
             </span>
             {level.goal && progress ? (
-              <span className={`flex-1 min-w-0 truncate px-2.5 py-0.5 rounded-full ${met ? 'bg-[#2fbf3a]' : 'bg-[#1b1250]/50'}`}>
-                🎯 {goalText(level.goal)} · {level.goal.kind === 'safe' ? (met ? 'so far so good' : 'missed') : `${Math.min(progress[0], progress[1])}/${progress[1]}`}{met ? ' ✓' : ''}
+              <span className={`flex-1 min-w-0 truncate px-2 py-0.5 rounded-full ${met ? 'bg-[#2fbf3a]' : 'bg-[#1b1250]/50'}`}>
+                {goalText(level.goal)} · {level.goal.kind === 'safe' ? (met ? 'safe' : 'missed') : `${Math.min(progress[0], progress[1])}/${progress[1]}`}{met ? ' ✓' : ''}
               </span>
             ) : <span className="flex-1" />}
             <span className="shrink-0 text-[#fff071]" title={`2 stars: win by ${level.stars[0]}+, 3 stars: win by ${level.stars[1]}+`}>★{level.stars[0]}+ ★★{level.stars[1]}+</span>
@@ -1240,7 +1252,7 @@ const App: React.FC = () => {
       </div>
 
       {currentLesson && lesson !== null && (
-        <div className={`panel-light w-full max-w-[560px] mt-2.5 px-3 py-2.5 rounded-2xl transition-colors shrink-0 pop-in ${lessonDone ? '!bg-gradient-to-b !from-white !to-[#dcffd0]' : ''}`}
+        <div className={`panel-light w-full max-w-[560px] mt-1.5 px-3 py-2 rounded-2xl transition-colors shrink-0 pop-in ${lessonDone ? '!bg-gradient-to-b !from-white !to-[#dcffd0]' : ''}`}
           aria-live="polite">
           <div className="flex items-center justify-between gap-3 mb-1">
             <h2 className={`font-display text-[17px] leading-none ${lessonDone ? 'text-[#1a8f2a]' : puzzleFailed ? 'text-[#c4102e]' : 'text-[#3b2fae]'}`}>
@@ -1288,7 +1300,7 @@ const App: React.FC = () => {
         </div>
       )}
 
-      <div ref={boardAreaRef} className="flex-1 min-h-0 w-full flex items-center justify-center py-2 rise-in">
+      <div ref={boardAreaRef} className="flex-1 min-h-0 w-full flex items-center justify-center py-1 rise-in">
         <div className="relative">
           <Board
             size={boardSize}
@@ -1340,34 +1352,28 @@ const App: React.FC = () => {
         </div>
       </div>
 
-      <div className="game-sheet w-[calc(100%+24px)] -mx-3 px-3 pt-2.5 flex flex-col items-center shrink-0 rounded-t-[26px] z-40">
-      <div className="w-full max-w-[560px] flex flex-col gap-2.5 shrink-0">
-        <div className="flex justify-center">
-          <span className="turn-pill px-4 py-1 rounded-full font-display text-[14px] text-white txt-soft text-center max-w-full truncate" aria-live="polite"
-            style={{ background: gameState.gameOver ? '#5248a6' : PLAYER_COLORS[gameState.currentPlayer].primary, boxShadow: `0 3px 0 ${gameState.gameOver ? '#2e2296' : PLAYER_COLORS[gameState.currentPlayer].dark}, inset 0 2px 0 rgba(255,255,255,0.35)` }}>
-            {statusText}
-          </span>
-        </div>
-        <div className="flex justify-center gap-2 w-full">
-          <CtrlTile onClick={handleRotate} disabled={!selectedPiece || !humanCanAct} color="blue" icon={<Svg className="h-6 w-6">{Icon.rotate}</Svg>} label="Rotate" title="Rotate (R / right-click / tap the piece)" />
-          <CtrlTile onClick={handleFlip} disabled={!selectedPiece || !humanCanAct} color="blue" icon={<Svg className="h-6 w-6">{Icon.flip}</Svg>} label="Flip" title="Flip (F)" />
+      <div className="game-sheet w-[calc(100%+12px)] -mx-1.5 px-2.5 pt-2 flex flex-col items-center shrink-0 rounded-t-[22px] z-40">
+      <div className="w-full max-w-[560px] flex flex-col gap-2 shrink-0">
+        <div className="flex justify-center gap-1.5 w-full">
           {selectedPiece && humanCanAct ? (
             <>
-              <CtrlTile onClick={deselect} color="white" icon={<Svg className="h-6 w-6">{Icon.cancel}</Svg>} label="Cancel" title="Put the piece back (Esc)" />
+              <CtrlTile onClick={handleRotate} color="blue" icon={<Svg className="h-5 w-5">{Icon.rotate}</Svg>} label="Rotate" title="Rotate (R / right-click / tap the piece)" />
+              <CtrlTile onClick={handleFlip} color="blue" icon={<Svg className="h-5 w-5">{Icon.flip}</Svg>} label="Flip" title="Flip (F)" />
+              <CtrlTile onClick={deselect} color="white" icon={<Svg className="h-5 w-5">{Icon.cancel}</Svg>} label="Cancel" title="Put the piece back (Esc)" />
               <CtrlTile onClick={confirmPlacement} disabled={!placement || !currentMoveIsValid} color="green" wide pulse={!!placement && currentMoveIsValid}
-                icon={<Svg className="h-7 w-7">{Icon.check}</Svg>} label={placement ? 'Confirm' : 'Place on board'} title="Confirm placement (Enter)" />
+                icon={<Svg className="h-5 w-5">{Icon.check}</Svg>} label={placement ? 'Confirm' : 'Place'} title="Confirm placement (Enter)" />
             </>
           ) : (
             <>
               {inLesson ? (
-                <CtrlTile onClick={() => lesson !== null && startLesson(lesson, track)} color="blue" icon={<Svg className="h-6 w-6">{Icon.undo}</Svg>} label="Reset"
+                <CtrlTile onClick={() => lesson !== null && startLesson(lesson, track)} color="blue" icon={<Svg className="h-5 w-5">{Icon.undo}</Svg>} label="Reset"
                   title={puzzle ? 'Start this puzzle again' : 'Start this lesson again'} />
               ) : !isOnline && (
-                <CtrlTile onClick={handleUndo} disabled={!canUndo} color="blue" icon={<Svg className="h-6 w-6">{Icon.undo}</Svg>} label="Undo" title="Undo (U)" />
+                <CtrlTile onClick={handleUndo} disabled={!canUndo} color="blue" icon={<Svg className="h-5 w-5">{Icon.undo}</Svg>} label="Undo" title="Undo (U)" />
               )}
               {hintsAllowed && (
                 <CtrlTile onClick={askHint} disabled={!humanCanAct || hintBusy || gameState.gameOver} color="purple"
-                  icon={<Svg className="h-6 w-6">{Icon.spark}</Svg>} label={hintBusy ? 'Thinking' : 'Ask AI'}
+                  icon={<Svg className="h-5 w-5">{Icon.spark}</Svg>} label={hintBusy ? 'Thinking' : 'Ask AI'}
                   title="Ask the AI for its best move (one free a day)" ariaLabel={`Ask AI for a hint, ${hints.total} left`}
                   badge={
                     <span className={`absolute -top-1.5 -right-1 min-w-[18px] h-[18px] px-1 rounded-full font-display text-[11px] leading-[18px] text-center ${hints.total ? 'bg-[#ffbe0b] text-[#6e3b00]' : 'bg-white text-[#5b4fd6]'}`} aria-hidden>
@@ -1375,11 +1381,11 @@ const App: React.FC = () => {
                     </span>
                   } />
               )}
-              <CtrlTile onClick={toggleHints} pressed={showHints} color={showHints ? 'yellow' : 'white'} icon={<Svg className="h-6 w-6">{Icon.hint}</Svg>}
-                label={`Hints ${showHints ? 'On' : 'Off'}`} title="Toggle move hints (H)" />
+              <CtrlTile onClick={toggleHints} pressed={showHints} color={showHints ? 'yellow' : 'white'} icon={<Svg className="h-5 w-5">{Icon.hint}</Svg>}
+                label={showHints ? 'Hints' : 'Hints'} title="Toggle move hints (H)" />
               {!inLesson && (
                 <CtrlTile onClick={handleResign} disabled={gameState.gameOver || (!isOnline && !humanCanAct)} color="red" pulse={confirmResign}
-                  icon={<Svg className="h-6 w-6">{Icon.flag}</Svg>} label={confirmResign ? 'Confirm?' : 'Resign'} />
+                  icon={<Svg className="h-5 w-5">{Icon.flag}</Svg>} label={confirmResign ? 'Sure?' : 'Resign'} />
               )}
             </>
           )}
@@ -1394,6 +1400,7 @@ const App: React.FC = () => {
           onPiecePointerDown={handleTrayPointerDown}
           disabled={!humanCanAct}
           label={localPlayer ? 'Your pieces' : `${playerName(gameState.currentPlayer)} pieces`}
+          statusText={statusText}
           skin={skinById(prefs.skin).id}
         />
       </div>
@@ -1427,7 +1434,22 @@ const App: React.FC = () => {
           onWeekly={mode === 'Daily' ? () => setShowWeekly(true) : undefined}
           levelStars={levelResult ? levelResult.stars : null}
           primary={nextRung !== null
-            ? { label: `NEXT: LEVEL ${nextRung + 1}`, onClick: () => setIntroLevel(nextRung) }
+            ? {
+              label: `NEXT: LEVEL ${nextRung + 1}`,
+              onClick: () => {
+                // Return to the main saga map and play the celebratory travel animation up to the next level
+                const anim: LevelUpAnim = {
+                  from: ladderRung,
+                  to: nextRung,
+                  stars: levelResult?.stars ?? 1,
+                  autoOpenNext: true,
+                };
+                goToMenu();
+                setHomeTab('home');
+                setLevelUpAnim(anim);
+                sfx.levelUp();
+              },
+            }
             : opponentLeft ? null
               : {
                 label: isOnline && online.role === 'guest' ? (rematchAsked ? 'WAITING FOR HOST…' : 'ASK FOR REMATCH')
@@ -1435,7 +1457,22 @@ const App: React.FC = () => {
                 onClick: rematch, disabled: rematchAsked,
               }}
           secondary={nextRung !== null ? { label: 'PLAY AGAIN', onClick: rematch } : null}
-          onMenu={goToMenu}
+          onMenu={() => {
+            if (mode === 'Ladder' && outcome?.ladderUp && ladderRung + 1 < LEVEL_COUNT) {
+              const anim: LevelUpAnim = {
+                from: ladderRung,
+                to: ladderRung + 1,
+                stars: levelResult?.stars ?? 1,
+                autoOpenNext: false,
+              };
+              goToMenu();
+              setHomeTab('home');
+              setLevelUpAnim(anim);
+              sfx.levelUp();
+            } else {
+              goToMenu();
+            }
+          }}
           onPeek={() => setPeek(true)}
         />
       )}
@@ -1459,6 +1496,7 @@ const App: React.FC = () => {
         <PauseModal
           online={isOnline}
           sound={!muted} onSound={on => { setMuted(!on); setMutedState(!on); }}
+          music={!musicMuted} onMusic={on => { setMusicMuted(!on); setMusicMutedState(!on); }}
           hints={showHints} onHints={on => { if (on !== showHints) toggleHints(); }}
           onRules={() => { setShowPause(false); setShowRules(true); }}
           onMenu={() => { setShowPause(false); goToMenu(); }}
