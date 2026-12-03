@@ -30,6 +30,7 @@ export interface Prefs {
   tutorialDone: boolean;
   theme: string;
   skin: string;
+  reduceMotion: boolean; // calmer animations even when the device doesn't ask for it
 }
 
 export interface Progress {
@@ -96,6 +97,7 @@ export const DEFAULT_PREFS: Prefs = {
   tutorialDone: false,
   theme: 'midnight',
   skin: 'classic',
+  reduceMotion: false,
 };
 
 export function loadPrefs(): Prefs {

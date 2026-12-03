@@ -5,6 +5,7 @@ import {
   Board as BoardGrid, isInCore, coreStart, CORE_SIZE, ownedCells, clampOrigin, originAround, pivotOf, opponentOf, InvalidReason, MoveGain,
 } from '../utils/gameLogic';
 import { Theme, SkinId, THEMES } from '../utils/cosmetics';
+import { prefersReducedMotion } from '../utils/native';
 
 // A short-lived highlight with an optional floating label, e.g. "+2" over an enclosed piece
 export interface BoardEffect {
@@ -401,7 +402,7 @@ const Board: React.FC<BoardProps> = ({
 
   // A short shake when a piece is enclosed
   useEffect(() => {
-    if (!shakeKey || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!shakeKey || prefersReducedMotion()) return;
     frameRef.current?.animate?.([
       { transform: 'translate(0, 0)' }, { transform: 'translate(-5px, 2px)' }, { transform: 'translate(5px, -2px)' },
       { transform: 'translate(-3px, -1px)' }, { transform: 'translate(2px, 1px)' }, { transform: 'translate(0, 0)' },

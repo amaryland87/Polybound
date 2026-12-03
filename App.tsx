@@ -134,6 +134,10 @@ const App: React.FC = () => {
   const [hints, setHints] = useState(hintBalance);
   const [showShop, setShowShop] = useState(false);
   const [showWeekly, setShowWeekly] = useState(false);
+  // The in-app "Reduce motion" setting works through a class on <html>; the CSS also follows the device setting
+  useEffect(() => {
+    document.documentElement.classList.toggle('reduce-motion', prefs.reduceMotion);
+  }, [prefs.reduceMotion]);
   const [hintBusy, setHintBusy] = useState(false);
   const [online, setOnline] = useState<OnlineState>({ status: 'idle' });
   const [joinCode, setJoinCode] = useState(initialJoinCode);
@@ -982,6 +986,7 @@ const App: React.FC = () => {
           <SettingsModal
             sound={!muted} onSound={on => { setMuted(!on); setMutedState(!on); }}
             hints={prefs.showHints} onHints={on => updatePrefs({ showHints: on })}
+            calm={prefs.reduceMotion} onCalm={on => updatePrefs({ reduceMotion: on })}
             onTutorial={() => { setShowSettings(false); startLesson(0); }}
             onRules={() => { setShowSettings(false); setShowRules(true); }}
             onLocker={() => { setShowSettings(false); setShowLocker(true); }}
