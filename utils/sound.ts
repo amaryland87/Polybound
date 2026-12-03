@@ -1,6 +1,6 @@
 import { haptic, hapticSequence, Feel } from './native';
 
-// Procedural WebAudio sound effects + calming ambient background music,
+// Procedural WebAudio sound effects + 4-track Lo-Fi Nintendo/Mario-inspired background playlist,
 // so the game ships with zero external audio files and works offline & in iOS.
 let ctx: AudioContext | null = null;
 let muted = false;
@@ -49,53 +49,138 @@ export function setMusicMuted(value: boolean) {
   updateMusicGain();
 }
 
-// ── Calming Ambient Background Music ─────────────────────────────────────────
-// Serene lo-fi/music-box progression: Fmaj7 → Cmaj7 → Dm9 → Am7 → Bbmaj7 → C6
-const CHORDS: number[][] = [
-  [174.61, 220.00, 261.63, 329.63], // Fmaj7
-  [130.81, 196.00, 246.94, 329.63], // Cmaj7
-  [146.83, 220.00, 261.63, 329.63], // Dm9
-  [220.00, 261.63, 329.63, 392.00], // Am7
-  [116.54, 174.61, 220.00, 293.66], // Bbmaj7
-  [130.81, 196.00, 220.00, 329.63], // C6
+// ── 4-Track Lo-Fi Playlist (cycles smoothly through all four) ────────────────
+interface LofiTrack {
+  id: string;
+  bpm: number;
+  swing: number;
+  leadType: 'rhodes' | 'flute' | 'bell' | 'chip';
+  chords: number[][];
+  bass: number[];
+  melody: number[][];
+  drums: { kick: number[]; snare: number[]; hat: number[] };
+}
+
+const LOFI_TRACKS: LofiTrack[] = [
+  // 1. Cloudtop Rhodes — dreamy Mario 64 water-level Rhodes jazz
+  {
+    id: 'cloudtop',
+    bpm: 76,
+    swing: 0.04,
+    leadType: 'rhodes',
+    chords: [
+      [261.63, 329.63, 392.00, 493.88, 587.33], // Cmaj9
+      [220.00, 261.63, 329.63, 392.00, 493.88], // Am9
+      [174.61, 220.00, 261.63, 329.63, 392.00], // Fmaj7
+      [196.00, 246.94, 329.63, 349.23, 440.00], // G13
+    ],
+    bass: [130.81, 110.00, 87.31, 98.00],
+    melody: [
+      [783.99, 0, 0, 659.25, 0, 587.33, 659.25, 0, 523.25, 0, 0, 0, 493.88, 0, 523.25, 0],
+      [659.25, 0, 0, 587.33, 0, 523.25, 0, 493.88, 440.00, 0, 0, 523.25, 0, 587.33, 0, 0],
+      [659.25, 0, 783.99, 0, 880.00, 0, 783.99, 0, 659.25, 0, 587.33, 0, 523.25, 0, 0, 0],
+      [587.33, 0, 659.25, 0, 783.99, 0, 659.25, 587.33, 523.25, 0, 493.88, 0, 440.00, 0, 493.88, 0],
+    ],
+    drums: { kick: [0, 7, 10], snare: [4, 12], hat: [0, 2, 4, 6, 8, 10, 12, 14] },
+  },
+  // 2. Mushroom Coffee — bouncy SMW swing + retro flute-synth
+  {
+    id: 'mushroom',
+    bpm: 84,
+    swing: 0.06,
+    leadType: 'flute',
+    chords: [
+      [174.61, 220.00, 261.63, 329.63], // Fmaj7
+      [164.81, 207.65, 261.63, 293.66], // E7#5
+      [220.00, 261.63, 329.63, 392.00], // Am9
+      [196.00, 233.08, 293.66, 349.23], // Gm9
+    ],
+    bass: [87.31, 82.41, 110.00, 98.00],
+    melody: [
+      [659.25, 0, 523.25, 587.33, 659.25, 0, 880.00, 0, 783.99, 0, 659.25, 0, 523.25, 0, 0, 0],
+      [622.25, 0, 659.25, 0, 830.61, 0, 659.25, 0, 587.33, 0, 523.25, 0, 493.88, 0, 523.25, 0],
+      [659.25, 0, 783.99, 0, 880.00, 0, 1046.5, 0, 880.00, 0, 783.99, 659.25, 587.33, 0, 0, 0],
+      [698.46, 0, 587.33, 0, 523.25, 0, 587.33, 659.25, 523.25, 0, 0, 440.00, 523.25, 0, 587.33, 0],
+    ],
+    drums: { kick: [0, 6, 10], snare: [4, 12, 15], hat: [0, 2, 4, 6, 8, 10, 12, 14] },
+  },
+  // 3. Starlight Yoshi — cozy music-box lullaby
+  {
+    id: 'yoshi',
+    bpm: 72,
+    swing: 0.03,
+    leadType: 'bell',
+    chords: [
+      [196.00, 246.94, 293.66, 369.99], // Gmaj7
+      [246.94, 293.66, 369.99, 440.00], // Bm7
+      [261.63, 329.63, 392.00, 493.88], // Cmaj9
+      [261.63, 311.13, 392.00, 440.00], // Cm6
+    ],
+    bass: [98.00, 123.47, 130.81, 130.81],
+    melody: [
+      [783.99, 0, 739.99, 0, 659.25, 0, 587.33, 0, 493.88, 0, 587.33, 0, 659.25, 0, 0, 0],
+      [739.99, 0, 0, 659.25, 0, 587.33, 0, 493.88, 587.33, 0, 659.25, 0, 739.99, 0, 0, 0],
+      [783.99, 0, 880.00, 0, 987.77, 0, 880.00, 0, 783.99, 0, 659.25, 0, 587.33, 0, 0, 0],
+      [622.25, 0, 659.25, 0, 783.99, 0, 659.25, 0, 622.25, 0, 587.33, 0, 493.88, 0, 0, 0],
+    ],
+    drums: { kick: [0, 8], snare: [4, 12], hat: [2, 6, 10, 14] },
+  },
+  // 4. Pixel Rooftop — warm 8-bit lo-fi chillhop
+  {
+    id: 'pixel',
+    bpm: 86,
+    swing: 0.05,
+    leadType: 'chip',
+    chords: [
+      [293.66, 369.99, 440.00, 554.37], // Dmaj9
+      [246.94, 293.66, 369.99, 440.00], // Bm7
+      [164.81, 196.00, 246.94, 293.66, 369.99], // Em9
+      [220.00, 277.18, 329.63, 392.00], // A13
+    ],
+    bass: [146.83, 123.47, 82.41, 110.00],
+    melody: [
+      [587.33, 0, 739.99, 0, 880.00, 0, 739.99, 880.00, 987.77, 0, 880.00, 0, 739.99, 0, 0, 0],
+      [739.99, 0, 659.25, 0, 587.33, 0, 493.88, 0, 587.33, 0, 659.25, 0, 739.99, 0, 0, 0],
+      [659.25, 0, 739.99, 0, 783.99, 0, 987.77, 0, 880.00, 0, 739.99, 0, 659.25, 0, 587.33, 0],
+      [554.37, 0, 659.25, 0, 739.99, 0, 880.00, 0, 739.99, 0, 659.25, 0, 554.37, 0, 0, 0],
+    ],
+    drums: { kick: [0, 3, 8, 10], snare: [4, 12], hat: [0, 2, 4, 6, 8, 10, 12, 14] },
+  },
 ];
 
-// Gentle C-major / F-lydian pentatonic notes for kalimba/harp plucks
-const MELODY_POOL: number[][] = [
-  [523.25, 659.25, 587.33, 440.00, 523.25], // over Fmaj7
-  [659.25, 587.33, 523.25, 392.00, 493.88], // over Cmaj7
-  [587.33, 523.25, 440.00, 659.25, 523.25], // over Dm9
-  [523.25, 493.88, 440.00, 392.00, 523.25], // over Am7
-  [587.33, 523.25, 440.00, 349.23, 440.00], // over Bbmaj7
-  [523.25, 659.25, 783.99, 659.25, 587.33], // over C6
-];
+// Each track plays 2 full 4-bar phrases (8 bars = 128 sixteenth-note steps) before advancing
+const STEPS_PER_TRACK = 128;
+const MUSIC_GAIN = 0.24;
+const VINYL_GAIN = 0.14;
 
 let musicMaster: GainNode | null = null;
-let musicDelay: DelayNode | null = null;
+let vinylGain: GainNode | null = null;
+let noiseBuffer: AudioBuffer | null = null;
 let musicTimer: number | null = null;
-let chordStep = 0;
+let trackIndex = 0;
+let stepIndex = 0;
 let musicRunning = false;
 let gestureHooked = false;
 
 function ensureMusicBus(audio: AudioContext): GainNode {
   if (musicMaster) return musicMaster;
   const master = audio.createGain();
-  const target = muted || musicMuted ? 0 : 0.22;
-  master.gain.setValueAtTime(target, audio.currentTime);
+  const hidden = typeof document !== 'undefined' && document.hidden;
+  master.gain.setValueAtTime(muted || musicMuted || hidden ? 0 : MUSIC_GAIN, audio.currentTime);
 
-  // Warm low-pass filter so the background music stays silky & unobtrusive
+  // Warm lo-fi tape low-pass filter
   const lp = audio.createBiquadFilter();
   lp.type = 'lowpass';
-  lp.frequency.setValueAtTime(1450, audio.currentTime);
-  lp.Q.setValueAtTime(0.6, audio.currentTime);
+  lp.frequency.setValueAtTime(2050, audio.currentTime);
+  lp.Q.setValueAtTime(0.7, audio.currentTime);
 
-  // Subtle ambient echo for dreamy space
+  // Cozy stereo-feel ambient echo
   const delay = audio.createDelay(1.0);
-  delay.delayTime.setValueAtTime(0.42, audio.currentTime);
+  delay.delayTime.setValueAtTime(0.34, audio.currentTime);
   const fb = audio.createGain();
-  fb.gain.setValueAtTime(0.26, audio.currentTime);
+  fb.gain.setValueAtTime(0.24, audio.currentTime);
   const wet = audio.createGain();
-  wet.gain.setValueAtTime(0.28, audio.currentTime);
+  wet.gain.setValueAtTime(0.22, audio.currentTime);
 
   master.connect(lp);
   lp.connect(audio.destination);
@@ -103,81 +188,217 @@ function ensureMusicBus(audio: AudioContext): GainNode {
   delay.connect(fb).connect(delay);
   delay.connect(wet).connect(audio.destination);
 
+  // Shared noise buffer for brushed lo-fi snare & hi-hat
+  const nLen = audio.sampleRate * 2;
+  noiseBuffer = audio.createBuffer(1, nLen, audio.sampleRate);
+  const nData = noiseBuffer.getChannelData(0);
+  for (let i = 0; i < nLen; i++) nData[i] = Math.random() * 2 - 1;
+
+  // Subtle warm vinyl crackle loop
+  const vLen = audio.sampleRate * 3;
+  const vBuf = audio.createBuffer(1, vLen, audio.sampleRate);
+  const vd = vBuf.getChannelData(0);
+  for (let i = 0; i < vLen; i++) {
+    vd[i] = (Math.random() * 2 - 1) * 0.011 + (Math.random() < 0.0004 ? (Math.random() * 2 - 1) * 0.3 : 0);
+  }
+  const vinyl = audio.createBufferSource();
+  vinyl.buffer = vBuf;
+  vinyl.loop = true;
+  const vFilter = audio.createBiquadFilter();
+  vFilter.type = 'bandpass';
+  vFilter.frequency.setValueAtTime(1800, audio.currentTime);
+  vinylGain = audio.createGain();
+  vinylGain.gain.setValueAtTime(muted || musicMuted || hidden ? 0 : VINYL_GAIN, audio.currentTime);
+  vinyl.connect(vFilter).connect(vinylGain).connect(audio.destination);
+  vinyl.start();
+
   musicMaster = master;
-  musicDelay = delay;
   return master;
 }
 
 function updateMusicGain() {
   if (!ctx || !musicMaster) return;
   const hidden = typeof document !== 'undefined' && document.hidden;
-  const target = muted || musicMuted || hidden ? 0 : 0.22;
+  const on = !muted && !musicMuted && !hidden && musicRunning;
   const now = ctx.currentTime;
   musicMaster.gain.cancelScheduledValues(now);
-  musicMaster.gain.setTargetAtTime(target, now, 0.25);
+  musicMaster.gain.setTargetAtTime(on ? MUSIC_GAIN : 0, now, 0.25);
+  if (vinylGain) {
+    vinylGain.gain.cancelScheduledValues(now);
+    vinylGain.gain.setTargetAtTime(on ? VINYL_GAIN : 0, now, 0.25);
+  }
 }
 
-function scheduleBar() {
-  if (!musicRunning || !ctx || muted || musicMuted) return;
-  if (typeof document !== 'undefined' && document.hidden) return;
-  if (ctx.state === 'suspended') return;
-
-  const bus = ensureMusicBus(ctx);
-  const now = ctx.currentTime + 0.05;
-  const barLen = 4.6;
-  const idx = chordStep % CHORDS.length;
-  const chord = CHORDS[idx];
-  const melody = MELODY_POOL[idx];
-  chordStep++;
-
-  // 1. Soft breathing warm pad chord
-  chord.forEach((freq, i) => {
-    if (!ctx) return;
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = i === 0 ? 'sine' : 'triangle';
-    osc.frequency.setValueAtTime(freq, now);
-    const peak = i === 0 ? 0.095 : 0.045;
-    g.gain.setValueAtTime(0.0001, now);
-    g.gain.linearRampToValueAtTime(peak, now + 1.35);
-    g.gain.setValueAtTime(peak * 0.85, now + barLen - 1.1);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + barLen + 0.6);
-    osc.connect(g).connect(bus);
-    osc.start(now);
-    osc.stop(now + barLen + 0.7);
-  });
-
-  // 2. Delicate kalimba / music-box plucks drifting across the bar
-  const pluckOffsets = [0.25, 1.15, 2.05, 3.0, 3.85];
-  pluckOffsets.forEach((off, i) => {
-    if (!ctx) return;
-    // Leave occasional gentle space so it feels organic and calming
-    if ((chordStep + i) % 4 === 0 && i > 1) return;
-    const freq = melody[i % melody.length];
-    const t = now + off;
-    const osc = ctx.createOscillator();
-    const overtone = ctx.createOscillator();
-    const g = ctx.createGain();
+function playRhodesChord(audio: AudioContext, bus: GainNode, freqs: number[], time: number, dur: number) {
+  freqs.forEach((f, idx) => {
+    const osc = audio.createOscillator();
+    const tine = audio.createOscillator();
+    const g = audio.createGain();
+    const tg = audio.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(freq, t);
-    overtone.type = 'sine';
-    overtone.frequency.setValueAtTime(freq * 2, t);
-    const og = ctx.createGain();
-    og.gain.setValueAtTime(0.14, t);
+    osc.frequency.setValueAtTime(f * (1 + (idx % 2 === 0 ? 0.0018 : -0.0015)), time);
+    tine.type = 'triangle';
+    tine.frequency.setValueAtTime(f * 2, time);
+    tg.gain.setValueAtTime(0.14, time);
+    tg.gain.exponentialRampToValueAtTime(0.001, time + 0.18);
 
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(0.055, t + 0.018);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.45);
+    const onset = time + idx * 0.014;
+    g.gain.setValueAtTime(0.0001, time);
+    g.gain.linearRampToValueAtTime(0.085, onset + 0.025);
+    g.gain.exponentialRampToValueAtTime(0.001, time + dur);
 
     osc.connect(g);
-    overtone.connect(og).connect(g);
+    tine.connect(tg).connect(g);
     g.connect(bus);
-
-    osc.start(t);
-    overtone.start(t);
-    osc.stop(t + 1.55);
-    overtone.stop(t + 1.55);
+    osc.start(onset);
+    tine.start(onset);
+    osc.stop(time + dur + 0.08);
+    tine.stop(time + dur + 0.08);
   });
+}
+
+function playBass(audio: AudioContext, bus: GainNode, freq: number, time: number, dur: number) {
+  const osc = audio.createOscillator();
+  const g = audio.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(freq, time);
+  g.gain.setValueAtTime(0.0001, time);
+  g.gain.linearRampToValueAtTime(0.24, time + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.001, time + dur);
+  osc.connect(g).connect(bus);
+  osc.start(time);
+  osc.stop(time + dur + 0.05);
+}
+
+function playLead(audio: AudioContext, bus: GainNode, freq: number, time: number, dur: number, style: LofiTrack['leadType']) {
+  const osc = audio.createOscillator();
+  const g = audio.createGain();
+  if (style === 'chip') {
+    osc.type = 'square';
+    const f = audio.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(1150, time);
+    osc.frequency.setValueAtTime(freq, time);
+    g.gain.setValueAtTime(0.0001, time);
+    g.gain.linearRampToValueAtTime(0.065, time + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.001, time + dur);
+    osc.connect(f).connect(g).connect(bus);
+  } else if (style === 'flute') {
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq * 0.992, time);
+    osc.frequency.exponentialRampToValueAtTime(freq, time + 0.035);
+    g.gain.setValueAtTime(0.0001, time);
+    g.gain.linearRampToValueAtTime(0.11, time + 0.028);
+    g.gain.exponentialRampToValueAtTime(0.001, time + dur);
+    osc.connect(g).connect(bus);
+  } else if (style === 'bell') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, time);
+    const hi = audio.createOscillator();
+    const hg = audio.createGain();
+    hi.type = 'sine';
+    hi.frequency.setValueAtTime(freq * 3, time);
+    hg.gain.setValueAtTime(0.03, time);
+    hg.gain.exponentialRampToValueAtTime(0.0005, time + 0.22);
+    g.gain.setValueAtTime(0.0001, time);
+    g.gain.linearRampToValueAtTime(0.11, time + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, time + dur * 1.4);
+    osc.connect(g);
+    hi.connect(hg).connect(g);
+    g.connect(bus);
+    hi.start(time);
+    hi.stop(time + dur * 1.45);
+  } else {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, time);
+    g.gain.setValueAtTime(0.0001, time);
+    g.gain.linearRampToValueAtTime(0.115, time + 0.016);
+    g.gain.exponentialRampToValueAtTime(0.001, time + dur * 1.3);
+    osc.connect(g).connect(bus);
+  }
+  osc.start(time);
+  osc.stop(time + dur * 1.5);
+}
+
+function playKick(audio: AudioContext, bus: GainNode, time: number) {
+  const osc = audio.createOscillator();
+  const g = audio.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(125, time);
+  osc.frequency.exponentialRampToValueAtTime(42, time + 0.11);
+  g.gain.setValueAtTime(0.32, time);
+  g.gain.exponentialRampToValueAtTime(0.001, time + 0.16);
+  osc.connect(g).connect(bus);
+  osc.start(time);
+  osc.stop(time + 0.18);
+}
+
+function playSnare(audio: AudioContext, bus: GainNode, time: number, ghost: boolean) {
+  if (!noiseBuffer) return;
+  const src = audio.createBufferSource();
+  src.buffer = noiseBuffer;
+  const bp = audio.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(1100, time);
+  const g = audio.createGain();
+  g.gain.setValueAtTime(ghost ? 0.045 : 0.11, time);
+  g.gain.exponentialRampToValueAtTime(0.001, time + 0.11);
+  src.connect(bp).connect(g).connect(bus);
+  src.start(time);
+  src.stop(time + 0.12);
+}
+
+function playHat(audio: AudioContext, bus: GainNode, time: number, accent: boolean) {
+  if (!noiseBuffer) return;
+  const src = audio.createBufferSource();
+  src.buffer = noiseBuffer;
+  const hp = audio.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.setValueAtTime(5200, time);
+  const g = audio.createGain();
+  g.gain.setValueAtTime(accent ? 0.032 : 0.018, time);
+  g.gain.exponentialRampToValueAtTime(0.001, time + 0.045);
+  src.connect(hp).connect(g).connect(bus);
+  src.start(time);
+  src.stop(time + 0.055);
+}
+
+function scheduleNextStep() {
+  if (!musicRunning) return;
+  const tr = LOFI_TRACKS[trackIndex % LOFI_TRACKS.length];
+  const stepSec = 60 / tr.bpm / 4;
+
+  if (ctx && !muted && !musicMuted && ctx.state === 'running' && !(typeof document !== 'undefined' && document.hidden)) {
+    const bus = ensureMusicBus(ctx);
+    const bar = Math.floor(stepIndex / 16) % tr.chords.length;
+    const s = stepIndex % 16;
+    const swingOffset = s % 2 === 1 ? stepSec * tr.swing * 2.5 : 0;
+    const t = ctx.currentTime + 0.04 + swingOffset;
+
+    if (s === 0) {
+      playRhodesChord(ctx, bus, tr.chords[bar], t, stepSec * 15);
+      playBass(ctx, bus, tr.bass[bar], t, stepSec * 8);
+    } else if (s === 10) {
+      playBass(ctx, bus, tr.bass[bar] * 1.5, t, stepSec * 5);
+    }
+
+    const note = tr.melody[bar][s];
+    if (note > 0) playLead(ctx, bus, note, t, stepSec * 3.2, tr.leadType);
+    if (tr.drums.kick.includes(s)) playKick(ctx, bus, t);
+    if (tr.drums.snare.includes(s)) playSnare(ctx, bus, t, s === 15);
+    if (tr.drums.hat.includes(s)) playHat(ctx, bus, t, s % 4 === 0);
+
+    stepIndex++;
+    if (stepIndex >= STEPS_PER_TRACK) {
+      stepIndex = 0;
+      trackIndex = (trackIndex + 1) % LOFI_TRACKS.length;
+    }
+  }
+
+  // Schedule next 16th note using the active track's BPM so tempo transitions stay tight
+  const nextTrack = LOFI_TRACKS[trackIndex % LOFI_TRACKS.length];
+  const nextStepMs = (60 / nextTrack.bpm / 4) * 1000;
+  musicTimer = window.setTimeout(scheduleNextStep, nextStepMs);
 }
 
 export function startMusic() {
@@ -185,24 +406,25 @@ export function startMusic() {
   const audio = getCtx();
   if (!audio) return;
   ensureMusicBus(audio);
-  updateMusicGain();
-  if (musicRunning) return;
+  if (musicRunning) {
+    updateMusicGain();
+    return;
+  }
   musicRunning = true;
-  scheduleBar();
-  musicTimer = window.setInterval(scheduleBar, 4600);
+  updateMusicGain();
+  scheduleNextStep();
 }
 
 export function stopMusic() {
   musicRunning = false;
   if (musicTimer !== null) {
-    clearInterval(musicTimer);
+    clearTimeout(musicTimer);
     musicTimer = null;
   }
   updateMusicGain();
-  void musicDelay;
 }
 
-// Start calming background music automatically on the user's first tap/keypress
+// Start the Lo-Fi playlist automatically on the user's first tap/keypress
 // (required by mobile/desktop browser autoplay rules) and pause smoothly when backgrounded.
 export function initAudioOnGesture() {
   if (gestureHooked || typeof window === 'undefined') return;
