@@ -1,0 +1,316 @@
+// The 100 levels. Each level is generated from its number with a fixed seed, so it's the same for
+// everyone. Difficulty climbs along several lines at once:
+//  - the rival: smarter AI profiles, less randomness, deeper look-ahead
+//  - obstacles: more rocks, in walls, gates, Core guards and scattered clusters
+//  - the board: bigger boards later, with longer games
+//  - handicaps: the rival moves first, gets a head start of free pieces, or holds extra pieces
+//  - the clock: some levels give you a time limit
+//  - goals: some levels also require a goal beyond winning (hold the Core, enclose pieces, win big…)
+// Every 10th level is a boss: the next rival up, tuned harder, with a tougher goal.
+import { Piece, Point } from '../types';
+import { PIECES_TEMPLATE } from '../constants';
+import { AIProfile, AI_PROFILES } from './aiLogic';
+import { CORE_SIZE, coreStart, isInCore } from './gameLogic';
+import { LADDER, Rival } from './ladder';
+import { hash, seededRandom } from './daily';
+
+export const LEVEL_COUNT = 100;
+
+export interface World {
+  name: string;
+  sky: [string, string]; // map background, top to bottom
+  road: string;          // path colour
+  accent: string;
+}
+
+// Ten worlds of ten levels
+export const WORLDS: World[] = [
+  { name: 'Candy Sky', sky: ['#7f8cff', '#5543dc'], road: '#d8d3ff', accent: '#ffd23f' },
+  { name: 'Lime Lagoon', sky: ['#5fd68b', '#1f8f5a'], road: '#d9ffd0', accent: '#fff071' },
+  { name: 'Peach Peaks', sky: ['#ffae7a', '#e8505b'], road: '#ffe6d0', accent: '#fff071' },
+  { name: 'Bubblegum Bay', sky: ['#7fd8ff', '#2f7fe0'], road: '#d6f4ff', accent: '#ffd23f' },
+  { name: 'Grape Grove', sky: ['#c58bff', '#7a2fd6'], road: '#efdcff', accent: '#ffd23f' },
+  { name: 'Mint Mesa', sky: ['#6fe3d0', '#168f8a'], road: '#d5fff6', accent: '#fff071' },
+  { name: 'Berry Bluffs', sky: ['#ff8ac8', '#c42a7a'], road: '#ffd9ee', accent: '#fff071' },
+  { name: 'Licorice Lane', sky: ['#6e6a96', '#2c2a4a'], road: '#c9c5e6', accent: '#ffd23f' },
+  { name: 'Ember Falls', sky: ['#ff9f5a', '#b5301a'], road: '#ffe0c7', accent: '#fff071' },
+  { name: 'Golden Core', sky: ['#ffd65a', '#d98a00'], road: '#fff3c4', accent: '#ffffff' },
+];
+
+export type Goal =
+  | { kind: 'core'; n: number }       // hold at least n Core squares at the end
+  | { kind: 'enclose'; n: number }    // enclose at least n of the rival's pieces
+  | { kind: 'margin'; n: number }     // win by at least n points
+  | { kind: 'placed'; n: number }     // place at least n of your pieces
+  | { kind: 'safe' };                 // finish without any of your pieces enclosed
+
+export interface Level {
+  index: number;    // 0-based
+  number: number;   // 1-based, shown to players
+  world: number;
+  boss: boolean;
+  rival: Rival;
+  profile: AIProfile;
+  size: number;
+  rocks: Point[];
+  hand: Piece[];      // your pieces
+  rivalHand: Piece[]; // the rival's pieces (may hold extras)
+  rivalFirst: boolean;
+  headStart: number;  // free pieces the rival places before you start
+  timeLimit: number | null; // your clock, in seconds
+  goal: Goal | null;  // required on top of winning
+  stars: [number, number]; // winning margins for the 2nd and 3rd star
+}
+
+const byId = (id: string) => PIECES_TEMPLATE.find(p => p.id === id)!;
+
+// Rivals by world, and the boss at the end of each world (one step up)
+const WORLD_RIVAL = [0, 1, 1, 2, 3, 3, 4, 5, 5, 6];
+
+const CLUSTERS: Point[][] = [
+  [{ x: 0, y: 0 }],
+  [{ x: 0, y: 0 }, { x: 1, y: 0 }],
+  [{ x: 0, y: 0 }, { x: 0, y: 1 }],
+  [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+  [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }],
+  [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }],
+  [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }],
+];
+
+// True when empty squares still connect the two home rows
+export function homesConnected(n: number, rocks: Set<string>): boolean {
+  const seen = new Set<string>();
+  const queue: Point[] = [];
+  for (let x = 0; x < n; x++) if (!rocks.has(`${x},${n - 1}`)) queue.push({ x, y: n - 1 });
+  while (queue.length) {
+    const p = queue.pop()!;
+    const k = `${p.x},${p.y}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    if (p.y === 0) return true;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const x = p.x + dx, y = p.y + dy;
+      if (x >= 0 && y >= 0 && x < n && y < n && !rocks.has(`${x},${y}`)) queue.push({ x, y });
+    }
+  }
+  return false;
+}
+
+// Obstacles for a level. Rocks are mirrored through the centre so both sides face the same board.
+function makeRocks(rand: () => number, n: number, count: number, styles: string[]): Point[] {
+  const taken = new Set<string>();
+  const rocks: Point[] = [];
+  const free = (p: Point) => p.x >= 0 && p.x < n && p.y >= 2 && p.y < n - 2 && !taken.has(`${p.x},${p.y}`);
+  const add = (cells: Point[]) => {
+    const all = [...cells, ...cells.map(c => ({ x: n - 1 - c.x, y: n - 1 - c.y }))];
+    const keys = new Set(all.map(c => `${c.x},${c.y}`));
+    if (!all.every(free)) return false;
+    // Keep most of the Core open: at most 4 rocks in it
+    const coreNow = rocks.filter(r => isInCore(r.x, r.y, n)).length;
+    if (coreNow + [...keys].filter(k => { const [x, y] = k.split(',').map(Number); return isInCore(x, y, n); }).length > 4) return false;
+    const trial = new Set([...taken, ...keys]);
+    if (!homesConnected(n, trial)) return false;
+    for (const c of all) {
+      if (taken.has(`${c.x},${c.y}`)) continue;
+      taken.add(`${c.x},${c.y}`);
+      rocks.push(c);
+    }
+    return true;
+  };
+  const cs = coreStart(n);
+
+  for (const style of styles) {
+    if (style === 'coreGuard') {
+      // Rocks on two opposite corners of the Core
+      add([{ x: cs, y: cs }]);
+    } else if (style === 'coreHeart') {
+      // One rock inside the Core, off centre
+      add([{ x: cs + 1, y: cs + 1 }]);
+    } else if (style === 'wall') {
+      // A wall across the board with gaps, a few rows in from one home (and its mirror)
+      const y = 2 + Math.floor(rand() * Math.max(1, Math.floor(n / 2) - 3));
+      const gapA = Math.floor(rand() * n), gapB = (gapA + 2 + Math.floor(rand() * (n - 4))) % n;
+      const cells: Point[] = [];
+      for (let x = 0; x < n; x++) if (Math.abs(x - gapA) > 1 && Math.abs(x - gapB) > 1 && rand() < 0.7) cells.push({ x, y });
+      add(cells);
+    } else if (style === 'gate') {
+      // Two short pillars either side of the Core
+      const y = cs + Math.floor(rand() * CORE_SIZE);
+      add([{ x: cs - 2, y }, { x: cs - 2, y: Math.min(n - 3, y + 1) }]);
+    }
+  }
+  for (let tries = 0; rocks.length < count && tries < 200; tries++) {
+    const shape = CLUSTERS[Math.floor(rand() * CLUSTERS.length)];
+    const at = { x: Math.floor(rand() * n), y: 2 + Math.floor(rand() * (n / 2 - 2)) };
+    const cells = shape.map(c => ({ x: c.x + at.x, y: c.y + at.y }));
+    if (rocks.length + cells.length * 2 > count + 2) continue;
+    add(cells);
+  }
+  return rocks;
+}
+
+// A hand of `count` pieces: always the 1 and the 2, then a spread of sizes, often a bridge
+function makeHand(rand: () => number, count: number, withBridge: boolean): Piece[] {
+  const take = (ids: string[], k: number) => {
+    const pool = [...ids];
+    const out: string[] = [];
+    while (out.length < k && pool.length) out.push(pool.splice(Math.floor(rand() * pool.length), 1)[0]);
+    return out;
+  };
+  const fours = Math.ceil((count - 3) / 2);
+  const fives = count - 3 - fours - (withBridge ? 1 : 0);
+  const ids = [
+    '1-1', '2-1',
+    ...take(['3-1', '3-2'], 1),
+    ...take(['4-1', '4-2', '4-3', '4-4', '4-5'], Math.min(5, fours)),
+    ...take(['5-1', '5-2', '5-3', '5-4', '5-5', 'A-1', 'A-2'], Math.max(0, Math.min(7, fives))),
+    ...(withBridge ? take(['B-1', 'B-2'], 1) : []),
+  ].slice(0, count);
+  return PIECES_TEMPLATE.filter(p => ids.includes(p.id)).map(p => byId(p.id));
+}
+
+// Extra pieces for the rival, from what isn't in its hand yet (big ones first)
+function extraPieces(rand: () => number, hand: Piece[], k: number): Piece[] {
+  if (k <= 0) return hand;
+  const have = new Set(hand.map(p => p.id));
+  const pool = PIECES_TEMPLATE.filter(p => !have.has(p.id) && !p.shape.some(c => c.bridge)).sort((a, b) => b.size - a.size || (rand() < 0.5 ? -1 : 1));
+  const extra = pool.slice(0, k);
+  return PIECES_TEMPLATE.filter(p => have.has(p.id) || extra.some(e => e.id === p.id));
+}
+
+function makeProfile(index: number, rival: Rival, boss: boolean): AIProfile {
+  // Levels 1–3: a loose, random player so the first wins come easily
+  if (index < 3) return AI_PROFILES.Easy;
+  const t = index / (LEVEL_COUNT - 1);
+  const base = rival.profile.randomPick ? { ...AI_PROFILES.Medium } : { ...rival.profile };
+  const profile: AIProfile = {
+    ...base,
+    randomPick: false,
+    // Less randomness as levels climb
+    noise: Math.max(0.5, 9 * (1 - t) + (boss ? -2 : 0)),
+    // Looks further ahead later on
+    lookahead: Math.max(base.lookahead, index < 20 ? 0 : Math.round(2 + t * 9) + (boss ? 2 : 0)),
+    block: base.block + t * 8 + (boss ? 4 : 0),
+    mobility: base.mobility + t * 3,
+    core: base.core + t * 6,
+    enclose: base.enclose + t * 6,
+  };
+  return profile;
+}
+
+function makeGoal(index: number, rand: () => number, boss: boolean, size: number, coreRocks: number, handSize: number): Goal | null {
+  if (index < 4) return null;
+  const t = index / (LEVEL_COUNT - 1);
+  if (!boss && index % 3 !== 1) return null;
+  const kinds: Goal['kind'][] = index < 15 ? ['core', 'margin'] : index < 30 ? ['core', 'margin', 'enclose'] : ['core', 'margin', 'enclose', 'safe', 'placed'];
+  const kind = kinds[Math.floor(rand() * kinds.length)];
+  const coreRoom = CORE_SIZE * CORE_SIZE - coreRocks;
+  switch (kind) {
+    case 'core': return { kind, n: Math.min(coreRoom - 6, 3 + Math.floor(t * 4) + (boss ? 1 : 0)) };
+    case 'enclose': return { kind, n: 1 + (t > 0.6 || boss ? 1 : 0) };
+    case 'margin': return { kind, n: 3 + Math.floor(t * (size + 4)) + (boss ? 3 : 0) };
+    case 'placed': return { kind, n: handSize - 3 + (boss ? 1 : 0) };
+    default: return { kind: 'safe' };
+  }
+}
+
+const cache = new Map<number, Level>();
+
+export function getLevel(index: number): Level {
+  const hit = cache.get(index);
+  if (hit) return hit;
+  const rand = seededRandom(hash(`polybound:level:${index}`));
+  const t = index / (LEVEL_COUNT - 1);
+  const world = Math.floor(index / 10);
+  const boss = index % 10 === 9;
+  const rivalIndex = Math.min(LADDER.length - 1, WORLD_RIVAL[world] + (boss ? 1 : 0));
+  const rival = LADDER[rivalIndex];
+
+  // Board: small and quick early, the full board later. Bosses get one size up.
+  const baseSize = world < 2 ? 10 : world < 5 ? 12 : 14;
+  const size = Math.min(14, baseSize + (boss && baseSize < 14 ? 2 : 0));
+
+  // Obstacles grow from none to roughly a tenth of the board
+  const rockCount = index < 4 ? 0 : Math.round(2 + t * size * size * 0.1 + (boss ? 4 : 0));
+  const styles: string[] = [];
+  if (index >= 12 && rand() < 0.35 + t * 0.3) styles.push('wall');
+  if (index >= 25 && rand() < 0.4) styles.push('coreGuard');
+  if (index >= 45 && rand() < 0.3) styles.push('coreHeart');
+  if (index >= 35 && rand() < 0.35) styles.push('gate');
+  const rocks = rockCount ? makeRocks(rand, size, rockCount, styles) : [];
+
+  // Hands scale with the board; the rival gets extra pieces later on
+  const handSize = size === 10 ? 9 : size === 12 ? 11 : 13;
+  const hand = makeHand(rand, handSize, index >= 6);
+  const extras = index < 35 ? 0 : index < 65 ? 1 : 2;
+  const rivalHand = extraPieces(rand, hand, extras + (boss ? 1 : 0));
+
+  // Who starts, head starts and clocks
+  const rivalFirst = index >= 30 ? (index % 2 === 0 || boss) : false;
+  const headStart = index >= 80 && index % 5 === 2 ? 2 : index >= 55 && index % 5 === 2 ? 1 : 0;
+  const timeLimit = index >= 20 && (index % 6 === 5 || (boss && index >= 50)) ? Math.max(60, 150 - Math.round(t * 90)) : null;
+
+  const coreRocks = rocks.filter(r => isInCore(r.x, r.y, size)).length;
+  const goal = makeGoal(index, rand, boss, size, coreRocks, hand.length);
+  const stars: [number, number] = [3 + Math.floor(t * 6), 8 + Math.floor(t * 12)];
+
+  const level: Level = {
+    index, number: index + 1, world, boss, rival, profile: makeProfile(index, rival, boss), size, rocks,
+    hand, rivalHand, rivalFirst, headStart, timeLimit, goal, stars,
+  };
+  cache.set(index, level);
+  return level;
+}
+
+export const goalText = (g: Goal): string => {
+  switch (g.kind) {
+    case 'core': return `Hold ${g.n}+ Core squares`;
+    case 'enclose': return `Enclose ${g.n} of the rival's pieces`;
+    case 'margin': return `Win by ${g.n}+ points`;
+    case 'placed': return `Place ${g.n} of your pieces`;
+    case 'safe': return "Don't get any piece enclosed";
+  }
+};
+
+// Where you stand on a goal, as [have, need] (need is 1 for yes/no goals)
+export interface GoalStatus {
+  core: number;        // your Core squares
+  enclosed: number;    // rival pieces you've enclosed
+  margin: number;      // your score minus the rival's
+  placed: number;      // pieces you've placed
+  ownEnclosed: number; // your pieces that got enclosed
+}
+
+export function goalProgress(g: Goal, s: GoalStatus): [number, number] {
+  switch (g.kind) {
+    case 'core': return [s.core, g.n];
+    case 'enclose': return [s.enclosed, g.n];
+    case 'margin': return [Math.max(0, s.margin), g.n];
+    case 'placed': return [s.placed, g.n];
+    case 'safe': return [s.ownEnclosed ? 0 : 1, 1];
+  }
+}
+
+export const goalMet = (g: Goal | null, s: GoalStatus) => {
+  if (!g) return true;
+  const [have, need] = goalProgress(g, s);
+  return have >= need;
+};
+
+// Stars for a finished level: 0 when lost (or the goal was missed), then by winning margin
+export function levelStars(level: Level, won: boolean, goalMet: boolean, margin: number): number {
+  if (!won || !goalMet) return 0;
+  return margin >= level.stars[1] ? 3 : margin >= level.stars[0] ? 2 : 1;
+}
+
+// Short labels for what makes a level hard, shown on its intro card
+export function levelModifiers(l: Level): { icon: string; text: string }[] {
+  const out: { icon: string; text: string }[] = [];
+  out.push({ icon: '▦', text: `${l.size}×${l.size} board` });
+  if (l.rocks.length) out.push({ icon: '🪨', text: `${l.rocks.length} rocks` });
+  if (l.rivalFirst) out.push({ icon: '⚡', text: `${l.rival.name} moves first` });
+  if (l.headStart) out.push({ icon: '🚩', text: `${l.rival.name} starts with ${l.headStart} ${l.headStart === 1 ? 'piece' : 'pieces'} down` });
+  if (l.rivalHand.length > l.hand.length) out.push({ icon: '➕', text: `${l.rival.name} has ${l.rivalHand.length - l.hand.length} extra ${l.rivalHand.length - l.hand.length === 1 ? 'piece' : 'pieces'}` });
+  if (l.timeLimit) out.push({ icon: '⏱', text: `${Math.floor(l.timeLimit / 60)}:${String(l.timeLimit % 60).padStart(2, '0')} on your clock` });
+  return out;
+}

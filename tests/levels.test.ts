@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import { LEVEL_COUNT, WORLDS, getLevel, homesConnected, levelStars } from '../utils/levels';
+import { applyMove, canPlayerMove, createInitialState, isInCore } from '../utils/gameLogic';
+import { getAIMove } from '../utils/aiLogic';
+
+const all = Array.from({ length: LEVEL_COUNT }, (_, i) => getLevel(i));
+
+describe('levels', () => {
+  it('has 100 levels in 10 worlds, a boss closing each world', () => {
+    expect(all).toHaveLength(100);
+    expect(WORLDS).toHaveLength(10);
+    expect(all.filter(l => l.boss).map(l => l.number)).toEqual([10, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
+  });
+
+  it.each(all.map(l => [l.number, l] as const))('level %i is fair and playable', (_n, l) => {
+    const n = l.size;
+    const keys = new Set(l.rocks.map(r => `${r.x},${r.y}`));
+    expect(keys.size).toBe(l.rocks.length);
+    // Home rows and the rows next to them stay clear, and the homes still connect
+    for (const r of l.rocks) {
+      expect(r.y).toBeGreaterThanOrEqual(2);
+      expect(r.y).toBeLessThan(n - 2);
+      // Mirrored through the centre
+      expect(keys.has(`${n - 1 - r.x},${n - 1 - r.y}`)).toBe(true);
+    }
+    expect(homesConnected(n, keys)).toBe(true);
+    expect(l.rocks.filter(r => isInCore(r.x, r.y, n)).length).toBeLessThanOrEqual(4);
+    // Hands: no duplicates, the rival never has fewer pieces
+    expect(new Set(l.hand.map(p => p.id)).size).toBe(l.hand.length);
+    expect(l.rivalHand.length).toBeGreaterThanOrEqual(l.hand.length);
+    expect(l.hand.length).toBe(n === 10 ? 9 : n === 12 ? 11 : 13);
+    if (l.goal?.kind === 'core') expect(l.goal.n).toBeLessThanOrEqual(10);
+    const s = createInitialState(l.timeLimit, l.rivalFirst ? 2 : 1, l.rocks, { size: n, pieces: l.hand, pieces2: l.rivalHand });
+    expect(canPlayerMove(1, s.player1Pieces, s.board, s.placedHistory)).toBe(true);
+    expect(canPlayerMove(2, s.player2Pieces, s.board, s.placedHistory)).toBe(true);
+  });
+
+  it('is the same every time', () => {
+    expect(JSON.stringify(getLevel(42))).toBe(JSON.stringify(getLevel(42)));
+  });
+
+  it('gets harder: more rocks, less AI randomness, more handicaps later', () => {
+    const avg = (from: number, to: number, f: (l: (typeof all)[number]) => number) =>
+      all.slice(from, to).reduce((a, l) => a + f(l), 0) / (to - from);
+    expect(avg(80, 100, l => l.rocks.length)).toBeGreaterThan(avg(0, 20, l => l.rocks.length));
+    expect(avg(80, 100, l => l.profile.noise)).toBeLessThan(avg(5, 20, l => l.profile.noise));
+    expect(avg(80, 100, l => l.profile.lookahead)).toBeGreaterThan(avg(5, 20, l => l.profile.lookahead));
+    expect(all.slice(0, 10).every(l => !l.rivalFirst && !l.headStart && !l.timeLimit)).toBe(true);
+    expect(all.some(l => l.headStart > 0)).toBe(true);
+    expect(all.some(l => l.timeLimit)).toBe(true);
+    expect(all.some(l => l.rivalHand.length > l.hand.length)).toBe(true);
+  });
+
+  it('awards stars by margin, and none for a loss or a missed goal', () => {
+    const l = getLevel(50);
+    expect(levelStars(l, false, true, 30)).toBe(0);
+    expect(levelStars(l, true, false, 30)).toBe(0);
+    expect(levelStars(l, true, true, 1)).toBe(1);
+    expect(levelStars(l, true, true, l.stars[0])).toBe(2);
+    expect(levelStars(l, true, true, l.stars[1])).toBe(3);
+  });
+
+  it('plays through to the end on a few levels', () => {
+    for (const i of [0, 37, 99]) {
+      const l = getLevel(i);
+      let s = createInitialState(null, 1, l.rocks, { size: l.size, pieces: l.hand, pieces2: l.rivalHand });
+      for (let turn = 0; turn < 60 && !s.gameOver; turn++) {
+        const p = s.currentPlayer;
+        const m = getAIMove(p, p === 1 ? s.player1Pieces : s.player2Pieces, p === 1 ? s.player2Pieces : s.player1Pieces, s.board, s.placedHistory, p === 2 ? l.profile : 'Easy');
+        if (!m) break;
+        s = applyMove(s, m.piece, m.origin);
+      }
+      expect(s.gameOver).toBe(true);
+    }
+  }, 60000);
+});
