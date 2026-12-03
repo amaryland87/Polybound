@@ -4,7 +4,7 @@ import { challengeNumber } from '../utils/daily';
 import { Progress } from '../utils/storage';
 
 const progress = (tries: Progress['dailyTries']): Progress => ({
-  ladder: 0, wins: 0, games: 0, enclosures: 0, coreSquares: 0, bestScore: 0, dailyWins: [], dailyTries: tries, seen: [], puzzles: [],
+  ladder: 0, wins: 0, games: 0, enclosures: 0, coreSquares: 0, bestScore: 0, dailyWins: [], dailyTries: tries, seen: [], puzzles: [], achieved: [],
 });
 
 describe('weekly', () => {
@@ -38,5 +38,16 @@ describe('weekly', () => {
     expect(friends).toHaveLength(1);
     const board = weeklyBoard(p, friends, '2026-12-03');
     expect(board.map(r => [r.name, r.total])).toEqual([['Sam', 58], ['You', 40]]);
+  });
+});
+
+describe('achievements', () => {
+  it('reports progress toward each goal', async () => {
+    const { ACHIEVEMENTS, achievedIds } = await import('../utils/achievements');
+    const p = progress({});
+    expect(achievedIds(p)).toEqual([]);
+    const boxer = ACHIEVEMENTS.find(a => a.id === 'enclose-10')!;
+    expect(boxer.value({ ...p, enclosures: 6 })).toBe(6);
+    expect(achievedIds({ ...p, wins: 1, enclosures: 12 })).toEqual(['first-win', 'enclose-10']);
   });
 });

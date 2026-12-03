@@ -25,6 +25,8 @@ import PuzzlesModal from './components/PuzzlesModal';
 import HintShop from './components/HintShop';
 import { hintBalance, spendHint } from './utils/hints';
 import { myWeek, weekLine } from './utils/weekly';
+import { achievementTitle } from './utils/achievements';
+import AchievementsModal from './components/AchievementsModal';
 import WeeklyBoard from './components/WeeklyBoard';
 import { connect, Link, normalizeCode, CODE_LENGTH } from './utils/online';
 import { NetMessage, applyRemoteMove } from './utils/netProtocol';
@@ -134,6 +136,7 @@ const App: React.FC = () => {
   const [hints, setHints] = useState(hintBalance);
   const [showShop, setShowShop] = useState(false);
   const [showWeekly, setShowWeekly] = useState(false);
+  const [showAwards, setShowAwards] = useState(false);
   // The in-app "Reduce motion" setting works through a class on <html>; the CSS also follows the device setting
   useEffect(() => {
     document.documentElement.classList.toggle('reduce-motion', prefs.reduceMotion);
@@ -600,7 +603,7 @@ const App: React.FC = () => {
         });
         setOutcome(rec);
         setProgress(rec.progress);
-        if (rec.unlocked.length) sfx.unlock();
+        if (rec.unlocked.length || rec.achieved.length) sfx.unlock();
         if (gameState.placedHistory.some(p => p.playerId === localPlayer)) {
           setMisses('loading');
           const turn = gameState.turn;
@@ -629,7 +632,14 @@ const App: React.FC = () => {
     if (lesson === null || lessonDone || !trackList[lesson].isComplete(gameState)) return;
     setLessonDone(true);
     window.setTimeout(() => sfx.gameOver(true), 350);
-    if (puzzle) setProgress(markPuzzleSolved(puzzle.id));
+    if (puzzle) {
+      const solved = markPuzzleSolved(puzzle.id);
+      setProgress(solved.progress);
+      if (solved.achieved.length) {
+        window.setTimeout(() => sfx.unlock(), 200);
+        showToast(`🏆 ${achievementTitle(solved.achieved[0])}`);
+      }
+    }
     setAnnouncement(`${puzzle ? 'Puzzle solved' : 'Lesson complete'}. ${trackList[lesson].success}`);
   }, [lesson, lessonDone, gameState, trackList, puzzle]);
 
@@ -971,6 +981,7 @@ const App: React.FC = () => {
           onTutorial={() => startLesson(0)}
           onPuzzles={() => setShowPuzzles(true)}
           onWeekly={() => setShowWeekly(true)}
+          onAwards={() => setShowAwards(true)}
           onRules={() => setShowRules(true)}
           progress={progress}
           daily={daily}
@@ -994,6 +1005,7 @@ const App: React.FC = () => {
         )}
         {showRules && <RulesModal onClose={() => setShowRules(false)} onTutorial={() => { setShowRules(false); startLesson(0); }} />}
         {showWeekly && <WeeklyBoard progress={progress} onClose={() => setShowWeekly(false)} />}
+        {showAwards && <AchievementsModal progress={progress} onClose={() => setShowAwards(false)} />}
         {showPuzzles && (
           <PuzzlesModal solved={progress.puzzles} onClose={() => setShowPuzzles(false)}
             onPlay={i => { setShowPuzzles(false); startLesson(i, 'puzzles'); }} />

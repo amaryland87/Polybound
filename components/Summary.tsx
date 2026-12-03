@@ -7,6 +7,7 @@ import { cosmeticName } from '../utils/cosmetics';
 import { currentStreak } from '../utils/daily';
 import { Flame } from './Landing';
 import { shareOrCopy } from '../utils/native';
+import { achievementTitle } from '../utils/achievements';
 
 export interface SummaryProps {
   state: GameState;
@@ -148,7 +149,7 @@ const Summary: React.FC<SummaryProps> = props => {
         <div className="relative z-10 panel rounded-[28px] p-4 text-left">
 
         {/* Rewards first: the reason to keep playing */}
-        {(outcome?.dailyFirstWin || props.rewardLine || (outcome && outcome.unlocked.length > 0)) && (
+        {(outcome?.dailyFirstWin || props.rewardLine || (outcome && (outcome.unlocked.length > 0 || outcome.achieved.length > 0))) && (
           <div className="space-y-2.5 mb-4">
             {outcome?.dailyFirstWin && (
               <div className="reward-pop flex items-center justify-center gap-2 rounded-2xl py-2 font-display text-lg text-white bg-gradient-to-b from-[#ffc062] to-[#ff7416] shadow-[0_4px_0_#b5430a]" style={{ textShadow: '0 2px 0 rgba(0,0,0,0.2)' }}>
@@ -161,6 +162,11 @@ const Summary: React.FC<SummaryProps> = props => {
             {outcome?.unlocked.map((id, i) => (
               <div key={id} className="reward-pop rounded-2xl py-2 px-3 text-[13px] font-bold text-[#6e3b00] text-center bg-gradient-to-b from-[#fff071] to-[#ffbe0b] shadow-[0_4px_0_#c27a00]" style={{ animationDelay: `${0.5 + i * 0.15}s` }}>
                 <span className="font-display text-[15px]">UNLOCKED!</span> {cosmeticName(id)} <span className="opacity-75">(equip in the Locker)</span>
+              </div>
+            ))}
+            {outcome?.achieved.map((id, i) => (
+              <div key={id} className="reward-pop rounded-2xl py-2 px-3 text-[13px] font-bold text-white text-center bg-gradient-to-b from-[#7fd6ff] to-[#2f8fe0] shadow-[0_4px_0_#1a5ea3]" style={{ animationDelay: `${0.6 + (outcome.unlocked.length + i) * 0.15}s` }}>
+                <span className="font-display text-[15px]">🏆 ACHIEVEMENT</span> {achievementTitle(id)}
               </div>
             ))}
           </div>

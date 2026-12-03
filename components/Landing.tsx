@@ -3,6 +3,7 @@ import { PIECES_TEMPLATE } from '../constants';
 import { Mode, Prefs, Progress, SavedGame, Stats } from '../utils/storage';
 import { DailyChallenge, currentStreak } from '../utils/daily';
 import { PUZZLES } from '../utils/puzzles';
+import { ACHIEVEMENTS, isAchieved } from '../utils/achievements';
 import { LADDER } from '../utils/ladder';
 import { CODE_LENGTH, normalizeCode } from '../utils/online';
 import { PieceGlyph } from './PieceTray';
@@ -57,6 +58,7 @@ interface LandingProps {
   onTutorial: () => void;
   onPuzzles: () => void;
   onWeekly: () => void;
+  onAwards: () => void;
   onRules: () => void;
   onSettings: () => void;
   progress: Progress;
@@ -101,6 +103,7 @@ const I = {
   play: <path d="M7 4.5v11a1 1 0 001.5.86l9-5.5a1 1 0 000-1.72l-9-5.5A1 1 0 007 4.5z" />,
   calendar: <path fillRule="evenodd" d="M6 2a1 1 0 011 1v1h6V3a1 1 0 112 0v1h1a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2V6a2 2 0 012-2h1V3a1 1 0 011-1zM4 8v8h12V8H4z" clipRule="evenodd" />,
   trophy: <path fillRule="evenodd" d="M5 2h10v1h2.5a.5.5 0 01.5.5V6a4 4 0 01-3.6 4A5 5 0 0111 12.9V15h2.5a1 1 0 011 1v2h-9v-2a1 1 0 011-1H9v-2.1A5 5 0 015.6 10 4 4 0 012 6V3.5a.5.5 0 01.5-.5H5V2zm0 3H4v1a2 2 0 001.2 1.8A5 5 0 015 7V5zm10 0v2c0 .3 0 .5-.2.8A2 2 0 0016 6V5h-1z" clipRule="evenodd" />,
+  medal: <path d="M6 2h3l1 3 1-3h3l-2.4 5.2A5 5 0 1110 7c-.4 0-.9 0-1.3.2L6 2zm4 7a3 3 0 100 6 3 3 0 000-6z" />,
   puzzle: <path d="M8 2.5a2 2 0 013.9.6V4H15a1 1 0 011 1v3.1h-.9a2 2 0 100 3.8h.9V15a1 1 0 01-1 1h-3.1v-.9a2 2 0 10-3.8 0v.9H5a1 1 0 01-1-1v-3.1h.9a2 2 0 100-3.8H4V5a1 1 0 011-1h3.1v-.9c0-.2 0-.4-.1-.6z" />,
   book: <path d="M3 4.5A1.5 1.5 0 014.5 3H9v13H4.5A1.5 1.5 0 013 14.5v-10zM11 3h4.5A1.5 1.5 0 0117 4.5v10a1.5 1.5 0 01-1.5 1.5H11V3z" />,
   brush: <path fillRule="evenodd" d="M15.8 2.3a1 1 0 011.4 1.4l-6.6 8.1-1.7-1.7 6.9-7.8zM7.6 11.2l1.4 1.4c.4.4.4 1 0 1.4-1.2 1.6-2.6 3-5.5 3 .8-1 .8-2 1-3 .2-1.5 1.6-2.8 3.1-2.8z" clipRule="evenodd" />,
@@ -254,7 +257,7 @@ const Setup: React.FC<{
 };
 
 const Landing: React.FC<LandingProps> = ({
-  prefs, onPrefs, stats, saved, online, onStart, onResume, onTutorial, onPuzzles, onWeekly, onRules, onSettings, progress, daily, onDaily, onLadder, onLocker,
+  prefs, onPrefs, stats, saved, online, onStart, onResume, onTutorial, onPuzzles, onWeekly, onAwards, onRules, onSettings, progress, daily, onDaily, onLadder, onLocker,
 }) => {
   // An invite link, or an online room being set up, opens straight on the setup screen
   const [screen, setScreen] = React.useState<'home' | 'setup'>(
@@ -265,6 +268,7 @@ const Landing: React.FC<LandingProps> = ({
   const wonToday = !!today?.won;
   const rival = LADDER[Math.min(progress.ladder, LADDER.length - 1)];
   const ladderDone = progress.ladder >= LADDER.length;
+  const achievedCount = ACHIEVEMENTS.filter(a => isAchieved(a, progress)).length;
   const puzzlesSolved = PUZZLES.filter(p => progress.puzzles.includes(p.id)).length;
   // One banner at a time: resuming wins over the tutorial nudge
   const nudgeTutorial = !prefs.tutorialDone && !saved;
@@ -363,11 +367,14 @@ const Landing: React.FC<LandingProps> = ({
         <Ico className="w-7 h-7">{I.play}</Ico> NEW GAME
       </button>
 
-      <div className="grid grid-cols-2 gap-3">
-        <button onClick={onRules} className="btn3d btn-white py-2.5 rounded-2xl font-display text-[17px] flex items-center justify-center gap-2">
+      <div className="grid grid-cols-3 gap-2.5">
+        <button onClick={onRules} className="btn3d btn-white py-2 rounded-2xl font-display text-[15px] flex flex-col items-center justify-center gap-0.5">
           <Ico className="w-5 h-5">{I.book}</Ico> How to Play
         </button>
-        <button onClick={onLocker} className="btn3d btn-pink py-2.5 rounded-2xl font-display text-[17px] flex items-center justify-center gap-2">
+        <button onClick={onAwards} className="btn3d btn-yellow py-2 rounded-2xl font-display text-[15px] flex flex-col items-center justify-center gap-0.5">
+          <Ico className="w-5 h-5">{I.medal}</Ico> Awards {achievedCount}/{ACHIEVEMENTS.length}
+        </button>
+        <button onClick={onLocker} className="btn3d btn-pink py-2 rounded-2xl font-display text-[15px] flex flex-col items-center justify-center gap-0.5">
           <Ico className="w-5 h-5">{I.brush}</Ico> Locker
         </button>
       </div>
