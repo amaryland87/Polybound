@@ -9,10 +9,14 @@
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preload" href="./fonts/lilita-one-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./fonts/nunito-latin.woff2" as="font" type="font/woff2" crossorigin />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <style>
-      @import url('https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;700;800;900&display=swap');
+      /* Fonts ship with the game (SIL Open Font License) so it looks right offline and in the iOS app */
+      @font-face { font-family: 'Lilita One'; font-style: normal; font-weight: 400; font-display: swap; src: url('./fonts/lilita-one-latin.woff2') format('woff2'); }
+      @font-face { font-family: 'Nunito'; font-style: normal; font-weight: 200 1000; font-display: swap; src: url('./fonts/nunito-latin.woff2') format('woff2'); }
       :root {
         color-scheme: dark;
         --ink: #1b1250;          /* outline / deepest shade */
@@ -28,7 +32,13 @@
         font-weight: 700;
         color: #ffffff;
         -webkit-tap-highlight-color: transparent;
+        /* Feel like an app, not a page: no rubber-band scrolling, text selection or long-press callouts */
+        overscroll-behavior: none;
+        -webkit-user-select: none; user-select: none;
+        -webkit-touch-callout: none;
+        -webkit-text-size-adjust: 100%;
       }
+      input { -webkit-user-select: text; user-select: text; }
       .font-display { font-family: 'Lilita One', 'Nunito', sans-serif; font-weight: 400; letter-spacing: 0.02em; }
       /* Chunky outlined game text */
       .txt-pop { text-shadow: 0 2px 0 var(--ink), 0 -1px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink), 0 3px 4px rgba(0,0,0,0.25); }
@@ -55,8 +65,22 @@
         -webkit-mask-image: linear-gradient(180deg, black, rgba(0,0,0,0.35));
       }
       @keyframes pan { to { background-position: 64px 64px; } }
-      .bg-block { position: absolute; border-radius: 24%; opacity: 0.85; animation: bob 7s ease-in-out infinite; }
-      @keyframes bob { 50% { transform: translateY(-14px) rotate(var(--r, 8deg)); } }
+
+      /* Title */
+      .wordmark {
+        position: relative; display: grid; justify-items: center; margin: 0 auto;
+        font-family: 'Lilita One', 'Nunito', sans-serif; font-weight: 400; line-height: 1;
+        font-size: min(15vw, 76px); letter-spacing: 0.01em;
+      }
+      @media (max-height: 800px) { .wordmark { font-size: min(13vw, 60px); } }
+      .wordmark > span { grid-area: 1 / 1; white-space: nowrap; padding: 0 0.12em; position: relative; }
+      .wm-shadow { z-index: 0; color: #1b1250; -webkit-text-stroke: 0.16em #1b1250; transform: translateY(0.09em); }
+      .wm-outline { z-index: 1; color: #1b1250; -webkit-text-stroke: 0.16em #1b1250; }
+      .wm-fill {
+        z-index: 2;
+        background: linear-gradient(180deg, #fffbd0 8%, #ffd23f 50%, #ff8a00 92%);
+        -webkit-background-clip: text; background-clip: text; color: transparent;
+      }
 
       .float-slow { animation: float 3.2s ease-in-out infinite; }
       @keyframes float { 50% { transform: translateY(-6px); } }

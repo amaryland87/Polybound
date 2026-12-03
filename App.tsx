@@ -16,6 +16,7 @@ import {
 import { LADDER } from './utils/ladder';
 import { dailyChallenge, dateKey, currentStreak } from './utils/daily';
 import { themeById, skinById } from './utils/cosmetics';
+import { publicUrl } from './utils/native';
 import { Miss, startingBoard, startingHand, replay } from './utils/review';
 import { LESSONS, lessonState, applyLessonMove } from './utils/lessons';
 import { connect, Link, normalizeCode, CODE_LENGTH } from './utils/online';
@@ -28,6 +29,7 @@ import Summary from './components/Summary';
 import LadderModal from './components/LadderModal';
 import Locker from './components/Locker';
 import SettingsModal from './components/SettingsModal';
+import PauseModal from './components/PauseModal';
 
 // On touch screens the finger hides whatever is under it, so a dragged piece is held this far above it
 const TOUCH_LIFT = 56;
@@ -69,16 +71,6 @@ const Svg: React.FC<{ children: React.ReactNode; className?: string }> = ({ chil
   <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 20 20" fill="currentColor" aria-hidden>{children}</svg>
 );
 
-// Soft candy blocks drifting behind every screen
-const BG_BLOCKS = [
-  { left: '-4%', top: '8%', size: 46, r: 12, c: ['#ff9aa8', '#ff3d5a'] },
-  { left: '86%', top: '4%', size: 34, r: -10, c: ['#8fd2ff', '#1f9bff'] },
-  { left: '90%', top: '46%', size: 52, r: 8, c: ['#fff071', '#ffbe0b'] },
-  { left: '-6%', top: '58%', size: 40, r: -14, c: ['#a6f07a', '#36b04f'] },
-  { left: '78%', top: '84%', size: 38, r: 16, c: ['#ff8fd0', '#ee3fa0'] },
-  { left: '8%', top: '90%', size: 30, r: -8, c: ['#c29cff', '#8152ff'] },
-];
-
 type OnlineState = { status: OnlineLobby['status']; role?: 'host' | 'guest'; code?: string; error?: string };
 
 // A room code in the URL (?join=ABCDE) opens the online lobby with it filled in
@@ -109,6 +101,7 @@ const App: React.FC = () => {
   const [saved, setSaved] = useState<SavedGame | null>(loadGame);
   const [view, setView] = useState<'landing' | 'game'>('landing');
   const [showRules, setShowRules] = useState(false);
+  const [showPause, setShowPause] = useState(false);
   const [showLadder, setShowLadder] = useState(false);
   const [showLocker, setShowLocker] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -453,7 +446,7 @@ const App: React.FC = () => {
   // Chess-clock countdown for the player to move (the AI's clock doesn't run).
   // Online, each side only ends the game on its own clock; the other side hears about it.
   const clockOwner = isOnline ? localPlayer : null;
-  const clockPaused = isAIThinking || lessonDone || (isOnline && online.status !== 'playing');
+  const clockPaused = isAIThinking || lessonDone || (isOnline && online.status !== 'playing') || (!isOnline && (showPause || showRules));
   useEffect(() => {
     if (view !== 'game' || gameState.gameOver || gameState.timeLimit === null || clockPaused) return;
     const interval = window.setInterval(() => {
@@ -753,16 +746,11 @@ const App: React.FC = () => {
     setConfirmResign(false);
   };
 
-  const toggleMute = () => {
-    setMuted(!muted);
-    setMutedState(!muted);
-  };
-
   // Keyboard shortcuts
   useEffect(() => {
     if (view !== 'game') return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || showRules) return;
+      if (e.target instanceof HTMLInputElement || showRules || showPause) return;
       const key = e.key.toLowerCase();
       if (key === 'r') handleRotate();
       else if (key === 'f') handleFlip();
@@ -781,7 +769,7 @@ const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [view, showRules, handleRotate, handleFlip, handleUndo, placement, selectedPiece, deselect, confirmPlacement, nudge, toggleHints]);
+  }, [view, showRules, showPause, handleRotate, handleFlip, handleUndo, placement, selectedPiece, deselect, confirmPlacement, nudge, toggleHints]);
 
   // ---- Starting and leaving games ----
 
@@ -864,14 +852,6 @@ const App: React.FC = () => {
   const background = (
     <div className="app-bg fixed inset-0 -z-10 overflow-hidden pointer-events-none" aria-hidden>
       <div className="absolute inset-0 bg-pattern" />
-      {BG_BLOCKS.map((b, i) => (
-        <span key={i} className="bg-block" style={{
-          left: b.left, top: b.top, width: b.size, height: b.size, animationDelay: `${i * -1.3}s`, ['--r' as string]: `${b.r}deg`,
-          background: `linear-gradient(180deg, ${b.c[0]}, ${b.c[1]})`,
-          boxShadow: `inset 0 -${b.size / 8}px 0 rgba(0,0,0,0.18), inset 0 ${b.size / 10}px 0 rgba(255,255,255,0.45)`,
-          transform: `rotate(${b.r / 2}deg)`,
-        }} />
-      ))}
     </div>
   );
 
@@ -930,7 +910,8 @@ const App: React.FC = () => {
   const winnerColor = gameState.winner === 1 ? PLAYER_COLORS[1] : gameState.winner === 2 ? PLAYER_COLORS[2] : null;
   const endTitle = gameState.winner === 'Draw'
     ? 'Draw'
-    : localPlayer ? (gameState.winner === localPlayer ? 'Victory' : 'Defeat') : `${playerName(gameState.winner as Player)} wins`;
+    : localPlayer ? (gameState.winner === localPlayer ? 'Victory' : 'Defeat')
+      : gameState.winner ? `${playerName(gameState.winner)} wins` : '';
   const loserName = gameState.winner && gameState.winner !== 'Draw' ? playerName(opponentOf(gameState.winner)) : '';
   const endSubtitle = gameState.endReason === 'timeout'
     ? `${loserName} ran out of time`
@@ -954,7 +935,7 @@ const App: React.FC = () => {
     // One square per move of yours: gold for the Core, a burst for an enclosure
     const moves = replay(gameState).filter(st => st.player === 1)
       .map(st => (st.enclosed ? '💥' : st.core ? '🟨' : '🟥')).join('');
-    return `Polybound Daily #${challenge.number} 🔥${streak}\nBeat ${challenge.rival.name} ${gameState.scores[1]}–${gameState.scores[2]}${tries > 1 ? ` (try ${tries})` : ''}\n${moves}\n${location.origin}${location.pathname}`;
+    return `Polybound Daily #${challenge.number} 🔥${streak}\nBeat ${challenge.rival.name} ${gameState.scores[1]}–${gameState.scores[2]}${tries > 1 ? ` (try ${tries})` : ''}\n${moves}\n${publicUrl()}`;
   } : null;
 
   const renderScoreCard = (p: Player) => {
@@ -1018,22 +999,12 @@ const App: React.FC = () => {
   return (
     <div className="screen game-shell flex flex-col items-center px-3 pt-3 lg:pt-5">
       {background}
-      <div className="w-full max-w-[560px] flex items-center gap-1.5 sm:gap-2 shrink-0 pt-2">
-        <button onClick={goToMenu} className="btn3d btn-indigo btn-icon !w-10 !h-10 sm:!w-[42px] sm:!h-[42px]" aria-label="Main menu">
-          <Svg><path fillRule="evenodd" d="M9.707 16.707a1 1 0 01-1.414 0l-6-6a1 1 0 010-1.414l6-6a1 1 0 011.414 1.414L5.414 9H17a1 1 0 110 2H5.414l4.293 4.293a1 1 0 010 1.414z" clipRule="evenodd" /></Svg>
-        </button>
+      <div className="w-full max-w-[560px] flex items-center gap-2 shrink-0 pt-2">
         {renderScoreCard(1)}
         <span className="hidden sm:inline font-display text-lg text-[#ffd23f] txt-pop" aria-hidden>VS</span>
         {renderScoreCard(2)}
-        <button onClick={() => setShowRules(true)} className="btn3d btn-indigo btn-icon !w-10 !h-10 sm:!w-[42px] sm:!h-[42px]" aria-label="How to play">
-          <Svg><path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" /></Svg>
-        </button>
-        <button onClick={toggleMute} className="btn3d btn-indigo btn-icon !w-10 !h-10 sm:!w-[42px] sm:!h-[42px]" aria-label={muted ? 'Unmute' : 'Mute'}>
-          <Svg>
-            {muted
-              ? <path fillRule="evenodd" d="M9.4 3.2A1 1 0 0111 4v12a1 1 0 01-1.6.8L5.6 14H3a1 1 0 01-1-1V7a1 1 0 011-1h2.6l3.8-2.8zM13.3 7.3a1 1 0 011.4 0L16 8.6l1.3-1.3a1 1 0 111.4 1.4L17.4 10l1.3 1.3a1 1 0 01-1.4 1.4L16 11.4l-1.3 1.3a1 1 0 01-1.4-1.4l1.3-1.3-1.3-1.3a1 1 0 010-1.4z" clipRule="evenodd" />
-              : <path fillRule="evenodd" d="M9.4 3.2A1 1 0 0111 4v12a1 1 0 01-1.6.8L5.6 14H3a1 1 0 01-1-1V7a1 1 0 011-1h2.6l3.8-2.8zM14.7 5.3a1 1 0 011.4 0 6.5 6.5 0 010 9.4 1 1 0 11-1.4-1.4 4.5 4.5 0 000-6.6 1 1 0 010-1.4zm-2.1 2.1a1 1 0 011.4 0 3.5 3.5 0 010 5.2 1 1 0 11-1.4-1.4 1.5 1.5 0 000-2.4 1 1 0 010-1.4z" clipRule="evenodd" />}
-          </Svg>
+        <button onClick={() => setShowPause(true)} className="btn3d btn-indigo btn-icon" aria-label={isOnline ? 'Menu' : 'Pause'}>
+          <svg viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5" aria-hidden><rect x="4.5" y="3.5" width="4" height="13" rx="1.5" /><rect x="11.5" y="3.5" width="4" height="13" rx="1.5" /></svg>
         </button>
       </div>
 
@@ -1235,7 +1206,8 @@ const App: React.FC = () => {
 
       {gameState.gameOver && peek && (
         <button onClick={() => setPeek(false)}
-          className="btn3d btn-yellow fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-7 py-3 rounded-full font-display text-base pop-in">
+          style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 64px)' }}
+          className="btn3d btn-yellow fixed left-1/2 -translate-x-1/2 z-50 whitespace-nowrap px-7 py-3 rounded-full font-display text-base pop-in">
           SHOW RESULTS
         </button>
       )}
@@ -1247,6 +1219,15 @@ const App: React.FC = () => {
         </div>
       )}
 
+      {showPause && (
+        <PauseModal
+          online={isOnline}
+          sound={!muted} onSound={on => { setMuted(!on); setMutedState(!on); }}
+          hints={showHints} onHints={on => { if (on !== showHints) toggleHints(); }}
+          onRules={() => { setShowPause(false); setShowRules(true); }}
+          onMenu={() => { setShowPause(false); goToMenu(); }}
+          onClose={() => setShowPause(false)} />
+      )}
       {showRules && <RulesModal onClose={() => setShowRules(false)} />}
       {liveRegion}
     </div>

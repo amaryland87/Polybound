@@ -6,6 +6,7 @@ import { RecordOutcome } from '../utils/storage';
 import { cosmeticName } from '../utils/cosmetics';
 import { currentStreak } from '../utils/daily';
 import { Flame } from './Landing';
+import { shareOrCopy } from '../utils/native';
 
 export interface SummaryProps {
   state: GameState;
@@ -116,16 +117,9 @@ const Summary: React.FC<SummaryProps> = props => {
 
   const share = async () => {
     if (!props.share) return;
-    const text = props.share();
-    try {
-      if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ text });
-      else {
-        await navigator.clipboard.writeText(text);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1800);
-      }
-    } catch {
-      // cancelled
+    if (await shareOrCopy({ text: props.share() }) === 'copied') {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
     }
   };
 

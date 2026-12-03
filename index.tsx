@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import './index.css';
+import { initNative, isNative } from './utils/native';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
@@ -15,8 +16,11 @@ root.render(
   </React.StrictMode>
 );
 
-// Offline support and installing to the home screen (production builds only)
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+initNative();
+
+// Offline support and installing to the home screen (production web builds only; the app has
+// its files built in)
+if (import.meta.env.PROD && !isNative && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   });

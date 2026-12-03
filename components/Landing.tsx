@@ -5,6 +5,7 @@ import { DailyChallenge, currentStreak } from '../utils/daily';
 import { LADDER } from '../utils/ladder';
 import { CODE_LENGTH, normalizeCode } from '../utils/online';
 import { PieceGlyph } from './PieceTray';
+import { publicUrl, shareOrCopy } from '../utils/native';
 
 const MODES: { id: Mode; label: string; blurb: string }[] = [
   { id: 'PvP', label: 'Local 1v1', blurb: 'Pass and play' },
@@ -68,7 +69,7 @@ const sectionLabel = 'font-display text-[15px] text-white txt-soft';
 const LogoMark: React.FC = () => {
   const pieces = [PIECES_TEMPLATE[13], PIECES_TEMPLATE[16], PIECES_TEMPLATE[9]];
   return (
-    <div className="flex items-end justify-center gap-2 -mb-1 float-slow shorter:hidden [&_svg]:w-12 [&_svg]:h-12 sm:[&_svg]:w-16 sm:[&_svg]:h-16 drop-shadow-[0_6px_0_rgba(27,18,80,0.35)]" aria-hidden>
+    <div className="flex items-end justify-center gap-2 mb-2 float-slow shorter:hidden [&_svg]:w-12 [&_svg]:h-12 sm:[&_svg]:w-16 sm:[&_svg]:h-16 drop-shadow-[0_6px_0_rgba(27,18,80,0.35)]" aria-hidden>
       <div className="rotate-[-14deg] translate-y-1"><PieceGlyph piece={pieces[0]} player={1} size={64} /></div>
       <div className="-translate-y-3"><PieceGlyph piece={pieces[1]} player={2} size={64} /></div>
       <div className="rotate-[12deg] translate-y-1"><PieceGlyph piece={pieces[2]} player={1} size={64} /></div>
@@ -76,21 +77,14 @@ const LogoMark: React.FC = () => {
   );
 };
 
-// The title: chunky gold letters with a dark outline and a dropped shadow
+// The title: chunky gold letters with a dark outline and a dropped shadow. Plain HTML text in three
+// stacked layers (shadow, outline, gold fill), which renders the same in every browser.
 const Wordmark: React.FC = () => (
-  <svg viewBox="-10 -6 380 96" className="w-[290px] sm:w-[400px] short:w-[250px] h-auto mx-auto overflow-visible" role="img" aria-label="Polybound">
-    <defs>
-      <linearGradient id="wm-fill" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stopColor="#fffbd0" />
-        <stop offset="0.45" stopColor="#ffd23f" />
-        <stop offset="1" stopColor="#ff8a00" />
-      </linearGradient>
-    </defs>
-    <g fontFamily="'Lilita One', sans-serif" fontSize={76} textAnchor="middle">
-      <text x={180} y={78} textLength={340} lengthAdjust="spacingAndGlyphs" fill="#1b1250" stroke="#1b1250" strokeWidth={14} strokeLinejoin="round">POLYBOUND</text>
-      <text x={180} y={70} textLength={340} lengthAdjust="spacingAndGlyphs" fill="url(#wm-fill)" stroke="#1b1250" strokeWidth={10} strokeLinejoin="round" paintOrder="stroke">POLYBOUND</text>
-    </g>
-  </svg>
+  <h1 className="wordmark" aria-label="Polybound">
+    <span className="wm-shadow" aria-hidden>POLYBOUND</span>
+    <span className="wm-outline" aria-hidden>POLYBOUND</span>
+    <span className="wm-fill" aria-hidden>POLYBOUND</span>
+  </h1>
 );
 
 export function recordText(mode: Mode, stats: Stats): string | null {
@@ -123,13 +117,13 @@ const Badge: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 const tile = 'btn3d w-full rounded-[22px] px-3 py-3 short:py-2 flex items-center gap-3 text-left';
 
 const OnlinePanel: React.FC<{ lobby: OnlineLobby }> = ({ lobby }) => {
-  const inviteLink = lobby.code ? `${location.origin}${location.pathname}?join=${lobby.code}` : '';
-  const copy = () => {
-    const shareData = { title: 'Polybound', text: `Join my Polybound game: ${lobby.code}`, url: inviteLink };
-    if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-      navigator.share(shareData).catch(() => {});
-    } else {
-      navigator.clipboard?.writeText(inviteLink).catch(() => {});
+  const inviteLink = lobby.code ? `${publicUrl()}?join=${lobby.code}` : '';
+  const [copied, setCopied] = React.useState(false);
+  const copy = async () => {
+    const result = await shareOrCopy({ title: 'Polybound', text: `Join my Polybound game: ${lobby.code}`, url: inviteLink });
+    if (result === 'copied') {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
     }
   };
 
@@ -141,7 +135,7 @@ const OnlinePanel: React.FC<{ lobby: OnlineLobby }> = ({ lobby }) => {
             <div className={sectionLabel}>Room code</div>
             <div className="panel-light rounded-2xl py-2 font-display text-4xl tracking-[0.3em] select-all">{lobby.code}</div>
             <button onClick={copy} className="btn3d btn-blue w-full py-3 rounded-2xl font-display text-lg">
-              Share invite link
+              {copied ? 'Link copied!' : 'Share invite link'}
             </button>
             <p className="text-xs text-slate-200 flex items-center justify-center gap-2">
               <span className="thinking-dot" /> Waiting for your friend to join…
@@ -188,8 +182,8 @@ const OnlinePanel: React.FC<{ lobby: OnlineLobby }> = ({ lobby }) => {
 };
 
 const Gear = (
-  <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" viewBox="0 0 20 20" fill="currentColor" aria-hidden>
-    <path fillRule="evenodd" d="M11.5 1.9a1 1 0 00-1-.9h-1a1 1 0 00-1 .9l-.2 1.6a6.9 6.9 0 00-1.6.9l-1.5-.6a1 1 0 00-1.2.4l-.5.9a1 1 0 00.2 1.3l1.3 1a7 7 0 000 1.8l-1.3 1a1 1 0 00-.2 1.3l.5.9a1 1 0 001.2.4l1.5-.6c.5.4 1 .7 1.6.9l.2 1.6a1 1 0 001 .9h1a1 1 0 001-.9l.2-1.6c.6-.2 1.1-.5 1.6-.9l1.5.6a1 1 0 001.2-.4l.5-.9a1 1 0 00-.2-1.3l-1.3-1a7 7 0 000-1.8l1.3-1a1 1 0 00.2-1.3l-.5-.9a1 1 0 00-1.2-.4l-1.5.6a6.9 6.9 0 00-1.6-.9l-.2-1.6zM10 13a3 3 0 100-6 3 3 0 000 6z" clipRule="evenodd" />
+  <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+    <path fillRule="evenodd" d="M11.08 2.25c-.92 0-1.7.66-1.85 1.57l-.18 1.07c-.02.12-.12.26-.32.36a7.6 7.6 0 00-.98.57c-.18.12-.35.13-.47.09l-1.02-.38a1.88 1.88 0 00-2.28.82l-.92 1.59a1.88 1.88 0 00.43 2.39l.84.69c.1.08.17.24.15.45a7.6 7.6 0 000 1.13c.02.21-.06.37-.15.45l-.84.69a1.88 1.88 0 00-.43 2.39l.92 1.59c.46.79 1.42 1.14 2.28.82l1.02-.38c.12-.04.29-.03.47.09.31.21.64.4.98.57.2.1.3.24.32.36l.18 1.07c.15.9.93 1.57 1.85 1.57h1.84c.92 0 1.7-.66 1.85-1.57l.18-1.07c.02-.12.12-.26.32-.36.34-.17.67-.36.98-.57.18-.12.35-.13.47-.09l1.02.38c.86.32 1.82-.03 2.28-.82l.92-1.59a1.88 1.88 0 00-.43-2.39l-.84-.69c-.1-.08-.17-.24-.15-.45a7.6 7.6 0 000-1.13c-.02-.21.06-.37.15-.45l.84-.69c.71-.58.9-1.6.43-2.39l-.92-1.59a1.88 1.88 0 00-2.28-.82l-1.02.38c-.12.04-.29.03-.47-.09a7.6 7.6 0 00-.98-.57c-.2-.1-.3-.24-.32-.36l-.18-1.07a1.88 1.88 0 00-1.85-1.57h-1.84zM12 15.75a3.75 3.75 0 100-7.5 3.75 3.75 0 000 7.5z" clipRule="evenodd" />
   </svg>
 );
 
@@ -275,11 +269,11 @@ const Landing: React.FC<LandingProps> = ({
   }
 
   return (
-    <>
-    {/* Outside the animated column, which would otherwise pin a fixed element to itself */}
-      <button onClick={onSettings} className="btn3d btn-indigo btn-icon fixed right-4 z-10"
-        style={{ top: 'calc(env(safe-area-inset-top, 0px) + 14px)' }} aria-label="Settings">{Gear}</button>
-    <div className="w-full max-w-md my-auto text-center">
+    <div className="w-full max-w-md flex flex-col flex-1">
+      <div className="flex justify-end shrink-0">
+        <button onClick={onSettings} className="btn3d btn-indigo btn-icon" aria-label="Settings">{Gear}</button>
+      </div>
+    <div className="w-full my-auto text-center">
       <div className="mb-4 short:mb-2 rise-in">
         <LogoMark />
         <Wordmark />
@@ -358,7 +352,7 @@ const Landing: React.FC<LandingProps> = ({
       </div>
       </div>
     </div>
-    </>
+    </div>
   );
 };
 

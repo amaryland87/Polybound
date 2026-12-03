@@ -1,7 +1,7 @@
 import React from 'react';
 import Modal from './Modal';
 
-const Toggle: React.FC<{ label: string; detail: string; on: boolean; onChange: (on: boolean) => void }> = ({ label, detail, on, onChange }) => (
+export const Toggle: React.FC<{ label: string; detail: string; on: boolean; onChange: (on: boolean) => void }> = ({ label, detail, on, onChange }) => (
   <button role="switch" aria-checked={on} onClick={() => onChange(!on)}
     className="well w-full flex items-center justify-between gap-4 p-3 rounded-2xl text-left transition-all hover:brightness-110">
     <span>

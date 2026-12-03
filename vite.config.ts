@@ -1,7 +1,7 @@
 import { defineConfig, Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 
 // Emits sw.js with every built file listed for precaching, so the game works offline after the first visit
 function serviceWorker(): Plugin {
@@ -9,7 +9,10 @@ function serviceWorker(): Plugin {
     name: 'polybound-service-worker',
     apply: 'build',
     generateBundle(_options, bundle) {
-      const publicFiles = readdirSync('public');
+      // Every file under public/, including subfolders such as fonts/, with forward slashes
+      const publicFiles = (readdirSync('public', { recursive: true }) as string[])
+        .map(f => f.split('\\').join('/'))
+        .filter(f => statSync(`public/${f}`).isFile());
       const files = [...Object.keys(bundle), ...publicFiles].filter(f => !f.endsWith('.map')).sort();
       const hash = createHash('sha256');
       for (const name of Object.keys(bundle).sort()) {

@@ -1,3 +1,4 @@
+import { haptic, Feel } from './native';
 // Tiny synthesized sound effects via WebAudio, so the game ships with no audio assets.
 let ctx: AudioContext | null = null;
 let muted = false;
@@ -39,14 +40,10 @@ function tone(freq: number, duration: number, type: OscillatorType = 'sine', gai
   }
 }
 
-// Short buzz on phones that support it
-export function buzz(pattern: number | number[]) {
+// Short buzz: the Taptic Engine in the iOS app, navigator.vibrate on Android browsers
+export function buzz(feel: Feel, pattern: number | number[]) {
   if (muted) return;
-  try {
-    navigator.vibrate?.(pattern);
-  } catch {
-    // not supported
-  }
+  haptic(feel, pattern);
 }
 
 export const sfx = {
@@ -56,7 +53,7 @@ export const sfx = {
     const base = player === 1 ? 220 : 262;
     tone(base, 0.18, 'square', 0.05);
     tone(base * 1.5, 0.22, 'triangle', 0.06, 0.04);
-    buzz(12);
+    buzz('light', 12);
   },
   invalid: () => tone(140, 0.15, 'sawtooth', 0.04),
   // A rising chime, one note per Core square taken
@@ -70,7 +67,7 @@ export const sfx = {
     [523, 659, 784, 1047].forEach((f, i) => tone(f * lift, 0.24, 'triangle', 0.07, i * 0.07));
     tone(131 * lift, 0.5, 'sine', 0.09);
     if (count > 1) [1319, 1568].forEach((f, i) => tone(f * lift, 0.3, 'triangle', 0.05, 0.32 + i * 0.08));
-    buzz(count > 1 ? [30, 40, 30, 40, 60] : [25, 40, 40]);
+    buzz(count > 1 ? 'success' : 'heavy', count > 1 ? [30, 40, 30, 40, 60] : [25, 40, 40]);
   },
   skip: () => tone(300, 0.25, 'sine', 0.05),
   gameOver: (won: boolean) =>
