@@ -22,7 +22,8 @@ const Mini: React.FC<{ title: string; ok: boolean; core: [number, number][]; cel
   );
 };
 
-const RulesModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+// onTutorial is left out where starting the tutorial isn't possible (online games, lessons)
+const RulesModal: React.FC<{ onClose: () => void; onTutorial?: () => void }> = ({ onClose, onTutorial }) => {
   const closeRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -58,6 +59,13 @@ const RulesModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         </button>
         <div className="overflow-y-auto p-5 pt-10 sm:p-6 sm:pt-10">
         <div className="space-y-4 text-slate-100 text-sm leading-relaxed font-semibold">
+          {onTutorial && (
+            <button onClick={onTutorial}
+              className="w-full flex items-center justify-between gap-3 p-3 rounded-2xl bg-white/10 hover:bg-white/15 shadow-[inset_0_0_0_2px_rgba(255,255,255,0.25)] text-left">
+              <span>New here? <b className="underline underline-offset-2">Play the interactive tutorial</b></span>
+              <span aria-hidden className="font-display text-lg">→</span>
+            </button>
+          )}
           <section>
             <h3 className="rule-h">Starting</h3>
             <p>Your first piece must touch your home row: <span className="font-extrabold text-[#ff8a9a]">Crimson</span> starts on the bottom row, <span className="font-extrabold text-[#7cc8ff]">Cobalt</span> on the top row.</p>

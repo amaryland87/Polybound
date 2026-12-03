@@ -891,7 +891,7 @@ const App: React.FC = () => {
             onLocker={() => { setShowSettings(false); setShowLocker(true); }}
             onClose={() => setShowSettings(false)} />
         )}
-        {showRules && <RulesModal onClose={() => setShowRules(false)} />}
+        {showRules && <RulesModal onClose={() => setShowRules(false)} onTutorial={() => { setShowRules(false); startLesson(0); }} />}
         {showLadder && (
           <LadderModal beaten={progress.ladder} onClose={() => setShowLadder(false)}
             onPlay={rung => {
@@ -1229,7 +1229,11 @@ const App: React.FC = () => {
           onMenu={() => { setShowPause(false); goToMenu(); }}
           onClose={() => setShowPause(false)} />
       )}
-      {showRules && <RulesModal onClose={() => setShowRules(false)} />}
+      {showRules && (
+        <RulesModal onClose={() => setShowRules(false)}
+          // Leaving a game for the tutorial saves it first, so it can be resumed from the menu
+          onTutorial={inLesson || isOnline ? undefined : () => { setShowRules(false); persistRef.current(); startLesson(0); }} />
+      )}
       {liveRegion}
     </div>
   );
