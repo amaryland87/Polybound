@@ -50,7 +50,7 @@ describe('isValidMove', () => {
     expect(isValidMove(mono, { x: 6, y: 12 }, 1, board, false)).toBe(true);
   });
 
-  it('lets your own pieces share edges inside the neutral zone only', () => {
+  it('lets your own pieces share edges inside the Core only', () => {
     const { board } = stateWith([{ player: 1, cells: [[6, 6]] }]);
     // Vertical domino: its top square shares an edge with (6,6), its bottom square supplies the corner
     const domino = [{ x: 0, y: 0 }, { x: 0, y: 1 }];
@@ -121,7 +121,7 @@ describe('enclosure', () => {
 });
 
 describe('calculateScores', () => {
-  it('adds up placed, neutral, enclosure and all-placed parts', () => {
+  it('adds up placed, Core, enclosure and all-placed parts', () => {
     const board = emptyBoard();
     board[6][6] = 1;
     board[6][7] = 1;
@@ -130,8 +130,8 @@ describe('calculateScores', () => {
       { id: 'x', playerId: 2 as const, origin: { x: 0, y: 0 }, shape: [{ x: 5, y: 5 }], instanceId: 'enclosed' },
     ];
     const scores = calculateScores(board, [piece('5-1')], [], history, ['enclosed']);
-    expect(scores[1]).toEqual({ placed: 0, neutral: 2, surround: 2, allPlaced: 0, total: 4 });
-    expect(scores[2]).toEqual({ placed: 1, neutral: 1, surround: 0, allPlaced: 3, total: 5 });
+    expect(scores[1]).toEqual({ placed: 0, core: 2, surround: 2, allPlaced: 0, total: 4 });
+    expect(scores[2]).toEqual({ placed: 1, core: 1, surround: 0, allPlaced: 3, total: 5 });
   });
 
   it('starts both players at zero', () => {

@@ -1,16 +1,33 @@
 import { Player, Piece, PlacedPiece } from '../types';
-import { BOARD_SIZE } from '../constants';
 import {
-  Board, Move, findAllValidMoves, getAnchors, isPointInNeutralZone, checkSurroundings, opponentOf, hasPlaced,
+  Board, Move, findAllValidMoves, getAnchors, isInCore, checkSurroundings, opponentOf, hasPlaced,
 } from './gameLogic';
 
 export type AIDifficulty = 'Easy' | 'Medium' | 'Hard';
 
+// How an AI weighs its options. Every opponent, from Easy to the top of the ladder, is one of these.
+export interface AIProfile {
+  randomPick?: boolean; // pick a mostly random move, leaning toward big pieces
+  noise: number;        // random jitter added to every move's score
+  center: number;       // pull toward the middle of the board
+  core: number;         // extra weight per Core square taken
+  enclose: number;      // extra weight per enclosure (negative ones count against)
+  mobility: number;     // keep its own connection points open
+  block: number;        // close the opponent's connection points
+  advance: number;      // push toward the opponent's home row (early game; a third of this later)
+  bigFirst: number;     // play big pieces early (a quarter of this later)
+  lookahead: number;    // how many top candidates to test against the opponent's best reply
+}
+
+export const AI_PROFILES: Record<AIDifficulty, AIProfile> = {
+  Easy: { randomPick: true, noise: 0, center: 0, core: 0, enclose: 0, mobility: 0, block: 0, advance: 0, bigFirst: 0, lookahead: 0 },
+  Medium: { noise: 4, center: 2, core: 0, enclose: 0, mobility: 0, block: 0, advance: 0, bigFirst: 0, lookahead: 0 },
+  Hard: { noise: 4, center: 1.5, core: 0, enclose: 0, mobility: 2, block: 14, advance: 3, bigFirst: 2, lookahead: 6 },
+};
+
 interface ScoredMove extends Move {
   score: number;
 }
-
-const CENTER = (BOARD_SIZE - 1) / 2;
 
 function simulate(board: Board, move: Move, player: Player): Board {
   const next = board.map(row => [...row]);
@@ -26,10 +43,16 @@ const simulateHistory = (history: PlacedPiece[], move: Move, player: Player): Pl
   { id: move.piece.id, playerId: player, origin: move.origin, shape: move.piece.shape, instanceId: `sim-${move.piece.id}` },
 ];
 
-function immediateGain(board: Board, after: Board, history: PlacedPiece[], move: Move, player: Player): number {
+interface Gain {
+  points: number;    // points scored right away
+  core: number;      // Core squares taken
+  surrounds: number; // enclosures scored, minus own pieces boxed in
+}
+
+function immediateGain(board: Board, after: Board, history: PlacedPiece[], move: Move, player: Player): Gain {
   const opponent = opponentOf(player);
   const cells = move.piece.shape.map(c => ({ x: c.x + move.origin.x, y: c.y + move.origin.y }));
-  const neutral = cells.filter(p => isPointInNeutralZone(p.x, p.y) && board[p.y][p.x] === null).length;
+  const core = cells.filter(p => isInCore(p.x, p.y, board.length) && board[p.y][p.x] === null).length;
   const newHistory = simulateHistory(history, move, player);
   const before = new Set(checkSurroundings(board, history));
   let surrounds = 0;
@@ -39,7 +62,25 @@ function immediateGain(board: Board, after: Board, history: PlacedPiece[], move:
     surrounds += newHistory.find(p => p.instanceId === id)?.playerId === opponent ? 1 : -1;
   }
   // Each placed square scores a point
-  return move.piece.size + neutral + surrounds * 2;
+  return { points: move.piece.size + core + surrounds * 2, core, surrounds };
+}
+
+// Points the best greedy move would score right now. Used by the AI's look-ahead and the post-game review.
+export function bestImmediateGain(board: Board, history: PlacedPiece[], player: Player, pieces: Piece[]): { points: number; move: Move | null } {
+  let best = 0;
+  let bestMove: Move | null = null;
+  for (const reply of findAllValidMoves(player, pieces, board, history)) {
+    const gain = immediateGain(board, simulate(board, reply, player), history, reply, player).points;
+    if (gain > best) {
+      best = gain;
+      bestMove = reply;
+    }
+  }
+  return { points: best, move: bestMove };
+}
+
+export function scoreMove(board: Board, history: PlacedPiece[], move: Move, player: Player): number {
+  return immediateGain(board, simulate(board, move, player), history, move, player).points;
 }
 
 function evaluate(
@@ -47,45 +88,41 @@ function evaluate(
   player: Player,
   board: Board,
   history: PlacedPiece[],
-  difficulty: AIDifficulty,
+  ai: AIProfile,
   myAnchorsBefore: number,
   oppAnchorsBefore: number,
 ): number {
   const opponent = opponentOf(player);
   const after = simulate(board, move, player);
   const cells = move.piece.shape.map(c => ({ x: c.x + move.origin.x, y: c.y + move.origin.y }));
+  const early = history.length < 10;
+  const n = board.length;
+  const center = (n - 1) / 2;
 
-  let score = immediateGain(board, after, history, move, player) * 10;
+  const gain = immediateGain(board, after, history, move, player);
+  let score = gain.points * 10 + gain.core * ai.core + gain.surrounds * ai.enclose;
 
-  // Push toward the centre and the opponent's side early on
-  const centerDist = cells.reduce((acc, p) => acc + Math.abs(p.x - CENTER) + Math.abs(p.y - CENTER), 0) / cells.length;
-  score += (BOARD_SIZE - centerDist) * (difficulty === 'Hard' ? 1.5 : 2);
+  // Push toward the centre
+  const centerDist = cells.reduce((acc, p) => acc + Math.abs(p.x - center) + Math.abs(p.y - center), 0) / cells.length;
+  score += (n - centerDist) * ai.center;
 
-  if (difficulty === 'Hard') {
+  if (ai.mobility || ai.block) {
     const newHistory = simulateHistory(history, move, player);
     const myAnchors = getAnchors(player, after, newHistory).length;
     const oppAnchors = hasPlaced(history, opponent) ? getAnchors(opponent, after, newHistory).length : oppAnchorsBefore;
-    score += (myAnchors - myAnchorsBefore) * 2;   // keep options open
-    score += (oppAnchorsBefore - oppAnchors) * 14; // close the opponent's options
+    score += (myAnchors - myAnchorsBefore) * ai.mobility;
+    score += (oppAnchorsBefore - oppAnchors) * ai.block;
+  }
 
+  if (ai.advance) {
     // Advance toward the enemy home row to claim territory
-    const progress = cells.reduce((acc, p) => acc + (player === 2 ? p.y : BOARD_SIZE - 1 - p.y), 0) / cells.length;
-    score += progress * (history.length < 10 ? 3 : 1);
-
-    // Big pieces are harder to fit late, so play them first
-    score += move.piece.size * move.piece.size * (history.length < 16 ? 2 : 0.5);
+    const progress = cells.reduce((acc, p) => acc + (player === 2 ? p.y : n - 1 - p.y), 0) / cells.length;
+    score += progress * (early ? ai.advance : ai.advance / 3);
   }
+
+  // Big pieces are harder to fit late, so play them first
+  if (ai.bigFirst) score += move.piece.size * move.piece.size * (history.length < 16 ? ai.bigFirst : ai.bigFirst / 4);
   return score;
-}
-
-// Best greedy reply value for the opponent, used as a one-ply look-ahead penalty.
-function bestReplyGain(board: Board, history: PlacedPiece[], player: Player, pieces: Piece[]): number {
-  let best = 0;
-  for (const reply of findAllValidMoves(player, pieces, board, history)) {
-    const gain = immediateGain(board, simulate(board, reply, player), history, reply, player);
-    if (gain > best) best = gain;
-  }
-  return best;
 }
 
 export function getAIMove(
@@ -94,12 +131,13 @@ export function getAIMove(
   opponentPieces: Piece[],
   board: Board,
   history: PlacedPiece[],
-  difficulty: AIDifficulty
+  style: AIDifficulty | AIProfile
 ): Move | null {
+  const ai = typeof style === 'string' ? AI_PROFILES[style] : style;
   const moves = findAllValidMoves(player, pieces, board, history);
   if (moves.length === 0) return null;
 
-  if (difficulty === 'Easy') {
+  if (ai.randomPick) {
     // Mostly random, with a lean toward bigger pieces
     const weighted = moves.map(m => ({ m, w: Math.random() * (m.piece.size + 2) }));
     weighted.sort((a, b) => b.w - a.w);
@@ -107,21 +145,22 @@ export function getAIMove(
   }
 
   const opponent = opponentOf(player);
-  const myAnchors = getAnchors(player, board, history).length;
-  const oppAnchors = getAnchors(opponent, board, history).length;
+  const needAnchors = ai.mobility || ai.block;
+  const myAnchors = needAnchors ? getAnchors(player, board, history).length : 0;
+  const oppAnchors = needAnchors ? getAnchors(opponent, board, history).length : 0;
 
   const scored: ScoredMove[] = moves.map(m => ({
     ...m,
-    score: evaluate(m, player, board, history, difficulty, myAnchors, oppAnchors) + Math.random() * 4,
+    score: evaluate(m, player, board, history, ai, myAnchors, oppAnchors) + Math.random() * ai.noise,
   }));
   scored.sort((a, b) => b.score - a.score);
 
-  if (difficulty === 'Hard' && hasPlaced(history, opponent)) {
+  if (ai.lookahead > 0 && hasPlaced(history, opponent)) {
     // Check how the opponent could respond to the strongest candidates
-    const candidates = scored.slice(0, 6);
+    const candidates = scored.slice(0, ai.lookahead);
     for (const c of candidates) {
       const after = simulate(board, c, player);
-      c.score -= bestReplyGain(after, simulateHistory(history, c, player), opponent, opponentPieces) * 10;
+      c.score -= bestImmediateGain(after, simulateHistory(history, c, player), opponent, opponentPieces).points * 10;
     }
     candidates.sort((a, b) => b.score - a.score);
     return candidates[0];

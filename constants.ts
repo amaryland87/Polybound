@@ -2,8 +2,6 @@
 import { Piece } from './types';
 
 export const BOARD_SIZE = 14;
-export const NEUTRAL_ZONE_START = 5;
-export const NEUTRAL_ZONE_END = 8; // 5, 6, 7, 8 inclusive (4x4)
 
 export const PIECES_TEMPLATE: Piece[] = [
   // Size 1

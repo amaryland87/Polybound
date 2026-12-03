@@ -1,14 +1,18 @@
-// Local persistence: the game in progress, win/loss records and menu preferences.
+// Local persistence: the game in progress, win/loss records, progress (ladder, daily streak,
+// unlocks) and menu preferences.
 // Every access is guarded because storage can be unavailable (private mode, blocked site data).
-import { GameState, Player } from '../types';
+import { GameState } from '../types';
+import { unlockedIds } from './cosmetics';
 
-export type Mode = 'PvP' | 'Easy' | 'Medium' | 'Hard' | 'Online';
-export type FirstMove = 'me' | 'them' | 'alternate';
+export type Mode = 'PvP' | 'Easy' | 'Medium' | 'Hard' | 'Online' | 'Ladder' | 'Daily';
+export const ALL_MODES: Mode[] = ['PvP', 'Easy', 'Medium', 'Hard', 'Online', 'Ladder', 'Daily'];
 
 export interface SavedGame {
   mode: Exclude<Mode, 'Online'>;
   state: GameState;
   undo: GameState[];
+  ladder?: number; // rung of a ladder game
+  daily?: string;  // date key of a daily challenge
 }
 
 export interface Record3 {
@@ -22,13 +26,25 @@ export type Stats = Record<Mode, Record3>;
 export interface Prefs {
   mode: Mode;
   timeLimit: number | null;
-  firstMove: FirstMove;
-  nextAlternate: Player; // who starts the next game when alternating
   showHints: boolean;
   tutorialDone: boolean;
+  theme: string;
+  skin: string;
 }
 
-const KEYS = { game: 'polybound-game-v1', stats: 'polybound-stats-v1', prefs: 'polybound-prefs-v1' };
+export interface Progress {
+  ladder: number;        // rungs beaten; the next rung to play is this index
+  wins: number;          // wins against the AI or online
+  games: number;
+  enclosures: number;    // enemy pieces you enclosed
+  coreSquares: number;   // Core squares held at the end of your games
+  bestScore: number;
+  dailyWins: string[];   // date keys of daily challenges won
+  dailyTries: Record<string, { tries: number; best: number; won: boolean }>;
+  seen: string[];        // cosmetics already announced as unlocked
+}
+
+const KEYS = { game: 'polybound-game-v1', stats: 'polybound-stats-v1', prefs: 'polybound-prefs-v1', progress: 'polybound-progress-v1' };
 const MAX_UNDO = 30;
 
 function read<T>(key: string): T | null {
@@ -62,8 +78,7 @@ const emptyRecord = (): Record3 => ({ wins: 0, losses: 0, draws: 0 });
 
 export function loadStats(): Stats {
   const saved = read<Partial<Stats>>(KEYS.stats) ?? {};
-  const modes: Mode[] = ['PvP', 'Easy', 'Medium', 'Hard', 'Online'];
-  return Object.fromEntries(modes.map(m => [m, { ...emptyRecord(), ...saved[m] }])) as Stats;
+  return Object.fromEntries(ALL_MODES.map(m => [m, { ...emptyRecord(), ...saved[m] }])) as Stats;
 }
 
 export function recordResult(mode: Mode, result: keyof Record3): Stats {
@@ -76,11 +91,81 @@ export function recordResult(mode: Mode, result: keyof Record3): Stats {
 export const DEFAULT_PREFS: Prefs = {
   mode: 'Medium',
   timeLimit: 360,
-  firstMove: 'me',
-  nextAlternate: 1,
   showHints: true,
   tutorialDone: false,
+  theme: 'midnight',
+  skin: 'classic',
 };
 
-export const loadPrefs = (): Prefs => ({ ...DEFAULT_PREFS, ...read<Partial<Prefs>>(KEYS.prefs) });
+export function loadPrefs(): Prefs {
+  // Keep only known settings (older versions also stored a first-move choice)
+  const saved = read<Record<string, unknown>>(KEYS.prefs) ?? {};
+  const known = Object.fromEntries(Object.keys(DEFAULT_PREFS).filter(k => k in saved).map(k => [k, saved[k]]));
+  const prefs = { ...DEFAULT_PREFS, ...known } as Prefs;
+  // The daily and ladder modes are started from their own buttons, never from the setup screen
+  if (prefs.mode === 'Ladder' || prefs.mode === 'Daily') prefs.mode = DEFAULT_PREFS.mode;
+  return prefs;
+}
 export const savePrefs = (prefs: Prefs) => write(KEYS.prefs, prefs);
+
+const EMPTY_PROGRESS: Progress = {
+  ladder: 0, wins: 0, games: 0, enclosures: 0, coreSquares: 0, bestScore: 0, dailyWins: [], dailyTries: {}, seen: [],
+};
+
+export function loadProgress(): Progress {
+  const saved = read<Partial<Progress>>(KEYS.progress) ?? {};
+  const p = { ...EMPTY_PROGRESS, ...saved };
+  // Whatever is unlocked on first load (e.g. the defaults) isn't news
+  if (!saved.seen) p.seen = unlockedIds(p);
+  return p;
+}
+
+export const saveProgress = (p: Progress) => write(KEYS.progress, p);
+
+export interface GameRecord {
+  won: boolean;
+  score: number;
+  enclosures: number;
+  core: number;
+  ladder?: number; // rung played
+  daily?: string;  // date key played
+}
+
+export interface RecordOutcome {
+  progress: Progress;
+  unlocked: string[];   // cosmetics unlocked by this game
+  ladderUp: boolean;    // beat the rung for the first time
+  dailyFirstWin: boolean;
+}
+
+// Folds a finished game into the player's progress and reports anything new
+export function recordGame(g: GameRecord): RecordOutcome {
+  const before = loadProgress();
+  const p: Progress = {
+    ...before,
+    games: before.games + 1,
+    wins: before.wins + (g.won ? 1 : 0),
+    enclosures: before.enclosures + g.enclosures,
+    coreSquares: before.coreSquares + g.core,
+    bestScore: Math.max(before.bestScore, g.score),
+    dailyWins: [...before.dailyWins],
+    dailyTries: { ...before.dailyTries },
+  };
+  const ladderUp = g.won && g.ladder !== undefined && g.ladder === before.ladder;
+  if (ladderUp) p.ladder = before.ladder + 1;
+  let dailyFirstWin = false;
+  if (g.daily) {
+    const t = p.dailyTries[g.daily] ?? { tries: 0, best: 0, won: false };
+    dailyFirstWin = g.won && !t.won;
+    p.dailyTries[g.daily] = { tries: t.tries + 1, best: Math.max(t.best, g.score), won: t.won || g.won };
+    if (dailyFirstWin) p.dailyWins.push(g.daily);
+    // Keep the per-day notes small; wins are kept for streaks
+    const days = Object.keys(p.dailyTries).sort();
+    for (const d of days.slice(0, Math.max(0, days.length - 60))) delete p.dailyTries[d];
+    p.dailyWins = p.dailyWins.slice(-800);
+  }
+  const unlocked = unlockedIds(p).filter(id => !before.seen.includes(id));
+  p.seen = [...before.seen, ...unlocked];
+  saveProgress(p);
+  return { progress: p, unlocked, ladderUp, dailyFirstWin };
+}
