@@ -1,4 +1,4 @@
-import { haptic, Feel } from './native';
+import { haptic, hapticSequence, Feel } from './native';
 // Tiny synthesized sound effects via WebAudio, so the game ships with no audio assets.
 let ctx: AudioContext | null = null;
 let muted = false;
@@ -46,6 +46,14 @@ export function buzz(feel: Feel, pattern: number | number[]) {
   haptic(feel, pattern);
 }
 
+// Each event has its own feel, so play can be followed without looking:
+// place = one light tap, Core = a rising run of taps (one per square), enclose = a thump then a success
+// buzz, illegal move = warning, win = success, loss = error.
+function buzzSequence(steps: [Feel, number][], pattern: number | number[]) {
+  if (muted) return;
+  hapticSequence(steps, pattern);
+}
+
 export const sfx = {
   select: () => tone(660, 0.08, 'triangle', 0.05),
   rotate: () => tone(520, 0.06, 'triangle', 0.04),
@@ -55,11 +63,18 @@ export const sfx = {
     tone(base * 1.5, 0.22, 'triangle', 0.06, 0.04);
     buzz('light', 12);
   },
-  invalid: () => tone(140, 0.15, 'sawtooth', 0.04),
+  invalid: () => {
+    tone(140, 0.15, 'sawtooth', 0.04);
+    buzz('warning', [20, 30, 20]);
+  },
   // A rising chime, one note per Core square taken
   core: (squares: number) => {
     const notes = [784, 880, 988, 1175, 1319];
-    for (let i = 0; i < Math.min(squares, notes.length); i++) tone(notes[i], 0.16, 'sine', 0.05, 0.12 + i * 0.06);
+    const n = Math.min(squares, notes.length);
+    for (let i = 0; i < n; i++) tone(notes[i], 0.16, 'sine', 0.05, 0.12 + i * 0.06);
+    const feels: Feel[] = ['light', 'medium', 'medium', 'heavy', 'heavy'];
+    buzzSequence(feels.slice(0, n).map((f, i) => [f, i ? 60 : 120] as [Feel, number]),
+      Array.from({ length: n * 2 - 1 }, (_, i) => (i % 2 ? 45 : 12)));
   },
   // Bigger and higher for each extra piece enclosed in one move
   surround: (count = 1) => {
@@ -67,10 +82,19 @@ export const sfx = {
     [523, 659, 784, 1047].forEach((f, i) => tone(f * lift, 0.24, 'triangle', 0.07, i * 0.07));
     tone(131 * lift, 0.5, 'sine', 0.09);
     if (count > 1) [1319, 1568].forEach((f, i) => tone(f * lift, 0.3, 'triangle', 0.05, 0.32 + i * 0.08));
-    buzz(count > 1 ? 'success' : 'heavy', count > 1 ? [30, 40, 30, 40, 60] : [25, 40, 40]);
+    buzzSequence(count > 1 ? [['heavy', 0], ['heavy', 110], ['success', 140]] : [['heavy', 0], ['success', 160]],
+      count > 1 ? [30, 40, 30, 40, 60] : [25, 40, 40]);
   },
-  skip: () => tone(300, 0.25, 'sine', 0.05),
-  gameOver: (won: boolean) =>
-    (won ? [523, 659, 784, 1047] : [392, 330, 262, 196]).forEach((f, i) => tone(f, 0.35, 'triangle', 0.07, i * 0.12)),
-  unlock: () => [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.3, 'sine', 0.06, 0.6 + i * 0.09)),
+  skip: () => {
+    tone(300, 0.25, 'sine', 0.05);
+    buzz('warning', 40);
+  },
+  gameOver: (won: boolean) => {
+    (won ? [523, 659, 784, 1047] : [392, 330, 262, 196]).forEach((f, i) => tone(f, 0.35, 'triangle', 0.07, i * 0.12));
+    buzzSequence([[won ? 'success' : 'error', 0]], won ? [40, 60, 80] : [80]);
+  },
+  unlock: () => {
+    [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.3, 'sine', 0.06, 0.6 + i * 0.09));
+    buzzSequence([['success', 600]], [0, 600, 40]);
+  },
 };

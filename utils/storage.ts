@@ -3,6 +3,7 @@
 // Every access is guarded because storage can be unavailable (private mode, blocked site data).
 import { GameState } from '../types';
 import { unlockedIds } from './cosmetics';
+import { achievedIds } from './achievements';
 
 export type Mode = 'PvP' | 'Easy' | 'Medium' | 'Hard' | 'Online' | 'Ladder' | 'Daily';
 export const ALL_MODES: Mode[] = ['PvP', 'Easy', 'Medium', 'Hard', 'Online', 'Ladder', 'Daily'];
@@ -30,6 +31,7 @@ export interface Prefs {
   tutorialDone: boolean;
   theme: string;
   skin: string;
+  reduceMotion: boolean; // calmer animations even when the device doesn't ask for it
 }
 
 export interface Progress {
@@ -42,6 +44,8 @@ export interface Progress {
   dailyWins: string[];   // date keys of daily challenges won
   dailyTries: Record<string, { tries: number; best: number; won: boolean }>;
   seen: string[];        // cosmetics already announced as unlocked
+  puzzles: string[];     // ids of puzzles solved
+  achieved: string[];    // achievement ids already announced
 }
 
 const KEYS = { game: 'polybound-game-v1', stats: 'polybound-stats-v1', prefs: 'polybound-prefs-v1', progress: 'polybound-progress-v1' };
@@ -95,6 +99,7 @@ export const DEFAULT_PREFS: Prefs = {
   tutorialDone: false,
   theme: 'midnight',
   skin: 'classic',
+  reduceMotion: false,
 };
 
 export function loadPrefs(): Prefs {
@@ -109,7 +114,7 @@ export function loadPrefs(): Prefs {
 export const savePrefs = (prefs: Prefs) => write(KEYS.prefs, prefs);
 
 const EMPTY_PROGRESS: Progress = {
-  ladder: 0, wins: 0, games: 0, enclosures: 0, coreSquares: 0, bestScore: 0, dailyWins: [], dailyTries: {}, seen: [],
+  ladder: 0, wins: 0, games: 0, enclosures: 0, coreSquares: 0, bestScore: 0, dailyWins: [], dailyTries: {}, seen: [], puzzles: [], achieved: [],
 };
 
 export function loadProgress(): Progress {
@@ -117,10 +122,27 @@ export function loadProgress(): Progress {
   const p = { ...EMPTY_PROGRESS, ...saved };
   // Whatever is unlocked on first load (e.g. the defaults) isn't news
   if (!saved.seen) p.seen = unlockedIds(p);
+  if (!saved.achieved) p.achieved = achievedIds(p);
   return p;
 }
 
 export const saveProgress = (p: Progress) => write(KEYS.progress, p);
+
+// Marks achievements reached since they were last announced, and returns their ids
+function newAchievements(p: Progress): string[] {
+  const fresh = achievedIds(p).filter(id => !p.achieved.includes(id));
+  p.achieved = [...p.achieved, ...fresh];
+  return fresh;
+}
+
+// Records a solved puzzle; returns the updated progress and any achievement it completed
+export function markPuzzleSolved(id: string): { progress: Progress; achieved: string[] } {
+  const p = loadProgress();
+  if (!p.puzzles.includes(id)) p.puzzles = [...p.puzzles, id];
+  const achieved = newAchievements(p);
+  saveProgress(p);
+  return { progress: p, achieved };
+}
 
 export interface GameRecord {
   won: boolean;
@@ -134,6 +156,7 @@ export interface GameRecord {
 export interface RecordOutcome {
   progress: Progress;
   unlocked: string[];   // cosmetics unlocked by this game
+  achieved: string[];   // achievements reached by this game
   ladderUp: boolean;    // beat the rung for the first time
   dailyFirstWin: boolean;
 }
@@ -166,6 +189,7 @@ export function recordGame(g: GameRecord): RecordOutcome {
   }
   const unlocked = unlockedIds(p).filter(id => !before.seen.includes(id));
   p.seen = [...before.seen, ...unlocked];
+  const achieved = newAchievements(p);
   saveProgress(p);
-  return { progress: p, unlocked, ladderUp, dailyFirstWin };
+  return { progress: p, unlocked, achieved, ladderUp, dailyFirstWin };
 }

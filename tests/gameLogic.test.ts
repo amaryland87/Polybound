@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PIECES_TEMPLATE } from '../constants';
 import {
   applyMove, calculateScores, checkSurroundings, clampOrigin, createInitialState, finishGame, findAllValidMoves,
-  getAnchors, getOrientations, isValidMove, originAround, pivotOf, canPlayerMove,
+  bridgedSquares, getAnchors, getOrientations, isValidMove, originAround, pivotOf, canPlayerMove,
 } from '../utils/gameLogic';
 import { emptyBoard, piece, stateWith } from './helpers';
 
@@ -71,6 +71,41 @@ describe('isValidMove', () => {
     expect(isValidMove(bridge, { x: 8, y: 7 }, 1, board, false)).toBe(false);
     const own = stateWith([{ player: 1, cells: [[7, 12]] }, { player: 1, cells: [[8, 10]] }]).board;
     expect(isValidMove(bridge, { x: 8, y: 8 }, 1, own, false)).toBe(false);
+  });
+
+  it('only connects through solid squares, never bridge squares', () => {
+    const z = piece('B-2').shape; // (0,0) (1,0)b (1,1)b (2,1)
+    // Own square at (5,7) touches only the bridge elbow (6,6) at a corner
+    const viaBridge = stateWith([{ player: 1, cells: [[5, 7]] }]).board;
+    expect(isValidMove(z, { x: 5, y: 5 }, 1, viaBridge, false)).toBe(false);
+    // Own square at (8,7) touches the solid end (7,6) at a corner
+    const viaSolid = stateWith([{ player: 1, cells: [[8, 7]] }]).board;
+    expect(isValidMove(z, { x: 5, y: 5 }, 1, viaSolid, false)).toBe(true);
+  });
+
+  it('only starts on the home row with a solid square', () => {
+    // Player 1's home row is y = 13
+    const onlyBridge = [{ x: 0, y: 0 }, { x: 1, y: 0, bridge: true }, { x: 1, y: 1, bridge: true }];
+    expect(isValidMove(onlyBridge, { x: 5, y: 12 }, 1, emptyBoard(), true)).toBe(false);
+    const flippedZ = [{ x: 0, y: 1 }, { x: 1, y: 1, bridge: true }, { x: 1, y: 0, bridge: true }, { x: 2, y: 0 }];
+    expect(isValidMove(flippedZ, { x: 5, y: 12 }, 1, emptyBoard(), true)).toBe(true);
+  });
+
+  it("won't let later pieces link to squares owned through a bridge", () => {
+    // The Z lands on (5,5) (6,5)b (6,6)b (7,6), linked by its solid end to (8,7)
+    const s0 = { ...stateWith([{ player: 1, cells: [[8, 7]] }]), currentPlayer: 1 as const };
+    const s1 = applyMove(s0, piece('B-2'), { x: 5, y: 5 });
+    const bridged = bridgedSquares(s1.placedHistory, s1.board);
+    expect([...bridged].sort()).toEqual(['6,5', '6,6']);
+    // (5,7) only touches the bridge square (6,6) at a corner
+    expect(isValidMove(mono, { x: 5, y: 7 }, 1, s1.board, false, bridged)).toBe(false);
+    expect(findAllValidMoves(1, [piece('1-1')], s1.board, s1.placedHistory)
+      .some(m => m.origin.x === 5 && m.origin.y === 7)).toBe(false);
+    const anchors = getAnchors(1, s1.board, s1.placedHistory).map(p => `${p.x},${p.y}`);
+    expect(anchors).not.toContain('5,7');
+    // (4,4) touches the solid end (5,5)
+    expect(anchors).toContain('4,4');
+    expect(isValidMove(mono, { x: 4, y: 4 }, 1, s1.board, false, bridged)).toBe(true);
   });
 });
 

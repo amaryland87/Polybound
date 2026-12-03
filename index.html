@@ -301,9 +301,19 @@
         outline: 3px solid #ffd23f; outline-offset: 3px;
       }
 
+      /* Reduced motion: from the device setting, or the in-app setting (the reduce-motion class) */
       @media (prefers-reduced-motion: reduce) {
-        *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+        *, *::before, *::after {
+          animation-duration: 0.01ms !important; animation-iteration-count: 1 !important;
+          transition-duration: 0.01ms !important; scroll-behavior: auto !important;
+        }
+        .confetti { display: none; }
       }
+      .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after {
+        animation-duration: 0.01ms !important; animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important; scroll-behavior: auto !important;
+      }
+      .reduce-motion .confetti { display: none; }
 
       .custom-scrollbar::-webkit-scrollbar { height: 6px; }
       .custom-scrollbar::-webkit-scrollbar-track { background: rgba(59, 47, 174, 0.1); border-radius: 10px; }

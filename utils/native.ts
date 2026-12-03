@@ -15,15 +15,36 @@ export function publicUrl(): string {
   return isNative ? WEB_URL : `${location.origin}${location.pathname}`;
 }
 
+// The device's reduced-motion setting, or the in-app one (a class on <html>)
+export const prefersReducedMotion = () =>
+  document.documentElement.classList.contains('reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 // Taps and thumps. iPhones ignore navigator.vibrate, so the app uses the Taptic Engine instead.
-export type Feel = 'light' | 'medium' | 'heavy' | 'success' | 'warning';
+export type Feel = 'light' | 'medium' | 'heavy' | 'success' | 'warning' | 'error';
+
+const notifications = { success: NotificationType.Success, warning: NotificationType.Warning, error: NotificationType.Error } as const;
+
+function tap(feel: Feel) {
+  const run = feel in notifications
+    ? Haptics.notification({ type: notifications[feel as keyof typeof notifications] })
+    : Haptics.impact({ style: { light: ImpactStyle.Light, medium: ImpactStyle.Medium, heavy: ImpactStyle.Heavy }[feel as 'light'] });
+  run.catch(() => {});
+}
+
+// Several taps in a row, e.g. a rising run for Core squares. `steps` are [feel, ms after the previous tap].
+export function hapticSequence(steps: [Feel, number][], fallbackMs: number | number[]) {
+  if (!isNative) return haptic(steps[0]?.[0] ?? 'light', fallbackMs);
+  let at = 0;
+  for (const [feel, gap] of steps) {
+    at += gap;
+    if (at === 0) tap(feel);
+    else window.setTimeout(() => tap(feel), at);
+  }
+}
 
 export function haptic(feel: Feel, fallbackMs: number | number[]) {
   if (isNative) {
-    const run = feel === 'success' || feel === 'warning'
-      ? Haptics.notification({ type: feel === 'success' ? NotificationType.Success : NotificationType.Warning })
-      : Haptics.impact({ style: { light: ImpactStyle.Light, medium: ImpactStyle.Medium, heavy: ImpactStyle.Heavy }[feel] });
-    run.catch(() => {});
+    tap(feel);
     return;
   }
   try {

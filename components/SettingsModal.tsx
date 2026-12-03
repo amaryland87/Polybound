@@ -21,15 +21,18 @@ const SettingsModal: React.FC<{
   onSound: (on: boolean) => void;
   hints: boolean;
   onHints: (on: boolean) => void;
+  calm: boolean;
+  onCalm: (on: boolean) => void;
   onTutorial: () => void;
   onRules: () => void;
   onLocker: () => void;
   onClose: () => void;
-}> = ({ sound, onSound, hints, onHints, onTutorial, onRules, onLocker, onClose }) => (
+}> = ({ sound, onSound, hints, onHints, calm, onCalm, onTutorial, onRules, onLocker, onClose }) => (
   <Modal title="Settings" onClose={onClose}>
     <div className="space-y-3">
       <Toggle label="Sound & vibration" detail="Effects, chimes and phone buzzes" on={sound} onChange={onSound} />
       <Toggle label="Move hints" detail="Diamonds where you can connect, and +2 on a piece's last open side" on={hints} onChange={onHints} />
+      <Toggle label="Reduce motion" detail="No shaking, pulsing or confetti. Always on when your device asks for reduced motion" on={calm} onChange={onCalm} />
       <button onClick={onLocker} className={linkBtn}>Locker <span className="text-white/75 font-sans font-bold text-[12px]" style={{ textShadow: 'none' }}>· board themes and piece skins</span></button>
       <button onClick={onTutorial} className={linkBtn}>Replay the tutorial</button>
       <button onClick={onRules} className={linkBtn}>How to play</button>

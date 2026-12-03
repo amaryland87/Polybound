@@ -9,7 +9,8 @@ export interface Lesson {
   goal: string;    // what to do
   success: string; // shown once the goal is met
   hand: string[];  // Crimson's piece ids
-  setup: { player: Player; cells: [number, number][] }[];
+  // Pre-placed pieces; `bridge` lists which of the cells are that piece's bridge squares
+  setup: { player: Player; cells: [number, number][]; bridge?: [number, number][] }[];
   isComplete: (state: GameState) => boolean;
 }
 
@@ -66,6 +67,17 @@ export const LESSONS: Lesson[] = [
       c.bridge && s.board[c.y + p.origin.y][c.x + p.origin.x] === 2)),
   },
   {
+    title: 'Bridge squares never connect',
+    goal: "The two squares with a dashed outline came from a bridge. They block like any square, but nothing can connect to them, so there are no diamonds at their corners. Add a piece that touches one of your solid squares at a corner.",
+    success: 'Only solid squares connect: for your first piece on the home row, and for every corner link after that.',
+    hand: ['1-1', '2-1', '3-1'],
+    setup: [
+      { player: 1, cells: [[5, 8], [6, 8], [6, 9], [7, 9]], bridge: [[6, 8], [6, 9]] },
+      { player: 2, cells: line(4, 0, 5, false) },
+    ],
+    isComplete: s => crimsonPieces(s) >= 2,
+  },
+  {
     title: 'Enclosing',
     goal: 'The Cobalt square in the top-right corner has two open sides left. Close both with one piece to enclose it.',
     success: 'A piece with every edge touching another square or the board edge is enclosed, and its opponent scores +2. Watch out: this counts your own pieces too.',
@@ -90,7 +102,9 @@ export function lessonState(lesson: Lesson): GameState {
       id: `lesson-${i}`,
       playerId: piece.player,
       origin: { x: 0, y: 0 },
-      shape: piece.cells.map(([x, y]) => ({ x, y })),
+      shape: piece.cells.map(([x, y]) => ({
+        x, y, ...(piece.bridge?.some(([bx, by]) => bx === x && by === y) ? { bridge: true } : {}),
+      })),
       instanceId: `lesson-${i}`,
     };
   });
