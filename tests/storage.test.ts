@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { DEFAULT_PREFS, loadGame, loadPrefs, loadStats, recordResult, saveGame, savePrefs } from '../utils/storage';
+import { DEFAULT_PREFS, completeTutorialLevel, loadGame, loadPrefs, loadProgress, loadStats, recordResult, saveGame, savePrefs } from '../utils/storage';
 import { applyMove, createInitialState } from '../utils/gameLogic';
 import { piece } from './helpers';
 
@@ -49,5 +49,17 @@ describe('storage', () => {
     expect(loadPrefs()).toMatchObject({ mode: 'PvP', timeLimit: null, showHints: true });
     localStorage.setItem('polybound-prefs-v1', JSON.stringify({ firstMove: 'them', nextAlternate: 2, mode: 'Hard' }));
     expect(loadPrefs()).toEqual({ ...DEFAULT_PREFS, mode: 'Hard' });
+  });
+
+  it('marks Level 1 cleared with 3 stars upon finishing the tutorial lessons', () => {
+    const first = completeTutorialLevel();
+    expect(first.ladderUp).toBe(true);
+    expect(first.progress.ladder).toBe(1);
+    expect(first.progress.stars[0]).toBe(3);
+    expect(loadProgress().ladder).toBe(1);
+    // Replaying the tutorial later does not re-advance the ladder
+    const replay = completeTutorialLevel();
+    expect(replay.ladderUp).toBe(false);
+    expect(replay.progress.ladder).toBe(1);
   });
 });

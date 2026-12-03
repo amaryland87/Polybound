@@ -13,7 +13,7 @@ export interface LevelUpAnim {
 const GAP = 104;         // vertical space between levels, in pixels
 const WORLD_GAP = 86;    // extra space between worlds for the cloud-bank transition
 const PAD_TOP = 175;     // room above level 100 under the floating HUD
-const PAD_BOTTOM = 228;  // room below level 1 above the floating PLAY bar & dock
+const PAD_BOTTOM = 148;  // room below level 1 above the bottom tab dock
 const WORLD_COUNT = LEVEL_COUNT / 10;
 
 // Level i (0-based) sits at the bottom for 0 and climbs upward
@@ -667,24 +667,50 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
                         rivalOnLeft ? '-right-1' : '-left-1'
                       }`}
                     />
-                    <span
-                      className="relative z-[1] w-8 h-8 rounded-full flex items-center justify-center font-display text-[15px] text-white shrink-0"
-                      style={{
-                        background: `linear-gradient(180deg, color-mix(in srgb, ${level.rival.color} 45%, white), ${level.rival.color})`,
-                        boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.55), 0 2px 0 rgba(0,0,0,0.18)',
-                        textShadow: '0 1.5px 0 rgba(0,0,0,0.25)',
-                      }}
-                    >
-                      {level.rival.name[0]}
-                    </span>
-                    <span className="relative z-[1] flex flex-col leading-tight">
-                      <span className="text-[9px] font-extrabold uppercase tracking-wider text-[#7265c9]">
-                        {level.boss ? 'Boss Fight' : 'Up Next'}
-                      </span>
-                      <span className="font-display text-[14px] text-[#2f2385]">
-                        vs {level.rival.name}
-                      </span>
-                    </span>
+                    {i === 0 ? (
+                      <>
+                        <span
+                          className="relative z-[1] w-8 h-8 rounded-full flex items-center justify-center text-[#6e3b00] shrink-0"
+                          style={{
+                            background: 'linear-gradient(180deg, #fff075, #ffba08)',
+                            boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.6), 0 2px 0 rgba(140,80,0,0.28)',
+                          }}
+                        >
+                          <svg viewBox="0 0 20 20" fill="currentColor" className="w-5 h-5" aria-hidden>
+                            <path d="M10 2l9 4.5-9 4.5-9-4.5L10 2zm-5.5 7.3L10 12l5.5-2.7V13c0 1.7-2.5 3-5.5 3s-5.5-1.3-5.5-3V9.3z" />
+                          </svg>
+                        </span>
+                        <span className="relative z-[1] flex flex-col leading-tight">
+                          <span className="text-[9px] font-extrabold uppercase tracking-wider text-[#7265c9]">
+                            How to Play
+                          </span>
+                          <span className="font-display text-[14px] text-[#2f2385]">
+                            6 Quick Lessons
+                          </span>
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span
+                          className="relative z-[1] w-8 h-8 rounded-full flex items-center justify-center font-display text-[15px] text-white shrink-0"
+                          style={{
+                            background: `linear-gradient(180deg, color-mix(in srgb, ${level.rival.color} 45%, white), ${level.rival.color})`,
+                            boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.55), 0 2px 0 rgba(0,0,0,0.18)',
+                            textShadow: '0 1.5px 0 rgba(0,0,0,0.25)',
+                          }}
+                        >
+                          {level.rival.name[0]}
+                        </span>
+                        <span className="relative z-[1] flex flex-col leading-tight">
+                          <span className="text-[9px] font-extrabold uppercase tracking-wider text-[#7265c9]">
+                            {level.boss ? 'Boss Fight' : 'Up Next'}
+                          </span>
+                          <span className="font-display text-[14px] text-[#2f2385]">
+                            vs {level.rival.name}
+                          </span>
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
               )}

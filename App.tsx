@@ -12,7 +12,7 @@ import { sfx, isMuted, setMuted, isMusicMuted, setMusicMuted, initAudioOnGesture
 import {
   Mode, Prefs, SavedGame, loadGame, saveGame, loadPrefs, savePrefs, loadStats, recordResult,
   loadProgress, recordGame, RecordOutcome,
-  markPuzzleSolved,
+  markPuzzleSolved, completeTutorialLevel,
 } from './utils/storage';
 import { dailyChallenge, dateKey, currentStreak } from './utils/daily';
 import { themeById, skinById } from './utils/cosmetics';
@@ -145,8 +145,8 @@ const App: React.FC = () => {
   const [view, setView] = useState<'landing' | 'game'>('landing');
   const [showRules, setShowRules] = useState(false);
   const [showPause, setShowPause] = useState(false);
-  // Which menu tab is showing
-  const [homeTab, setHomeTab] = useState<HomeTab>('home');
+  // Which menu tab is showing (invite links open straight to Quick Match)
+  const [homeTab, setHomeTab] = useState<HomeTab>(() => (initialJoinCode ? 'quick' : 'home'));
   // The level whose intro card is open
   const [introLevel, setIntroLevel] = useState<number | null>(null);
   const [showSettings, setShowSettings] = useState(false);
@@ -676,6 +676,8 @@ const App: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, gameState]);
 
+  const tutorialLeveledUpRef = useRef(false);
+
   // Lessons end as soon as their goal is met
   useEffect(() => {
     if (lesson === null || lessonDone || !trackList[lesson].isComplete(gameState)) return;
@@ -701,9 +703,18 @@ const App: React.FC = () => {
         window.setTimeout(() => sfx.unlock(), 200);
         showToast(`🏆 ${achievementTitle(unlocked[0])}`);
       }
+    } else if (lesson === LESSONS.length - 1) {
+      updatePrefs({ tutorialDone: true });
+      const res = completeTutorialLevel();
+      tutorialLeveledUpRef.current = res.ladderUp;
+      setProgress(res.progress);
+      if (res.achieved.length) {
+        window.setTimeout(() => sfx.unlock(), 200);
+        showToast(`🏆 ${achievementTitle(res.achieved[0])}`);
+      }
     }
     setAnnouncement(`${puzzle ? 'Puzzle solved' : 'Lesson complete'}. ${trackList[lesson].success}`);
-  }, [lesson, lessonDone, gameState, trackList, puzzle, dailyKey]);
+  }, [lesson, lessonDone, gameState, trackList, puzzle, dailyKey, updatePrefs]);
 
   useEffect(() => {
     if (puzzleFailed) {
@@ -1001,10 +1012,16 @@ const App: React.FC = () => {
     if (lesson + 1 < trackList.length) startLesson(lesson + 1, track);
   };
 
-  const finishTutorial = (play: boolean) => {
-    updatePrefs({ tutorialDone: true, ...(play ? { mode: 'Easy' as Mode } : {}) });
-    if (play) startGame('Easy', null);
-    else goToMenu();
+  const finishTutorial = (openNext: boolean) => {
+    updatePrefs({ tutorialDone: true });
+    const leveledUp = tutorialLeveledUpRef.current;
+    tutorialLeveledUpRef.current = false;
+    goToMenu();
+    setHomeTab('home');
+    if (openNext || leveledUp) {
+      setLevelUpAnim({ from: 0, to: 1, stars: 3, autoOpenNext: openNext });
+      sfx.levelUp();
+    }
   };
 
   const goToMenu = () => {
@@ -1054,10 +1071,15 @@ const App: React.FC = () => {
           online={lobby}
           onStart={() => startGame(prefs.mode, prefs.timeLimit)}
           onResume={resumeGame}
-          onTutorial={() => startLesson(0)}
           onRules={() => { sfx.tap(); setShowRules(true); }}
           tab={homeTab}
-          onTab={t => { sfx.tap(); setHomeTab(t); }}
+          onTab={t => {
+            sfx.tap();
+            if (homeTab === 'quick' && t !== 'quick' && (online.status === 'hosting' || online.status === 'joining')) {
+              lobby.onCancel();
+            }
+            setHomeTab(t);
+          }}
           levelUpAnim={levelUpAnim}
           onLevelUpDone={() => {
             const doneAnim = levelUpAnim;
@@ -1100,11 +1122,12 @@ const App: React.FC = () => {
         {showRules && <RulesModal onClose={() => setShowRules(false)} onTutorial={() => { setShowRules(false); startLesson(0); }} />}
         {introLevel !== null && (
           <LevelIntro level={getLevel(introLevel)} best={progress.stars[introLevel] ?? 0}
-            resume={saved?.mode === 'Ladder' && saved.ladder === introLevel}
+            resume={introLevel !== 0 && saved?.mode === 'Ladder' && saved.ladder === introLevel}
             onPlay={() => {
               const rung = introLevel;
               setIntroLevel(null);
-              if (saved?.mode === 'Ladder' && saved.ladder === rung) resumeGame();
+              if (rung === 0) startLesson(0, 'tutorial');
+              else if (saved?.mode === 'Ladder' && saved.ladder === rung) resumeGame();
               else startGame('Ladder', null, { rung });
             }}
             onClose={() => setIntroLevel(null)} />
@@ -1305,8 +1328,8 @@ const App: React.FC = () => {
                 <button onClick={nextLesson} className="btn3d btn-green flex-1 py-2.5 rounded-xl font-display text-base">NEXT LESSON</button>
               ) : (
                 <>
-                  <button onClick={() => finishTutorial(true)} className="btn3d btn-green flex-1 py-2.5 rounded-xl font-display text-base">PLAY THE EASY AI</button>
-                  <button onClick={() => finishTutorial(false)} className="btn3d btn-indigo px-4 py-2.5 rounded-xl font-display text-base">MENU</button>
+                  <button onClick={() => finishTutorial(true)} className="btn3d btn-green flex-1 py-2.5 rounded-xl font-display text-base">NEXT: LEVEL 2</button>
+                  <button onClick={() => finishTutorial(false)} className="btn3d btn-indigo px-4 py-2.5 rounded-xl font-display text-base">MAP</button>
                 </>
               )}
             </div>
@@ -1524,11 +1547,12 @@ const App: React.FC = () => {
       {showWeekly && <WeeklyBoard progress={outcome?.progress ?? progress} onClose={() => setShowWeekly(false)} />}
       {introLevel !== null && (
         <LevelIntro level={getLevel(introLevel)} best={progress.stars[introLevel] ?? 0}
-          resume={saved?.mode === 'Ladder' && saved.ladder === introLevel}
+          resume={introLevel !== 0 && saved?.mode === 'Ladder' && saved.ladder === introLevel}
           onPlay={() => {
             const rung = introLevel;
             setIntroLevel(null);
-            if (saved?.mode === 'Ladder' && saved.ladder === rung) resumeGame();
+            if (rung === 0) startLesson(0, 'tutorial');
+            else if (saved?.mode === 'Ladder' && saved.ladder === rung) resumeGame();
             else startGame('Ladder', null, { rung });
           }}
           onClose={() => setIntroLevel(null)} />

@@ -145,6 +145,17 @@ export function markPuzzleSolved(id: string): { progress: Progress; achieved: st
   return { progress: p, achieved };
 }
 
+// Marks Level 1 (the 6-lesson interactive tutorial) as cleared with 3 stars, unlocking Level 2
+export function completeTutorialLevel(): { progress: Progress; ladderUp: boolean; achieved: string[] } {
+  const p = loadProgress();
+  const ladderUp = p.ladder === 0;
+  if (ladderUp) p.ladder = 1;
+  p.stars = { ...p.stars, 0: Math.max(p.stars[0] ?? 0, 3) };
+  const achieved = newAchievements(p);
+  saveProgress(p);
+  return { progress: p, ladderUp, achieved };
+}
+
 export interface GameRecord {
   won: boolean;
   score: number;
