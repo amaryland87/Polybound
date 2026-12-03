@@ -20,7 +20,6 @@ import { publicUrl } from './utils/native';
 import { Miss, startingBoard, startingHand, replay } from './utils/review';
 import { LESSONS, Lesson, lessonState, applyLessonMove } from './utils/lessons';
 import { PUZZLES, puzzleMovesMade } from './utils/puzzles';
-import PuzzlesModal from './components/PuzzlesModal';
 import HintShop from './components/HintShop';
 import { hintBalance, spendHint } from './utils/hints';
 import { myWeek, weekLine } from './utils/weekly';
@@ -684,14 +683,27 @@ const App: React.FC = () => {
     window.setTimeout(() => sfx.gameOver(true), 350);
     if (puzzle) {
       const solved = markPuzzleSolved(puzzle.id);
-      setProgress(solved.progress);
-      if (solved.achieved.length) {
+      let latest = solved.progress;
+      const unlocked = [...solved.achieved];
+      if (dailyKey) {
+        const rec = recordGame({
+          won: true,
+          score: gameState.scores[1],
+          enclosures: gameState.breakdown[1].surround / 2,
+          core: gameState.breakdown[1].core,
+          daily: dailyKey,
+        });
+        latest = rec.progress;
+        unlocked.push(...rec.achieved);
+      }
+      setProgress(latest);
+      if (unlocked.length) {
         window.setTimeout(() => sfx.unlock(), 200);
-        showToast(`🏆 ${achievementTitle(solved.achieved[0])}`);
+        showToast(`🏆 ${achievementTitle(unlocked[0])}`);
       }
     }
     setAnnouncement(`${puzzle ? 'Puzzle solved' : 'Lesson complete'}. ${trackList[lesson].success}`);
-  }, [lesson, lessonDone, gameState, trackList, puzzle]);
+  }, [lesson, lessonDone, gameState, trackList, puzzle, dailyKey]);
 
   useEffect(() => {
     if (puzzleFailed) {
@@ -1054,7 +1066,6 @@ const App: React.FC = () => {
           }}
           pages={{
             locker: <Locker page progress={progress} theme={prefs.theme} skin={prefs.skin} onEquip={updatePrefs} />,
-            puzzles: <PuzzlesModal page solved={progress.puzzles} onPlay={i => startLesson(i, 'puzzles')} />,
             daily: <WeeklyBoard page progress={progress} />,
             awards: <AchievementsModal page progress={progress} />,
           }}
@@ -1062,8 +1073,15 @@ const App: React.FC = () => {
           daily={daily}
           onDaily={() => {
             sfx.tap();
-            if (saved?.mode === 'Daily' && saved.daily === daily.key) resumeGame();
-            else startGame('Daily', null, { day: daily.key });
+            if (daily.puzzle) {
+              const idx = PUZZLES.findIndex(p => p.id === daily.puzzle!.id);
+              startLesson(Math.max(0, idx), 'puzzles');
+              setDailyKey(daily.key);
+            } else if (saved?.mode === 'Daily' && saved.daily === daily.key) {
+              resumeGame();
+            } else {
+              startGame('Daily', null, { day: daily.key });
+            }
           }}
           onLadderPlay={rung => { sfx.tap(); setIntroLevel(rung); }}
           onSettings={() => { sfx.tap(); setShowSettings(true); }}
@@ -1256,7 +1274,7 @@ const App: React.FC = () => {
           aria-live="polite">
           <div className="flex items-center justify-between gap-3 mb-1">
             <h2 className={`font-display text-[17px] leading-none ${lessonDone ? 'text-[#1a8f2a]' : puzzleFailed ? 'text-[#c4102e]' : 'text-[#3b2fae]'}`}>
-              {lessonDone ? (puzzle ? 'Solved!' : 'Nice!') : puzzleFailed ? 'Out of moves' : puzzle ? `Puzzle ${lesson + 1}: ${currentLesson.title}` : currentLesson.title}
+              {lessonDone ? (puzzle ? 'Daily Puzzle Solved!' : 'Nice!') : puzzleFailed ? 'Out of moves' : puzzle ? `Daily Puzzle: ${currentLesson.title}` : currentLesson.title}
             </h2>
             {puzzle ? (
               <span className="shrink-0 px-2 rounded-full font-display text-[13px] leading-[20px] text-white bg-[#5b4fd6]">
@@ -1275,14 +1293,10 @@ const App: React.FC = () => {
           </p>
           {puzzle && (lessonDone || puzzleFailed) && (
             <div className="flex gap-2 mt-2">
-              {lessonDone && lesson + 1 < PUZZLES.length ? (
-                <button onClick={nextLesson} className="btn3d btn-green flex-1 py-2.5 rounded-xl font-display text-base">NEXT PUZZLE</button>
-              ) : (
-                <button onClick={() => startLesson(lesson, 'puzzles')} className="btn3d btn-green flex-1 py-2.5 rounded-xl font-display text-base">
-                  {puzzleFailed ? 'TRY AGAIN' : 'PLAY AGAIN'}
-                </button>
-              )}
-              <button onClick={() => { goToMenu(); setHomeTab('puzzles'); }} className="btn3d btn-indigo px-4 py-2.5 rounded-xl font-display text-base">ALL PUZZLES</button>
+              <button onClick={() => { startLesson(lesson, 'puzzles'); if (daily.puzzle) setDailyKey(daily.key); }} className="btn3d btn-green flex-1 py-2.5 rounded-xl font-display text-base">
+                {puzzleFailed ? 'TRY AGAIN' : 'PLAY AGAIN'}
+              </button>
+              <button onClick={() => { goToMenu(); setHomeTab('daily'); }} className="btn3d btn-indigo px-4 py-2.5 rounded-xl font-display text-base">BACK TO DAILY</button>
             </div>
           )}
           {!puzzle && lessonDone && (

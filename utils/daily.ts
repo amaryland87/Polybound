@@ -5,6 +5,7 @@ import { Piece, Point } from '../types';
 import { PIECES_TEMPLATE } from '../constants';
 import { isInCore } from './gameLogic';
 import { LADDER, Rival } from './ladder';
+import { PUZZLES, Puzzle } from './puzzles';
 
 // Local calendar date as YYYY-MM-DD
 export function dateKey(d: Date = new Date()): string {
@@ -65,6 +66,7 @@ export interface DailyChallenge {
   rocks: Point[];
   rivalIndex: number;
   rival: Rival;
+  puzzle: Puzzle | null; // non-null on Daily Puzzle days (every 3rd day)
 }
 
 export function dailyChallenge(key: string = dateKey()): DailyChallenge {
@@ -120,8 +122,13 @@ export function dailyChallenge(key: string = dateKey()): DailyChallenge {
   ];
   // Keep the tray in the usual small-to-big order
   const pieces = PIECES_TEMPLATE.filter(p => ids.includes(p.id)).map(p => byId(p.id));
+  const num = challengeNumber(key);
+  // Every 3rd day is a tactical Daily Puzzle instead of a Daily Mini match
+  const puzzle = num % 3 === 0
+    ? PUZZLES[((Math.floor(num / 3) % PUZZLES.length) + PUZZLES.length) % PUZZLES.length]
+    : null;
 
-  return { key, number: challengeNumber(key), size: n, pieces, rocks, rivalIndex, rival: LADDER[rivalIndex] };
+  return { key, number: num, size: n, pieces, rocks, rivalIndex, rival: LADDER[rivalIndex], puzzle };
 }
 
 // Days in a row with a win, counting back from today (or yesterday, if today isn't won yet)
