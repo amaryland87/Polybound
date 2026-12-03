@@ -4,6 +4,7 @@
 import { GameState } from '../types';
 import { unlockedIds } from './cosmetics';
 import { achievedIds } from './achievements';
+import type { BoosterId } from './boosters';
 
 export type Mode = 'PvP' | 'Easy' | 'Medium' | 'Hard' | 'Online' | 'Ladder' | 'Daily';
 export const ALL_MODES: Mode[] = ['PvP', 'Easy', 'Medium', 'Hard', 'Online', 'Ladder', 'Daily'];
@@ -14,6 +15,7 @@ export interface SavedGame {
   undo: GameState[];
   ladder?: number; // rung of a ladder game
   daily?: string;  // date key of a daily challenge
+  usedBoosters?: BoosterId[];
 }
 
 export interface Record3 {
@@ -172,6 +174,7 @@ export interface RecordOutcome {
   achieved: string[];   // achievements reached by this game
   ladderUp: boolean;    // cleared the next level for the first time
   dailyFirstWin: boolean;
+  firstThreeStar: boolean; // earned 3 stars on this level for the first time
 }
 
 // Folds a finished game into the player's progress and reports anything new
@@ -190,6 +193,7 @@ export function recordGame(g: GameRecord): RecordOutcome {
   // A level counts as cleared when it earned at least one star (won, with its goal met)
   const cleared = g.ladder !== undefined && (g.levelStars ?? (g.won ? 1 : 0)) > 0;
   const ladderUp = cleared && g.ladder === before.ladder;
+  const firstThreeStar = cleared && g.ladder !== undefined && (g.levelStars ?? 0) >= 3 && (before.stars[g.ladder] ?? 0) < 3;
   if (ladderUp) p.ladder = before.ladder + 1;
   if (cleared && g.ladder !== undefined) {
     p.stars = { ...before.stars, [g.ladder]: Math.max(before.stars[g.ladder] ?? 0, g.levelStars ?? 1) };
@@ -209,5 +213,5 @@ export function recordGame(g: GameRecord): RecordOutcome {
   p.seen = [...before.seen, ...unlocked];
   const achieved = newAchievements(p);
   saveProgress(p);
-  return { progress: p, unlocked, achieved, ladderUp, dailyFirstWin };
+  return { progress: p, unlocked, achieved, ladderUp, dailyFirstWin, firstThreeStar };
 }

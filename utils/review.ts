@@ -23,8 +23,7 @@ export const startingBoard = (board: Board): Board => board.map(row => row.map(v
 export function startingHand(state: GameState, player: Player): Piece[] {
   const left = player === 1 ? state.player1Pieces : state.player2Pieces;
   const placed = state.placedHistory.filter(p => p.playerId === player)
-    .map(p => PIECES_TEMPLATE.find(t => t.id === p.id))
-    .filter((p): p is Piece => !!p);
+    .map(p => PIECES_TEMPLATE.find(t => t.id === p.id) ?? { id: p.id, size: p.shape.length, shape: p.shape });
   return [...left, ...placed];
 }
 

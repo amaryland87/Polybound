@@ -26,6 +26,7 @@ export interface SummaryProps {
   share: (() => string) | null; // daily share text
   onWeekly?: () => void;        // open the daily week's leaderboard
   levelStars?: number | null;   // stars earned on a level (null outside levels)
+  boosterReward?: string | null; // boosters awarded from this game
   dailyKey: string | null;
   onMenu: () => void;
   onPeek: () => void;
@@ -162,7 +163,7 @@ const Summary: React.FC<SummaryProps> = props => {
         <div className="relative z-10 panel rounded-[28px] p-4 text-left">
 
         {/* Rewards first: the reason to keep playing */}
-        {(outcome?.dailyFirstWin || props.rewardLine || (outcome && (outcome.unlocked.length > 0 || outcome.achieved.length > 0))) && (
+        {(outcome?.dailyFirstWin || props.rewardLine || props.boosterReward || (outcome && (outcome.unlocked.length > 0 || outcome.achieved.length > 0))) && (
           <div className="space-y-2.5 mb-4">
             {outcome?.dailyFirstWin && (
               <div className="reward-pop flex items-center justify-center gap-2 rounded-2xl py-2 font-display text-lg text-white bg-gradient-to-b from-[#ffc062] to-[#ff7416] shadow-[0_4px_0_#b5430a]" style={{ textShadow: '0 2px 0 rgba(0,0,0,0.2)' }}>
@@ -171,6 +172,11 @@ const Summary: React.FC<SummaryProps> = props => {
             )}
             {props.rewardLine && (
               <div className="reward-pop rounded-2xl py-2 px-3 text-[15px] text-white font-display text-center bg-gradient-to-b from-[#c29cff] to-[#8152ff] shadow-[0_4px_0_#4c24b8]">{props.rewardLine}</div>
+            )}
+            {props.boosterReward && (
+              <div className="reward-pop rounded-2xl py-2 px-3 text-[13px] font-bold text-white text-center bg-gradient-to-b from-[#ff9ed8] to-[#f23d9b] shadow-[0_4px_0_#a81965]" style={{ animationDelay: '0.35s' }}>
+                <span className="font-display text-[15px]">🎁 BOOSTER REWARD!</span> {props.boosterReward}
+              </div>
             )}
             {outcome?.unlocked.map((id, i) => (
               <div key={id} className="reward-pop rounded-2xl py-2 px-3 text-[13px] font-bold text-[#6e3b00] text-center bg-gradient-to-b from-[#fff071] to-[#ffbe0b] shadow-[0_4px_0_#c27a00]" style={{ animationDelay: `${0.5 + i * 0.15}s` }}>

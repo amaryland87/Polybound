@@ -2,6 +2,7 @@ import React from 'react';
 import Modal from './Modal';
 import { Level, WORLDS, goalText, levelModifiers } from '../utils/levels';
 import { LESSONS } from '../utils/lessons';
+import { BOOSTERS, BoosterInventory } from '../utils/boosters';
 
 const Star: React.FC<{ on: boolean; size?: number }> = ({ on, size = 18 }) => (
   <svg viewBox="0 0 20 20" width={size} height={size} aria-hidden>
@@ -17,7 +18,14 @@ export const Stars: React.FC<{ n: number; size?: number; className?: string }> =
 );
 
 // The card shown before a level: who you face, what's in the way, the goal and the star targets
-const LevelIntro: React.FC<{ level: Level; best: number; resume: boolean; onPlay: () => void; onClose: () => void }> = ({ level, best, resume, onPlay, onClose }) => {
+const LevelIntro: React.FC<{
+  level: Level;
+  best: number;
+  resume: boolean;
+  boosters?: BoosterInventory;
+  onPlay: () => void;
+  onClose: () => void;
+}> = ({ level, best, resume, boosters, onPlay, onClose }) => {
   const world = WORLDS[level.world];
   const r = level.rival;
 
@@ -104,7 +112,7 @@ const LevelIntro: React.FC<{ level: Level; best: number; resume: boolean; onPlay
         ))}
       </ul>
 
-      <div className="grid grid-cols-3 gap-2 mb-4 text-center">
+      <div className="grid grid-cols-3 gap-2 mb-3 text-center">
         {[['Win', 1], [`Win by ${level.stars[0]}+`, 2], [`Win by ${level.stars[1]}+`, 3]].map(([label, n]) => (
           <div key={n} className="rounded-xl bg-[#1b1250]/40 py-2">
             <Stars n={n as number} size={13} />
@@ -112,6 +120,22 @@ const LevelIntro: React.FC<{ level: Level; best: number; resume: boolean; onPlay
           </div>
         ))}
       </div>
+
+      {boosters && (
+        <div className="flex items-center justify-center gap-2 mb-4 px-2 py-1.5 rounded-2xl bg-[#1b1250]/35">
+          <span className="text-[11px] font-extrabold text-slate-200">Boosters:</span>
+          {BOOSTERS.map(b => (
+            <span
+              key={b.id}
+              title={`${b.name}: ${b.detail}`}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/15 text-white font-display text-[12px]"
+            >
+              <span aria-hidden>{b.icon}</span>
+              <span>{boosters[b.id]}</span>
+            </span>
+          ))}
+        </div>
+      )}
 
       <button onClick={onPlay} className="btn3d btn-green shine w-full py-3.5 rounded-2xl font-display text-3xl">{resume ? 'RESUME' : 'PLAY!'}</button>
     </Modal>
