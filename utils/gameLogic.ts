@@ -85,12 +85,31 @@ export const hasPlaced = (history: PlacedPiece[], player: Player) => history.som
 
 export const startRow = (player: Player, n: number = BOARD_SIZE) => (player === 1 ? n - 1 : 0);
 
+// Board squares a player owns through a piece's bridge squares, as "x,y". These never count as a
+// corner connection for later pieces.
+export function bridgedSquares(history: PlacedPiece[], board: Board): Set<string> {
+  const out = new Set<string>();
+  for (const piece of history) {
+    for (const c of piece.shape) {
+      if (!c.bridge) continue;
+      const x = c.x + piece.origin.x, y = c.y + piece.origin.y;
+      if (board[y]?.[x] === piece.playerId) out.add(`${x},${y}`);
+    }
+  }
+  return out;
+}
+
+// A corner link: a square of the player's that isn't one of their bridge squares
+const linksAt = (x: number, y: number, player: Player, board: Board, bridged: Set<string>) =>
+  inBounds(x, y, board.length) && board[y][x] === player && !bridged.has(`${x},${y}`);
+
 export function isValidMove(
   shape: Cell[],
   origin: Point,
   player: Player,
   board: Board,
-  isFirstMove: boolean
+  isFirstMove: boolean,
+  bridged: Set<string> = new Set()
 ): boolean {
   let touchesCorner = false;
   let touchesStartingEdge = false;
@@ -105,7 +124,8 @@ export function isValidMove(
     const occupant = board[y][x];
     if (cell.bridge ? occupant === player : occupant !== null) return false;
 
-    if (isFirstMove && y === home) touchesStartingEdge = true;
+    // Only solid squares can start on the home row
+    if (isFirstMove && y === home && !cell.bridge) touchesStartingEdge = true;
 
     for (const [dx, dy] of ORTHO) {
       const nx = x + dx, ny = y + dy;
@@ -114,15 +134,9 @@ export function isValidMove(
         return false;
       }
     }
-    // Only solid squares can link to your own pieces at a corner; bridge squares never connect
-    if (!touchesCorner && !cell.bridge) {
-      for (const [dx, dy] of DIAG) {
-        const nx = x + dx, ny = y + dy;
-        if (inBounds(nx, ny, board.length) && board[ny][nx] === player) {
-          touchesCorner = true;
-          break;
-        }
-      }
+    // Only solid squares link at a corner, and only to your solid squares: bridge squares never connect
+    if (!touchesCorner && !cell.bridge && DIAG.some(([dx, dy]) => linksAt(x + dx, y + dy, player, board, bridged))) {
+      touchesCorner = true;
     }
   }
 
@@ -136,6 +150,7 @@ export interface Move {
 
 export function findAllValidMoves(player: Player, pieces: Piece[], board: Board, history: PlacedPiece[]): Move[] {
   const isFirstMove = !hasPlaced(history, player);
+  const bridged = bridgedSquares(history, board);
   const moves: Move[] = [];
   for (const piece of pieces) {
     for (const shape of getOrientations(piece.shape)) {
@@ -143,7 +158,7 @@ export function findAllValidMoves(player: Player, pieces: Piece[], board: Board,
       const h = Math.max(...shape.map(p => p.y));
       for (let y = 0; y + h < board.length; y++) {
         for (let x = 0; x + w < board.length; x++) {
-          if (isValidMove(shape, { x, y }, player, board, isFirstMove)) {
+          if (isValidMove(shape, { x, y }, player, board, isFirstMove, bridged)) {
             moves.push({ piece: { ...piece, shape }, origin: { x, y } });
           }
         }
@@ -155,10 +170,11 @@ export function findAllValidMoves(player: Player, pieces: Piece[], board: Board,
 
 export function canPlacePiece(player: Player, piece: Piece, board: Board, history: PlacedPiece[]): boolean {
   const isFirstMove = !hasPlaced(history, player);
+  const bridged = bridgedSquares(history, board);
   for (const shape of getOrientations(piece.shape)) {
     for (let y = 0; y < board.length; y++) {
       for (let x = 0; x < board.length; x++) {
-        if (isValidMove(shape, { x, y }, player, board, isFirstMove)) return true;
+        if (isValidMove(shape, { x, y }, player, board, isFirstMove, bridged)) return true;
       }
     }
   }
@@ -177,6 +193,7 @@ export function getAnchors(player: Player, board: Board, history: PlacedPiece[])
     for (let x = 0; x < board.length; x++) if (board[y][x] === null) anchors.push({ x, y });
     return anchors;
   }
+  const bridged = bridgedSquares(history, board);
   for (let y = 0; y < board.length; y++) {
     for (let x = 0; x < board.length; x++) {
       if (board[y][x] !== null) continue;
@@ -189,7 +206,7 @@ export function getAnchors(player: Player, board: Board, history: PlacedPiece[])
         }
       }
       if (blocked) continue;
-      if (DIAG.some(([dx, dy]) => inBounds(x + dx, y + dy, board.length) && board[y + dy][x + dx] === player)) {
+      if (DIAG.some(([dx, dy]) => linksAt(x + dx, y + dy, player, board, bridged))) {
         anchors.push({ x, y });
       }
     }
@@ -376,7 +393,9 @@ export type InvalidReason =
   | { kind: 'homeRow' }
   | { kind: 'noCorner' };
 
-export function explainInvalid(shape: Cell[], origin: Point, player: Player, board: Board, isFirstMove: boolean): InvalidReason | null {
+export function explainInvalid(
+  shape: Cell[], origin: Point, player: Player, board: Board, isFirstMove: boolean, bridged: Set<string> = new Set()
+): InvalidReason | null {
   const cells = shape.map(c => ({ x: c.x + origin.x, y: c.y + origin.y, bridge: c.bridge }));
   if (cells.some(c => !inBounds(c.x, c.y, board.length))) return { kind: 'offboard' };
   const bridgeOwn = cells.filter(c => c.bridge && board[c.y][c.x] === player);
@@ -395,7 +414,7 @@ export function explainInvalid(shape: Cell[], origin: Point, player: Player, boa
   if (edges.length) {
     return { kind: 'ownEdge', edges, nearCore: edges.some(([a, b]) => isInCore(a.x, a.y, board.length) || isInCore(b.x, b.y, board.length)) };
   }
-  if (isValidMove(shape, origin, player, board, isFirstMove)) return null;
+  if (isValidMove(shape, origin, player, board, isFirstMove, bridged)) return null;
   return isFirstMove ? { kind: 'homeRow' } : { kind: 'noCorner' };
 }
 

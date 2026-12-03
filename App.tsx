@@ -4,7 +4,7 @@ import { PLAYER_COLORS } from './constants';
 import {
   rotatePiece, flipPiece, normalizeShape, isValidMove, applyMove, createInitialState, finishGame,
   canPlacePiece, getAnchors, hasPlaced, opponentOf, clampOrigin, originAround, pivotOf, ownedCells, isInCore, withScores,
-  explainInvalid, moveGain, enclosureThreats, InvalidReason,
+  explainInvalid, moveGain, bridgedSquares, enclosureThreats, InvalidReason,
 } from './utils/gameLogic';
 import { AIDifficulty, AIProfile, AI_PROFILES } from './utils/aiLogic';
 import { requestAIMove, requestReview } from './utils/aiClient';
@@ -49,8 +49,8 @@ function invalidText(r: InvalidReason): string {
     case 'occupied': return r.rock ? 'Blocked by a rock' : 'Those squares are taken';
     case 'bridgeOwn': return "Bridges can't hop your own squares";
     case 'ownEdge': return r.nearCore ? 'Side by side only when both squares are in the Core' : "Can't share a side with your own piece";
-    case 'homeRow': return 'First piece must touch your home row';
-    case 'noCorner': return 'Must touch your pieces corner to corner';
+    case 'homeRow': return 'First piece must touch your home row with a solid square';
+    case 'noCorner': return 'Must touch your solid squares corner to corner';
   }
 }
 
@@ -190,14 +190,15 @@ const App: React.FC = () => {
     [selectedPiece, pivot, gameState.board.length]
   );
 
+  const bridged = useMemo(() => bridgedSquares(gameState.placedHistory, gameState.board), [gameState.placedHistory, gameState.board]);
   const currentMoveIsValid = !!(selectedPiece && previewOrigin && humanCanAct &&
-    isValidMove(selectedPiece.shape, previewOrigin, gameState.currentPlayer, gameState.board, isFirstMove));
+    isValidMove(selectedPiece.shape, previewOrigin, gameState.currentPlayer, gameState.board, isFirstMove, bridged));
 
   // Why the preview doesn't fit, or what it would score if it does
   const invalidReason = useMemo(() => {
     if (!selectedPiece || !previewOrigin || !humanCanAct || currentMoveIsValid) return null;
-    return explainInvalid(selectedPiece.shape, previewOrigin, gameState.currentPlayer, gameState.board, isFirstMove);
-  }, [selectedPiece, previewOrigin, humanCanAct, currentMoveIsValid, gameState.currentPlayer, gameState.board, isFirstMove]);
+    return explainInvalid(selectedPiece.shape, previewOrigin, gameState.currentPlayer, gameState.board, isFirstMove, bridged);
+  }, [selectedPiece, previewOrigin, humanCanAct, currentMoveIsValid, gameState.currentPlayer, gameState.board, isFirstMove, bridged]);
   const previewGain = useMemo(
     () => (currentMoveIsValid && selectedPiece && previewOrigin ? moveGain(gameState, selectedPiece, previewOrigin) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -710,7 +711,7 @@ const App: React.FC = () => {
       for (let y = 0; y < n; y++) {
         for (let x = 0; x < n; x++) {
           const origin = { x, y };
-          if (isValidMove(shape, origin, gameState.currentPlayer, gameState.board, isFirstMove)) {
+          if (isValidMove(shape, origin, gameState.currentPlayer, gameState.board, isFirstMove, bridged)) {
             setPlacement(pivotOf(shape, origin));
             return;
           }
@@ -721,7 +722,7 @@ const App: React.FC = () => {
     }
     const origin = clampOrigin(selectedPiece.shape, { x: previewOrigin.x + dx, y: previewOrigin.y + dy }, gameState.board.length);
     setPlacement(pivotOf(selectedPiece.shape, origin));
-  }, [selectedPiece, previewOrigin, humanCanAct, anchors, gameState.currentPlayer, gameState.board, isFirstMove]);
+  }, [selectedPiece, previewOrigin, humanCanAct, anchors, gameState.currentPlayer, gameState.board, isFirstMove, bridged]);
 
   const canUndo = !inLesson && !isOnline && humanCanAct && undoStack.length > 0;
   const handleUndo = useCallback(() => {

@@ -1,7 +1,7 @@
 // Messages exchanged between two browsers in an online game. Both sides run the same rules engine
 // and apply each other's moves, so a move is only accepted when it is legal on the local board too.
 import { Cell, GameState, Player, Point } from '../types';
-import { applyMove, getOrientations, hasPlaced, isValidMove, normalizeShape, shapeKey } from './gameLogic';
+import { applyMove, bridgedSquares, getOrientations, hasPlaced, isValidMove, normalizeShape, shapeKey } from './gameLogic';
 
 export const PROTOCOL_VERSION = 1;
 
@@ -51,7 +51,7 @@ export function applyRemoteMove(state: GameState, msg: Extract<NetMessage, { t: 
   if (!piece || msg.shape.length !== piece.shape.length) return null;
   const wanted = shapeKey(normalizeShape(msg.shape));
   const shape = getOrientations(piece.shape).find(o => shapeKey(o) === wanted);
-  if (!shape || !isValidMove(shape, msg.origin, remote, state.board, !hasPlaced(state.placedHistory, remote))) return null;
+  if (!shape || !isValidMove(shape, msg.origin, remote, state.board, !hasPlaced(state.placedHistory, remote), bridgedSquares(state.placedHistory, state.board))) return null;
   const next = applyMove(state, { ...piece, shape }, msg.origin);
   if (state.timeLimit === null) return next;
   return { ...next, timers: { ...next.timers, [remote]: Math.max(0, Math.min(msg.clock, state.timeLimit)) } };

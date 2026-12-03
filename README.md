@@ -16,7 +16,7 @@ Other scripts: `npm test` runs the unit tests (Vitest), `npm run typecheck` runs
 - Your first piece must touch your home row (Crimson: bottom, Cobalt: top).
 - Each new piece must touch your own pieces corner to corner, never side by side.
 - **The Core** (the gold 4×4 in the middle) is worth double, and it's the only place your pieces can sit side by side: two of your squares may share a side only when *both* are inside it. Each piece still needs a corner touch.
-- **Bridge pieces** have dashed squares that can hop over opponent squares (and rocks) without capturing them.
+- **Bridge pieces** have dashed squares that can hop over opponent squares (and rocks) without capturing them. Bridge squares never connect: only solid squares can touch your home row or link corner to corner, and later pieces can't link to a bridge square.
 - **Rocks** appear on daily challenge boards. Nobody can place on them, and they count as walls for enclosing.
 - A player with no legal move is skipped. The game ends when neither player can move, when someone resigns, or when a clock runs out.
 - Scoring: +1 per square you place, +1 more per square in the Core, +2 for each opponent piece that ends up enclosed (every edge touching a square, a rock or the board edge, whoever closed the last gap), and +3 for placing every piece.
