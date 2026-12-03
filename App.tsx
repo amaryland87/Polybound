@@ -1026,8 +1026,9 @@ const App: React.FC = () => {
   const liveRegion = <div className="sr-only" role="status" aria-live="polite">{announcement}</div>;
 
   if (view === 'landing') {
+    const fullBleed = homeTab === 'home';
     return (
-      <div className="screen landing-screen flex flex-col items-center px-4 py-4 shorter:py-2 sm:p-6">
+      <div className={`screen landing-screen flex flex-col items-center ${fullBleed ? 'p-0 sm:py-4 sm:px-4' : 'px-4 py-4 shorter:py-2 sm:p-6'}`}>
         {background}
         <Landing
           prefs={prefs}
