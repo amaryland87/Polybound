@@ -33,9 +33,8 @@ import { NetMessage, applyRemoteMove } from './utils/netProtocol';
 import Board, { BoardEffect, cellFromPoint, TOUCH_LIFT } from './components/Board';
 import PieceTray, { PieceGlyph } from './components/PieceTray';
 import RulesModal from './components/RulesModal';
-import Landing, { OnlineLobby, modeLabel, recordText } from './components/Landing';
+import Landing, { HomeTab, OnlineLobby, modeLabel, recordText } from './components/Landing';
 import Summary from './components/Summary';
-import LadderModal from './components/LadderModal';
 import Locker from './components/Locker';
 import SettingsModal from './components/SettingsModal';
 import PauseModal from './components/PauseModal';
@@ -111,8 +110,8 @@ const App: React.FC = () => {
   const [view, setView] = useState<'landing' | 'game'>('landing');
   const [showRules, setShowRules] = useState(false);
   const [showPause, setShowPause] = useState(false);
-  const [showLadder, setShowLadder] = useState(false);
-  const [showLocker, setShowLocker] = useState(false);
+  // Which menu tab is showing
+  const [homeTab, setHomeTab] = useState<HomeTab>('home');
   const [showSettings, setShowSettings] = useState(false);
   const [progress, setProgress] = useState(loadProgress);
   // Today's challenge; refreshed whenever the menu is shown so a new day brings a new board
@@ -132,11 +131,9 @@ const App: React.FC = () => {
   const [lessonDone, setLessonDone] = useState(false);
   // Lessons run either the tutorial or a puzzle
   const [track, setTrack] = useState<'tutorial' | 'puzzles'>('tutorial');
-  const [showPuzzles, setShowPuzzles] = useState(false);
   const [hints, setHints] = useState(hintBalance);
   const [showShop, setShowShop] = useState(false);
   const [showWeekly, setShowWeekly] = useState(false);
-  const [showAwards, setShowAwards] = useState(false);
   // The in-app "Reduce motion" setting works through a class on <html>; the CSS also follows the device setting
   useEffect(() => {
     document.documentElement.classList.toggle('reduce-motion', prefs.reduceMotion);
@@ -896,7 +893,6 @@ const App: React.FC = () => {
       challenge ? { size: challenge.size, pieces: challenge.pieces } : {}));
     announceFirst.current = true;
     setUndoStack([]);
-    setShowLadder(false);
     setView('game');
   };
 
@@ -944,6 +940,7 @@ const App: React.FC = () => {
     setSaved(loadGame());
     setDaily(dailyChallenge());
     setProgress(loadProgress());
+    setHomeTab('home');
     setView('landing');
   };
 
@@ -979,18 +976,25 @@ const App: React.FC = () => {
           onStart={() => startGame(prefs.mode, prefs.timeLimit)}
           onResume={resumeGame}
           onTutorial={() => startLesson(0)}
-          onPuzzles={() => setShowPuzzles(true)}
-          onWeekly={() => setShowWeekly(true)}
-          onAwards={() => setShowAwards(true)}
           onRules={() => setShowRules(true)}
+          tab={homeTab}
+          onTab={setHomeTab}
+          pages={{
+            locker: <Locker page progress={progress} theme={prefs.theme} skin={prefs.skin} onEquip={updatePrefs} />,
+            puzzles: <PuzzlesModal page solved={progress.puzzles} onPlay={i => startLesson(i, 'puzzles')} />,
+            daily: <WeeklyBoard page progress={progress} />,
+            awards: <AchievementsModal page progress={progress} />,
+          }}
           progress={progress}
           daily={daily}
           onDaily={() => {
             if (saved?.mode === 'Daily' && saved.daily === daily.key) resumeGame();
             else startGame('Daily', null, { day: daily.key });
           }}
-          onLadder={() => setShowLadder(true)}
-          onLocker={() => setShowLocker(true)}
+          onLadderPlay={rung => {
+            if (saved?.mode === 'Ladder' && saved.ladder === rung) resumeGame();
+            else startGame('Ladder', null, { rung });
+          }}
           onSettings={() => setShowSettings(true)}
         />
         {showSettings && (
@@ -1000,27 +1004,10 @@ const App: React.FC = () => {
             calm={prefs.reduceMotion} onCalm={on => updatePrefs({ reduceMotion: on })}
             onTutorial={() => { setShowSettings(false); startLesson(0); }}
             onRules={() => { setShowSettings(false); setShowRules(true); }}
-            onLocker={() => { setShowSettings(false); setShowLocker(true); }}
+            onLocker={() => { setShowSettings(false); setHomeTab('locker'); }}
             onClose={() => setShowSettings(false)} />
         )}
         {showRules && <RulesModal onClose={() => setShowRules(false)} onTutorial={() => { setShowRules(false); startLesson(0); }} />}
-        {showWeekly && <WeeklyBoard progress={progress} onClose={() => setShowWeekly(false)} />}
-        {showAwards && <AchievementsModal progress={progress} onClose={() => setShowAwards(false)} />}
-        {showPuzzles && (
-          <PuzzlesModal solved={progress.puzzles} onClose={() => setShowPuzzles(false)}
-            onPlay={i => { setShowPuzzles(false); startLesson(i, 'puzzles'); }} />
-        )}
-        {showLadder && (
-          <LadderModal beaten={progress.ladder} onClose={() => setShowLadder(false)}
-            onPlay={rung => {
-              if (saved?.mode === 'Ladder' && saved.ladder === rung) resumeGame();
-              else startGame('Ladder', null, { rung });
-              setShowLadder(false);
-            }} />
-        )}
-        {showLocker && (
-          <Locker progress={progress} theme={prefs.theme} skin={prefs.skin} onEquip={updatePrefs} onClose={() => setShowLocker(false)} />
-        )}
         {liveRegion}
       </div>
     );
@@ -1184,7 +1171,7 @@ const App: React.FC = () => {
                   {puzzleFailed ? 'TRY AGAIN' : 'PLAY AGAIN'}
                 </button>
               )}
-              <button onClick={() => { goToMenu(); setShowPuzzles(true); }} className="btn3d btn-indigo px-4 py-2.5 rounded-xl font-display text-base">ALL PUZZLES</button>
+              <button onClick={() => { goToMenu(); setHomeTab('puzzles'); }} className="btn3d btn-indigo px-4 py-2.5 rounded-xl font-display text-base">ALL PUZZLES</button>
             </div>
           )}
           {!puzzle && lessonDone && (

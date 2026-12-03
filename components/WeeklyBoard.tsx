@@ -6,7 +6,7 @@ import { addFriendScores, loadFriends, parseShared, saveFriends, weeklyBoard } f
 const DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 // This week's daily challenge scores for you and the friends whose results you've pasted in
-const WeeklyBoard: React.FC<{ progress: Progress; onClose: () => void }> = ({ progress, onClose }) => {
+const WeeklyBoard: React.FC<{ progress: Progress; onClose?: () => void; page?: boolean }> = ({ progress, onClose, page }) => {
   const [friends, setFriends] = useState(loadFriends);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
@@ -42,7 +42,7 @@ const WeeklyBoard: React.FC<{ progress: Progress; onClose: () => void }> = ({ pr
   };
 
   return (
-    <Modal title="This Week" onClose={onClose}>
+    <Modal title="This Week" onClose={onClose} page={page}>
       <p className="text-[13px] text-slate-200 mb-3 text-center">Best daily score each day, Monday to Sunday. Everyone plays the same boards.</p>
       <div className="overflow-x-auto -mx-1 px-1">
         <table className="w-full text-[13px] font-bold text-white border-separate border-spacing-y-1.5">

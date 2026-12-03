@@ -3,8 +3,8 @@ import { PUZZLES } from '../utils/puzzles';
 import Modal from './Modal';
 
 // The puzzle list. Every puzzle is open; solved ones get a tick.
-const PuzzlesModal: React.FC<{ solved: string[]; onPlay: (index: number) => void; onClose: () => void }> = ({ solved, onPlay, onClose }) => (
-  <Modal title="Puzzles" onClose={onClose}>
+const PuzzlesModal: React.FC<{ solved: string[]; onPlay: (index: number) => void; onClose?: () => void; page?: boolean }> = ({ solved, onPlay, onClose, page }) => (
+  <Modal title="Puzzles" onClose={onClose} page={page}>
     <p className="text-[13px] text-slate-200 mb-4 text-center">Reach the goal within the moves allowed. Cobalt doesn't reply.</p>
     <ol className="space-y-3">
       {PUZZLES.map((p, i) => {

@@ -1,8 +1,9 @@
 import React, { useEffect, useRef } from 'react';
 
-// Dialog shell: focuses itself while open, closes on Escape or a click outside, then hands focus back
-const Modal: React.FC<{ title: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode }> = ({
-  title, onClose, children, footer,
+// Dialog shell: focuses itself while open, closes on Escape or a click outside, then hands focus back.
+// With `page`, the same panel renders in place as a full tab page on the menu, with no overlay or close button.
+const Modal: React.FC<{ title: string; onClose?: () => void; children: React.ReactNode; footer?: React.ReactNode; page?: boolean }> = ({
+  title, onClose = () => {}, children, footer, page = false,
 }) => {
   const closeRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
@@ -10,6 +11,7 @@ const Modal: React.FC<{ title: string; onClose: () => void; children: React.Reac
   const id = `modal-${title.replace(/\W+/g, '-').toLowerCase()}`;
 
   useEffect(() => {
+    if (page) return;
     const previous = document.activeElement as HTMLElement | null;
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
@@ -23,7 +25,22 @@ const Modal: React.FC<{ title: string; onClose: () => void; children: React.Reac
       window.removeEventListener('keydown', onKey, true);
       previous?.focus();
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  if (page) {
+    return (
+      <section aria-labelledby={id} className="relative w-full max-w-lg mx-auto panel rounded-[28px] mt-6 text-left rise-in">
+        <div className="absolute -top-5 left-1/2 -translate-x-1/2 z-10">
+          <h2 id={id} className="ribbon font-display text-2xl text-white txt-pop whitespace-nowrap">{title}</h2>
+        </div>
+        <div className="p-5 pt-9 sm:p-6 sm:pt-10">
+          {children}
+          {footer}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 pt-8 bg-[#1c1552]/70 backdrop-blur-sm fade-in" onClick={onClose}>
