@@ -2,7 +2,7 @@ import React from 'react';
 import { Mode, Prefs, Progress, SavedGame, Stats } from '../utils/storage';
 import { DailyChallenge, currentStreak } from '../utils/daily';
 import { ACHIEVEMENTS, isAchieved } from '../utils/achievements';
-import { LEVEL_COUNT, WORLDS, getLevel } from '../utils/levels';
+import { LEVEL_COUNT, WORLDS } from '../utils/levels';
 import LevelMap, { LevelUpAnim } from './LevelMap';
 import { WorldRibbon } from './MapScenery';
 import { CODE_LENGTH, normalizeCode } from '../utils/online';
@@ -46,7 +46,7 @@ export interface OnlineLobby {
   onCancel: () => void;
 }
 
-export type HomeTab = 'locker' | 'home' | 'daily' | 'awards';
+export type HomeTab = 'locker' | 'quick' | 'home' | 'daily' | 'awards';
 
 interface LandingProps {
   prefs: Prefs;
@@ -56,7 +56,6 @@ interface LandingProps {
   online: OnlineLobby;
   onStart: () => void;
   onResume: () => void;
-  onTutorial: () => void;
   onRules: () => void;
   onSettings: () => void;
   progress: Progress;
@@ -68,7 +67,7 @@ interface LandingProps {
   levelUpAnim?: LevelUpAnim | null;
   onLevelUpDone?: () => void;
   // The other tabs' pages, built by the app (they need its state)
-  pages: Record<Exclude<HomeTab, 'home'>, React.ReactNode>;
+  pages: Record<Exclude<HomeTab, 'home' | 'quick'>, React.ReactNode>;
 }
 
 const sectionLabel = 'font-display text-[15px] text-white txt-soft';
@@ -82,6 +81,7 @@ export function recordText(mode: Mode, stats: Stats): string | null {
 
 const I = {
   play: <path d="M7 4.5v11a1 1 0 001.5.86l9-5.5a1 1 0 000-1.72l-9-5.5A1 1 0 007 4.5z" />,
+  bolt: <path d="M11.3 1.7a.75.75 0 01.7.75V8h4.25a.75.75 0 01.6 1.2l-7.5 10a.75.75 0 01-1.35-.45V12H3.75a.75.75 0 01-.6-1.2l7.5-10a.75.75 0 01.65-.1z" />,
   calendar: <path fillRule="evenodd" d="M6 2a1 1 0 011 1v1h6V3a1 1 0 112 0v1h1a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2V6a2 2 0 012-2h1V3a1 1 0 011-1zM4 8v8h12V8H4z" clipRule="evenodd" />,
   trophy: <path fillRule="evenodd" d="M5 2h10v1h2.5a.5.5 0 01.5.5V6a4 4 0 01-3.6 4A5 5 0 0111 12.9V15h2.5a1 1 0 011 1v2h-9v-2a1 1 0 011-1H9v-2.1A5 5 0 015.6 10 4 4 0 012 6V3.5a.5.5 0 01.5-.5H5V2zm0 3H4v1a2 2 0 001.2 1.8A5 5 0 015 7V5zm10 0v2c0 .3 0 .5-.2.8A2 2 0 0016 6V5h-1z" clipRule="evenodd" />,
   medal: <path d="M6 2h3l1 3 1-3h3l-2.4 5.2A5 5 0 1110 7c-.4 0-.9 0-1.3.2L6 2zm4 7a3 3 0 100 6 3 3 0 000-6z" />,
@@ -166,30 +166,22 @@ const Gear = (
   </svg>
 );
 
-const Back = (
-  <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" viewBox="0 0 20 20" fill="currentColor" aria-hidden>
-    <path fillRule="evenodd" d="M9.707 16.707a1 1 0 01-1.414 0l-6-6a1 1 0 010-1.414l6-6a1 1 0 011.414 1.414L5.414 9H17a1 1 0 110 2H5.414l4.293 4.293a1 1 0 010 1.414z" clipRule="evenodd" />
-  </svg>
-);
-
 const choice = (on: boolean) => `btn3d rounded-2xl text-left ${on ? 'btn-yellow' : 'btn-indigo'}`;
 
-// Step two of "New game": pick the opponent and the clock, then start (or open an online room)
+// Quick Match tab: pick the opponent and the clock, then start (or open an online room)
 const Setup: React.FC<{
   prefs: Prefs;
   onPrefs: (patch: Partial<Prefs>) => void;
   stats: Stats;
   online: OnlineLobby;
   onStart: () => void;
-  onBack: () => void;
-}> = ({ prefs, onPrefs, stats, online, onStart, onBack }) => {
+}> = ({ prefs, onPrefs, stats, online, onStart }) => {
   const lobbyBusy = prefs.mode === 'Online' && (online.status === 'hosting' || online.status === 'joining');
   const record = recordText(prefs.mode, stats);
   return (
-    <div className="w-full max-w-xl my-auto rise-in">
-      <div className="flex items-center gap-3 mb-4 sm:mb-5">
-        <button onClick={onBack} disabled={lobbyBusy} className="btn3d btn-indigo btn-icon" aria-label="Back to the menu">{Back}</button>
-        <h1 className="font-display text-4xl text-white txt-pop">New Game</h1>
+    <div className="w-full max-w-xl mx-auto rise-in">
+      <div className="flex items-center justify-between mb-3">
+        <h1 className="font-display text-3xl text-white txt-pop">Quick Match</h1>
       </div>
       <div className="panel p-4 sm:p-6 rounded-[28px] space-y-4 sm:space-y-6 text-left">
         <fieldset className="space-y-2" disabled={lobbyBusy}>
@@ -276,8 +268,9 @@ const DailyCard: React.FC<{ daily: DailyChallenge; progress: Progress; onPlay: (
 
 // ---- Bottom tab bar ----
 
-const TABS: { id: HomeTab; label: string; icon: React.ReactNode; colors: [string, string, string] }[] = [
+const TABS: { id: HomeTab; label: string; ariaLabel?: string; icon: React.ReactNode; colors: [string, string, string] }[] = [
   { id: 'locker', label: 'Locker', icon: I.brush, colors: ['#ff9ed8', '#f23d9b', '#a81965'] },
+  { id: 'quick', label: 'Quick', ariaLabel: 'Quick Match', icon: I.bolt, colors: ['#8fd8ff', '#2f9ff0', '#1a5ea3'] },
   { id: 'home', label: 'Play', icon: I.play, colors: ['#a6f572', '#2eb844', '#187528'] },
   { id: 'daily', label: 'Daily', icon: I.calendar, colors: ['#ffc466', '#ff7416', '#b5430a'] },
   { id: 'awards', label: 'Awards', icon: I.medal, colors: ['#fff075', '#ffba08', '#bd7400'] },
@@ -286,7 +279,7 @@ const TABS: { id: HomeTab; label: string; icon: React.ReactNode; colors: [string
 const TabBar: React.FC<{ tab: HomeTab; onTab: (t: HomeTab) => void; badges: Partial<Record<HomeTab, string | null>> }> = ({ tab, onTab, badges }) => (
   <nav className="tab-bar fixed left-0 right-0 bottom-0 z-40 flex justify-center pointer-events-none" aria-label="Menu">
     <div
-      className="pointer-events-auto w-full max-w-md flex items-end justify-around px-2.5 pt-2 rounded-t-[28px] border-t-2 border-white/40"
+      className="pointer-events-auto w-full max-w-md flex items-end justify-around px-2 pt-2 rounded-t-[28px] border-t-2 border-white/40"
       style={{
         background: 'linear-gradient(180deg, #5e44d6 0%, #3d28ab 55%, #2b1a85 100%)',
         boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.28), 0 -8px 28px rgba(25, 10, 75, 0.38)',
@@ -295,12 +288,14 @@ const TabBar: React.FC<{ tab: HomeTab; onTab: (t: HomeTab) => void; badges: Part
       {TABS.map(t => {
         const on = tab === t.id;
         const big = t.id === 'home';
-        const size = on ? (big ? 64 : 56) : big ? 52 : 44;
+        const size = on ? (big ? 62 : 54) : big ? 50 : 42;
         return (
           <button
             key={t.id}
             onClick={() => onTab(t.id)}
             aria-current={on ? 'page' : undefined}
+            aria-label={t.ariaLabel}
+            title={t.ariaLabel ?? t.label}
             className="relative flex-1 flex flex-col items-center gap-1 pb-1 min-w-0 group"
           >
             <span
@@ -334,7 +329,7 @@ const TabBar: React.FC<{ tab: HomeTab; onTab: (t: HomeTab) => void; badges: Part
               )}
             </span>
             <span
-              className={`font-display text-[12px] leading-none transition-all ${
+              className={`font-display text-[11px] leading-none transition-all whitespace-nowrap ${
                 on ? 'text-[#fff7b8] -mt-3 drop-shadow-[0_1.5px_0_rgba(20,8,70,0.6)]' : 'text-white/80'
               }`}
             >
@@ -360,35 +355,19 @@ const StarGlyph: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) 
 );
 
 const Landing: React.FC<LandingProps> = ({
-  prefs, onPrefs, stats, saved, online, onStart, onResume, onTutorial, onRules, onSettings, progress, daily, onDaily, onLadderPlay,
+  prefs, onPrefs, stats, saved, online, onStart, onResume, onRules, onSettings, progress, daily, onDaily, onLadderPlay,
   tab, onTab, levelUpAnim, onLevelUpDone, pages,
 }) => {
-  // An invite link, or an online room being set up, opens straight on the setup screen
-  const [screen, setScreen] = React.useState<'home' | 'setup'>(
-    () => (prefs.mode === 'Online' && (online.joinCode || online.status !== 'idle') ? 'setup' : 'home')
-  );
   const currentWorldInit = Math.floor(Math.min(progress.ladder, LEVEL_COUNT - 1) / 10);
   const [visibleWorld, setVisibleWorld] = React.useState<number>(currentWorldInit);
 
   const streak = currentStreak(progress.dailyWins, daily.key);
   const wonToday = !!progress.dailyTries[daily.key]?.won || progress.dailyWins.includes(daily.key);
-  const allCleared = progress.ladder >= LEVEL_COUNT;
-  const nextLevel = getLevel(Math.min(progress.ladder, LEVEL_COUNT - 1));
   const achievedCount = ACHIEVEMENTS.filter(a => isAchieved(a, progress)).length;
   const totalStars = React.useMemo(
     () => Object.values(progress.stars).reduce((acc, s) => acc + s, 0),
     [progress.stars]
   );
-  // One banner at a time: resuming wins over the tutorial nudge
-  const nudgeTutorial = !prefs.tutorialDone && !saved;
-
-  if (screen === 'setup') {
-    return (
-      <div className="w-full h-full overflow-y-auto flex flex-col items-center px-4 py-4 sm:p-6">
-        <Setup prefs={prefs} onPrefs={onPrefs} stats={stats} online={online} onStart={onStart} onBack={() => setScreen('home')} />
-      </div>
-    );
-  }
 
   const activeWorld = WORLDS[visibleWorld] ?? WORLDS[0];
   const worldCleared = Math.max(0, Math.min(10, progress.ladder - visibleWorld * 10));
@@ -468,7 +447,7 @@ const Landing: React.FC<LandingProps> = ({
           onLevelUpDone={onLevelUpDone}
         />
 
-        {/* Atmospheric 3D horizon mist + Floating Top HUD + World Ribbon + Compact Banner */}
+        {/* Atmospheric 3D horizon mist + Floating Top HUD + World Ribbon + Resume Banner */}
         <div
           className="pointer-events-none absolute top-0 left-0 right-0 z-20 px-3 pt-2.5 pb-10 flex flex-col items-center gap-2"
           style={{
@@ -487,8 +466,8 @@ const Landing: React.FC<LandingProps> = ({
             />
           </div>
 
-          {/* Sleek floating Resume / Tutorial pill */}
-          {saved ? (
+          {/* Sleek floating Resume pill (only when a game is in progress) */}
+          {saved && (
             <button
               onClick={onResume}
               className="pointer-events-auto btn3d btn-green w-full rounded-2xl px-3 py-1.5 flex items-center gap-2.5 text-left"
@@ -503,50 +482,7 @@ const Landing: React.FC<LandingProps> = ({
                 </span>
               </span>
             </button>
-          ) : nudgeTutorial && (
-            <button
-              onClick={onTutorial}
-              className="pointer-events-auto btn3d btn-yellow w-full rounded-2xl px-3 py-1.5 flex items-center gap-2.5 text-left"
-            >
-              <span className="w-8 h-8 rounded-xl bg-white/40 flex items-center justify-center shrink-0 text-[#8a4b00]">
-                <Ico className="w-5 h-5">{I.school}</Ico>
-              </span>
-              <span className="flex-1 min-w-0">
-                <span className="block font-display text-[15px] leading-tight">New here?</span>
-                <span className="block text-[11px] font-extrabold text-[#8a4b00]/90 truncate" style={{ textShadow: 'none' }}>
-                  Learn the rules in six quick lessons
-                </span>
-              </span>
-              <span className="font-display text-lg text-[#8a4b00] pr-1" aria-hidden>›</span>
-            </button>
           )}
-        </div>
-
-        {/* Floating Bottom Play CTA Bar positioned cleanly above the Dock */}
-        <div
-          className="pointer-events-none absolute left-0 right-0 bottom-0 z-20 px-3 pt-10 pb-[108px]"
-          style={{
-            background: 'linear-gradient(0deg, rgba(45, 22, 115, 0.52) 0%, rgba(45, 22, 115, 0.22) 55%, transparent 100%)',
-          }}
-        >
-          <div className="pointer-events-auto flex gap-2.5">
-            <button
-              onClick={() => (allCleared ? setScreen('setup') : onLadderPlay(progress.ladder))}
-              className="btn3d btn-green shine flex-[2] min-w-0 py-3 rounded-[22px] font-display leading-none flex flex-col items-center justify-center ring-2 ring-white/75"
-            >
-              <span className="text-[28px] tracking-wide">PLAY</span>
-              <span className="text-[12px] text-white/95 mt-0.5 truncate max-w-full px-2">
-                {allCleared ? 'Quick match' : `Level ${nextLevel.number} · vs ${nextLevel.rival.name}`}
-              </span>
-            </button>
-            <button
-              onClick={() => setScreen('setup')}
-              className="btn3d btn-blue flex-1 min-w-0 py-2.5 rounded-[22px] font-display leading-tight flex flex-col items-center justify-center ring-2 ring-white/65"
-            >
-              <span className="text-[16px]">Quick</span>
-              <span className="text-[16px]">Match</span>
-            </button>
-          </div>
         </div>
 
         <TabBar tab={tab} onTab={onTab} badges={{ daily: wonToday ? null : '!' }} />
@@ -554,13 +490,15 @@ const Landing: React.FC<LandingProps> = ({
     );
   }
 
-  // Other tabs (Locker, Daily, Awards) keep the clean padded layout
+  // Other tabs (Locker, Quick Match, Daily, Awards) keep the clean padded layout
   return (
     <div className="w-full max-w-md flex flex-col flex-1 min-h-0 pb-[96px]">
       {topBar}
       <div className="w-full pt-3">
         {tab === 'daily' && <div className="mb-6"><DailyCard daily={daily} progress={progress} onPlay={onDaily} /></div>}
-        {pages[tab]}
+        {tab === 'quick'
+          ? <Setup prefs={prefs} onPrefs={onPrefs} stats={stats} online={online} onStart={onStart} />
+          : pages[tab]}
       </div>
       <TabBar tab={tab} onTab={onTab} badges={{ daily: wonToday ? null : '!' }} />
     </div>

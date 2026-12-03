@@ -1,6 +1,7 @@
 import React from 'react';
 import Modal from './Modal';
 import { Level, WORLDS, goalText, levelModifiers } from '../utils/levels';
+import { LESSONS } from '../utils/lessons';
 
 const Star: React.FC<{ on: boolean; size?: number }> = ({ on, size = 18 }) => (
   <svg viewBox="0 0 20 20" width={size} height={size} aria-hidden>
@@ -19,6 +20,54 @@ export const Stars: React.FC<{ n: number; size?: number; className?: string }> =
 const LevelIntro: React.FC<{ level: Level; best: number; resume: boolean; onPlay: () => void; onClose: () => void }> = ({ level, best, resume, onPlay, onClose }) => {
   const world = WORLDS[level.world];
   const r = level.rival;
+
+  if (level.index === 0) {
+    return (
+      <Modal title="Level 1" onClose={onClose}>
+        <div className="text-center -mt-1 mb-3">
+          <span className="text-[12px] font-extrabold text-white/80 tracking-wide uppercase">{world.name} · How to Play</span>
+          <div className="mt-1"><Stars n={best} size={26} /></div>
+        </div>
+
+        <div className="flex items-center gap-3 p-3 rounded-2xl well mb-3">
+          <span
+            className="w-12 h-12 shrink-0 rounded-full flex items-center justify-center text-white"
+            style={{
+              background: 'linear-gradient(180deg, #fff075, #ffba08)',
+              boxShadow: '0 3px 0 #b86200, inset 0 2px 0 rgba(255,255,255,0.6), 0 0 0 3px white',
+            }}
+            aria-hidden
+          >
+            <svg viewBox="0 0 20 20" fill="#6e3b00" className="w-7 h-7">
+              <path d="M10 2l9 4.5-9 4.5-9-4.5L10 2zm-5.5 7.3L10 12l5.5-2.7V13c0 1.7-2.5 3-5.5 3s-5.5-1.3-5.5-3V9.3z" />
+            </svg>
+          </span>
+          <span className="flex-1 min-w-0 text-left">
+            <span className="block font-display text-lg text-white leading-tight">Learn the rules</span>
+            <span className="block text-[12px] font-bold text-slate-200">
+              Complete all {LESSONS.length} quick lessons to earn 3 stars and unlock Level 2.
+            </span>
+          </span>
+        </div>
+
+        <ol className="grid grid-cols-2 gap-1.5 mb-4 text-left">
+          {LESSONS.map((l, i) => (
+            <li key={l.title} className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#1b1250]/45">
+              <span className="w-5 h-5 shrink-0 rounded-full bg-[#ffd23f] text-[#6e3b00] font-display text-[12px] flex items-center justify-center">
+                {i + 1}
+              </span>
+              <span className="text-[11px] font-extrabold text-white leading-tight truncate">{l.title}</span>
+            </li>
+          ))}
+        </ol>
+
+        <button onClick={onPlay} className="btn3d btn-green shine w-full py-3.5 rounded-2xl font-display text-3xl">
+          {best > 0 ? 'REPLAY LESSONS' : 'PLAY!'}
+        </button>
+      </Modal>
+    );
+  }
+
   return (
     <Modal title={`Level ${level.number}`} onClose={onClose}>
       <div className="text-center -mt-1 mb-3">
