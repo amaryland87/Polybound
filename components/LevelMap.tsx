@@ -2,10 +2,10 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { LEVEL_COUNT, WORLDS, getLevel } from '../utils/levels';
 import { WORLD_PALETTES, WorldBackdrop } from './MapScenery';
 
-const GAP = 102;         // vertical space between levels, in pixels
-const WORLD_GAP = 84;    // extra space between worlds for the cloud-bank transition
-const PAD_TOP = 170;     // room above level 100 under the floating HUD
-const PAD_BOTTOM = 220;  // room below level 1 above the floating PLAY bar & dock
+const GAP = 104;         // vertical space between levels, in pixels
+const WORLD_GAP = 86;    // extra space between worlds for the cloud-bank transition
+const PAD_TOP = 175;     // room above level 100 under the floating HUD
+const PAD_BOTTOM = 228;  // room below level 1 above the floating PLAY bar & dock
 const WORLD_COUNT = LEVEL_COUNT / 10;
 
 // Level i (0-based) sits at the bottom for 0 and climbs upward
@@ -18,9 +18,9 @@ const bandTop = (w: number) =>
 const bandBottom = (w: number, height: number) =>
   w === 0 ? height : yOf(w * 10) + GAP / 2 + WORLD_GAP / 2;
 
-// Gentle, clean S-curve that keeps nodes & rival badges comfortably inside the viewport
+// Organic S-curve that keeps nodes & rival callouts comfortably inside the viewport
 const xOf = (i: number, w: number) =>
-  w / 2 + Math.min(88, w * 0.23) * Math.sin(i * 0.62 - 0.35);
+  w / 2 + Math.min(86, w * 0.225) * Math.sin(i * 0.62 - 0.35);
 
 // Smooth road through the level points (Catmull-Rom as cubic curves)
 function road(points: { x: number; y: number }[]): string {
@@ -39,7 +39,7 @@ function road(points: { x: number; y: number }[]): string {
 const MiniStar: React.FC<{ on: boolean; center?: boolean }> = ({ on, center }) => (
   <svg
     viewBox="0 0 24 24"
-    className={`${center ? 'w-[20px] h-[20px] -translate-y-[3px]' : 'w-[17px] h-[17px]'} drop-shadow-[0_2px_1px_rgba(30,10,70,0.35)]`}
+    className={`${center ? 'w-[20px] h-[20px] -translate-y-[3px]' : 'w-[17px] h-[17px]'} drop-shadow-[0_2px_1px_rgba(25,10,65,0.4)]`}
     aria-hidden
   >
     <path
@@ -65,7 +65,7 @@ const MiniStar: React.FC<{ on: boolean; center?: boolean }> = ({ on, center }) =
 const CrownCrest: React.FC<{ boss?: boolean }> = ({ boss }) => (
   <svg
     viewBox="0 0 44 28"
-    className={`${boss ? 'w-[40px] h-[26px]' : 'w-[30px] h-[20px]'} drop-shadow-[0_3px_2px_rgba(40,12,70,0.35)]`}
+    className={`${boss ? 'w-[42px] h-[27px]' : 'w-[30px] h-[20px]'} drop-shadow-[0_4px_3px_rgba(30,12,70,0.38)]`}
     aria-hidden
   >
     <path
@@ -76,11 +76,9 @@ const CrownCrest: React.FC<{ boss?: boolean }> = ({ boss }) => (
       strokeLinejoin="round"
     />
     <rect x="5" y="21" width="34" height="5" rx="2.5" fill="#ffa800" stroke="#9e4e00" strokeWidth="2" />
-    {/* Crown jewels */}
-    <circle cx="22" cy="14" r="3.2" fill={boss ? '#ff3d77' : '#ff6ec7'} stroke="white" strokeWidth="1.2" />
-    <circle cx="12" cy="17" r="2.2" fill="#5ce1e6" />
-    <circle cx="32" cy="17" r="2.2" fill="#5ce1e6" />
-    {/* Tip pearls */}
+    <circle cx="22" cy="14" r="3.2" fill={boss ? '#ff3d77' : '#38bdf8'} stroke="white" strokeWidth="1.2" />
+    <circle cx="12" cy="17" r="2.2" fill="#38bdf8" />
+    <circle cx="32" cy="17" r="2.2" fill="#38bdf8" />
     <circle cx="2" cy="7" r="2.6" fill="#fff7b8" stroke="#9e4e00" strokeWidth="1.4" />
     <circle cx="22" cy="3.5" r="3" fill="#fff7b8" stroke="#9e4e00" strokeWidth="1.4" />
     <circle cx="42" cy="7" r="2.6" fill="#fff7b8" stroke="#9e4e00" strokeWidth="1.4" />
@@ -96,6 +94,7 @@ interface LevelMapProps {
 
 const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChange }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const nodeRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [w, setW] = useState(390);
   const lastWorldRef = useRef<number>(-1);
   const current = Math.min(cleared, LEVEL_COUNT - 1);
@@ -110,36 +109,79 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
     return () => ro.disconnect();
   }, []);
 
-  // Open centered on the current level (placed comfortably in the lower-middle viewport)
+  // Open centered on the current level (placed comfortably in the lower-middle foreground)
   useEffect(() => {
     const el = scrollRef.current;
     if (el) {
-      el.scrollTop = yOf(current) - el.clientHeight * 0.6;
+      el.scrollTop = yOf(current) - el.clientHeight * 0.62;
     }
   }, [current]);
 
-  // Notify parent of whichever world is currently in the center of the viewport
+  // 60fps scroll-driven 3D horizon foreshortening + parallax + active world tracking
   useEffect(() => {
     const el = scrollRef.current;
-    if (!el || !onWorldChange) return;
-    const checkWorld = () => {
-      const midY = el.scrollTop + el.clientHeight * 0.5;
-      let active = 0;
-      for (let wi = 0; wi < WORLD_COUNT; wi++) {
-        if (midY >= bandTop(wi) && midY <= bandBottom(wi, height)) {
-          active = wi;
-          break;
+    if (!el) return;
+    let raf = 0;
+
+    const applyDepth = () => {
+      raf = 0;
+      const scrollTop = el.scrollTop;
+      const viewH = el.clientHeight || 800;
+
+      // Drive background parallax cloud layer smoothly via CSS custom property
+      el.style.setProperty('--map-scroll', `${scrollTop}px`);
+
+      // Update active world ribbon based on viewport center
+      if (onWorldChange) {
+        const midY = scrollTop + viewH * 0.5;
+        let active = 0;
+        for (let wi = 0; wi < WORLD_COUNT; wi++) {
+          if (midY >= bandTop(wi) && midY <= bandBottom(wi, height)) {
+            active = wi;
+            break;
+          }
+        }
+        if (active !== lastWorldRef.current) {
+          lastWorldRef.current = active;
+          onWorldChange(active);
         }
       }
-      if (active !== lastWorldRef.current) {
-        lastWorldRef.current = active;
-        onWorldChange(active);
+
+      // Apply 3D camera perspective foreshortening to nodes near/inside the viewport:
+      // Nodes near the top horizon shrink & tilt back into the distance; foreground nodes pop forward!
+      for (let i = 0; i < LEVEL_COUNT; i++) {
+        const node = nodeRefs.current[i];
+        if (!node) continue;
+        const relY = (yOf(i) - scrollTop) / viewH;
+        if (relY < -0.25 || relY > 1.25) continue;
+
+        const t = Math.max(0, Math.min(1, relY));
+        // Smooth 3D perspective curve: 0.74x at distant top horizon → 1.08x in foreground
+        const scale = 0.74 + 0.34 * Math.pow(t, 0.85);
+        // Subtle 3D pitch: tilted further back near the horizon (26deg), flatter up close (8deg)
+        const tilt = 26 - 18 * t;
+        // Slight horizontal convergence toward center at the horizon (true vanishing-point feel!)
+        const horizonPull = (1 - t) * (1 - t) * 0.16;
+        const dx = (w / 2 - xOf(i, w)) * horizonPull;
+
+        node.style.transform = `translate3d(${dx.toFixed(1)}px, 0, 0) perspective(560px) scale(${scale.toFixed(3)}) rotateX(${tilt.toFixed(1)}deg)`;
+        node.style.opacity = t < 0.08 ? String(Math.max(0.42, t / 0.08)) : '1';
       }
     };
-    checkWorld();
-    el.addEventListener('scroll', checkWorld, { passive: true });
-    return () => el.removeEventListener('scroll', checkWorld);
-  }, [height, onWorldChange]);
+
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(applyDepth);
+    };
+
+    applyDepth();
+    el.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      el.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [height, w, onWorldChange]);
 
   const points = useMemo(
     () => Array.from({ length: LEVEL_COUNT }, (_, i) => ({ x: xOf(i, w), y: yOf(i) })),
@@ -156,98 +198,135 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
       aria-label="Levels"
     >
       <div className="relative" style={{ height }}>
-        {/* Illustrated themed world backdrops */}
+        {/* Illustrated themed world backdrops (each with its own unique SVG landmarks & parallax clouds) */}
         {WORLDS.map((world, wi) => {
           const top = bandTop(wi);
           const bottom = bandBottom(wi, height);
           return <WorldBackdrop key={world.name} worldIndex={wi} top={top} height={bottom - top} />;
         })}
 
-        {/* Multi-layered Candy Crush scenic valley + candy-striped winding road */}
+        {/* Original Polybound 3D Recessed Valley + Beveled Mosaic Tile Path */}
         <svg className="absolute inset-0 pointer-events-none z-[1]" width={w} height={height} aria-hidden>
           <defs>
-            {/* Candy-cane diagonal stripe pattern for the upcoming road */}
-            <pattern id="candy-road-stripes" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
-              <rect width="22" height="22" fill="#fff7fc" />
-              <rect width="11" height="22" fill="#ff5ca8" />
-            </pattern>
-            {/* Radiant golden-amber stripe pattern for completed trail */}
-            <pattern id="gold-road-stripes" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
-              <rect width="22" height="22" fill="#fff099" />
-              <rect width="11" height="22" fill="#ffb703" />
-            </pattern>
+            <linearGradient id="poly-road-done" x1="0" y1="1" x2="0" y2="0">
+              <stop offset="0%" stopColor="#ff9f00" />
+              <stop offset="50%" stopColor="#ffd43b" />
+              <stop offset="100%" stopColor="#fff099" />
+            </linearGradient>
           </defs>
 
-          {/* 1. Broad, clean creamy scenic valley/swath framing the route (signature Candy Crush clarity!) */}
+          {/* 1. Deep 3D recessed valley rim shadow */}
           <path
             d={path}
             fill="none"
-            stroke="#fff7fc"
-            strokeOpacity={0.58}
-            strokeWidth={Math.min(156, w * 0.42)}
+            stroke="#1f1654"
+            strokeOpacity={0.14}
+            strokeWidth={Math.min(162, w * 0.43)}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            transform="translate(0 6)"
+          />
+          {/* 2. Broad sunlit terraced valley swath framing the route */}
+          <path
+            d={path}
+            fill="none"
+            stroke="#f5f8ff"
+            strokeOpacity={0.56}
+            strokeWidth={Math.min(152, w * 0.41)}
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          {/* Subtle inner bright highway ribbon */}
+          {/* 3. Inner luminous floor highlight */}
           <path
             d={path}
             fill="none"
             stroke="#ffffff"
-            strokeOpacity={0.34}
-            strokeWidth={Math.min(114, w * 0.3)}
+            strokeOpacity={0.38}
+            strokeWidth={Math.min(108, w * 0.29)}
             strokeLinecap="round"
             strokeLinejoin="round"
           />
 
-          {/* 2. Road drop shadow */}
+          {/* 4. Raised 3D Tile Causeway — deep cast shadow */}
           <path
             d={path}
             fill="none"
-            stroke="#3a1c6e"
-            strokeOpacity={0.22}
-            strokeWidth={24}
+            stroke="#1b1250"
+            strokeOpacity={0.28}
+            strokeWidth={30}
             strokeLinecap="round"
-            transform="translate(0 5)"
+            transform="translate(0 7)"
           />
-          {/* 3. Crisp cream-white outer road border */}
+          {/* 5. Sculpted stone/ivory bridge bevel casing */}
           <path
             d={path}
             fill="none"
             stroke="#ffffff"
-            strokeWidth={22}
+            strokeWidth={27}
             strokeLinecap="round"
           />
-          {/* 4. Candy-striped ribbon path */}
+          {/* 6. Recessed tile channel groove */}
           <path
             d={path}
             fill="none"
-            stroke="url(#candy-road-stripes)"
-            strokeWidth={15}
+            stroke="#d6defa"
+            strokeWidth={20}
             strokeLinecap="round"
           />
-          {/* 5. Completed golden ribbon path */}
-          {donePath && (
-            <path
-              d={donePath}
-              fill="none"
-              stroke="url(#gold-road-stripes)"
-              strokeWidth={16}
-              strokeLinecap="round"
-            />
-          )}
-          {/* 6. Glossy specular sheen along the center of the road */}
+          {/* 7. Signature Polybound Mosaic Stepping-Stone Tiles along the path */}
+          <path
+            d={path}
+            fill="none"
+            stroke="#6a7eff"
+            strokeOpacity={0.62}
+            strokeWidth={14}
+            strokeDasharray="13 7"
+            strokeLinecap="butt"
+          />
+          {/* Subtle highlight seam along each tile */}
           <path
             d={path}
             fill="none"
             stroke="#ffffff"
-            strokeOpacity={0.45}
+            strokeOpacity={0.5}
             strokeWidth={4}
+            strokeDasharray="10 10"
             strokeLinecap="round"
             transform="translate(-2 -2)"
           />
+
+          {/* 8. Completed Radiant Golden Energy Tile Path */}
+          {donePath && (
+            <>
+              <path
+                d={donePath}
+                fill="none"
+                stroke="#f59e0b"
+                strokeWidth={20}
+                strokeLinecap="round"
+              />
+              <path
+                d={donePath}
+                fill="none"
+                stroke="url(#poly-road-done)"
+                strokeWidth={14}
+                strokeDasharray="13 6"
+                strokeLinecap="butt"
+              />
+              <path
+                d={donePath}
+                fill="none"
+                stroke="#ffffff"
+                strokeOpacity={0.65}
+                strokeWidth={4}
+                strokeLinecap="round"
+                transform="translate(-2 -2)"
+              />
+            </>
+          )}
         </svg>
 
-        {/* Glossy 3D Candy Level Stops */}
+        {/* 3D Perspective-Tilted Cylindrical Game-Token Level Stops */}
         {points.map((p, i) => {
           const done = i < cleared;
           const next = i === current && cleared < LEVEL_COUNT;
@@ -256,44 +335,36 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
           const pal = WORLD_PALETTES[level.world % WORLD_PALETTES.length];
           const got = stars[i] ?? 0;
 
-          // Candy-Crush-inspired sizing: Hero current node stands out, boss nodes are grand, locked pads are sleek
-          const size = next ? 74 : level.boss ? 64 : done ? 60 : 50;
+          const size = next ? 76 : level.boss ? 66 : done ? 62 : 52;
 
-          // Distinct glossy jewel palettes by state & star mastery
           let domeGrad: string;
           let lipColor: string;
           let textColor = '#ffffff';
-          let textStroke = '0 2px 0 rgba(30,10,60,0.35)';
+          let textStroke = '0 2px 0 rgba(25,10,60,0.38)';
           let rimColor = '#ffffff';
 
           if (next) {
-            // Hero active stop: vibrant royal emerald / jade jewel
-            domeGrad = 'linear-gradient(180deg, #98f768 0%, #34c749 55%, #1ea138 100%)';
-            lipColor = '#146e26';
+            domeGrad = 'linear-gradient(180deg, #98f768 0%, #2ec748 56%, #1b9935 100%)';
+            lipColor = '#126924';
             rimColor = '#fffdf5';
           } else if (done) {
             if (got >= 3) {
-              // 3-Star mastery: radiant golden medallion
               domeGrad = 'linear-gradient(180deg, #fff176 0%, #ffb703 58%, #f58a07 100%)';
-              lipColor = '#b35400';
-              textColor = '#ffffff';
-              textStroke = '0 2px 0 rgba(130, 56, 0, 0.55)';
+              lipColor = '#ad5200';
+              textStroke = '0 2px 0 rgba(120, 50, 0, 0.55)';
             } else if (got === 2) {
-              // 2-Star: juicy berry magenta jewel
               domeGrad = 'linear-gradient(180deg, #ff99d6 0%, #f0389f 55%, #c71a79 100%)';
               lipColor = '#870e52';
             } else {
-              // 1-Star: bright sapphire blue jewel
               domeGrad = 'linear-gradient(180deg, #7cd9ff 0%, #2d8cff 55%, #1a63d6 100%)';
               lipColor = '#104196';
             }
           } else {
-            // Upcoming stepping stone: clean pastel candy pad matching the world
             domeGrad = `linear-gradient(180deg, ${pal.padTop} 0%, ${pal.padBot} 100%)`;
             lipColor = pal.padLip;
             textColor = pal.padText;
-            textStroke = '0 1.5px 0 rgba(60, 20, 90, 0.28)';
-            rimColor = '#fff9fc';
+            textStroke = '0 1.5px 0 rgba(35, 18, 85, 0.34)';
+            rimColor = '#f7f9ff';
           }
 
           const rivalOnLeft = p.x > w * 0.52;
@@ -301,8 +372,9 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
           return (
             <div
               key={i}
+              ref={el => { nodeRefs.current[i] = el; }}
               role="listitem"
-              className="absolute z-[3]"
+              className="absolute z-[3] will-change-transform"
               style={{
                 left: p.x,
                 top: p.y,
@@ -310,13 +382,21 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
                 height: size,
                 marginLeft: -size / 2,
                 marginTop: -size / 2,
+                transformOrigin: 'center center',
               }}
             >
+              {/* Grounded elliptical 3D contact shadow */}
+              <span
+                className="pointer-events-none absolute -bottom-[10px] left-[6%] right-[6%] h-[16px] rounded-full blur-[3px]"
+                style={{ background: 'rgba(20, 10, 62, 0.32)' }}
+                aria-hidden
+              />
+
               {/* Crown crest on boss levels OR 3-star completed levels */}
               {(level.boss || (done && got >= 3)) && (
                 <span
                   className={`absolute left-1/2 -translate-x-1/2 pointer-events-none z-[4] ${
-                    level.boss ? '-top-[22px]' : '-top-[15px]'
+                    level.boss ? '-top-[24px]' : '-top-[16px]'
                   }`}
                   aria-hidden
                 >
@@ -328,11 +408,11 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
               {next && (
                 <>
                   <span
-                    className="map-ping absolute -inset-1.5 rounded-full border-[4px] border-white/90 pointer-events-none"
+                    className="map-ping absolute -inset-2 rounded-full border-[4px] border-white/90 pointer-events-none"
                     aria-hidden
                   />
                   <span
-                    className="absolute -inset-2.5 rounded-full bg-white/40 blur-[4px] pointer-events-none"
+                    className="absolute -inset-3 rounded-full bg-white/45 blur-[5px] pointer-events-none"
                     aria-hidden
                   />
                 </>
@@ -348,34 +428,40 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
                   locked ? 'cursor-default' : 'hover:scale-105 active:scale-95'
                 }`}
                 style={{
-                  padding: next ? 5 : level.boss ? 4.5 : 4,
+                  padding: next ? 5.5 : level.boss ? 5 : 4.5,
                   background: level.boss
                     ? 'linear-gradient(180deg, #fff5b8, #ffb703)'
                     : rimColor,
+                  // Deeper 3D cylindrical pedestal extrusion for tactile board-game token depth
                   boxShadow: next
-                    ? `0 7px 0 ${lipColor}, 0 12px 22px rgba(30, 12, 80, 0.36)`
+                    ? `0 9px 0 ${lipColor}, 0 15px 26px rgba(20, 10, 68, 0.42)`
                     : locked
-                      ? `0 4px 0 ${lipColor}, 0 7px 12px rgba(45, 18, 90, 0.18)`
-                      : `0 5px 0 ${lipColor}, 0 9px 16px rgba(35, 12, 85, 0.28)`,
+                      ? `0 6px 0 ${lipColor}, 0 10px 14px rgba(25, 14, 72, 0.24)`
+                      : `0 7px 0 ${lipColor}, 0 12px 18px rgba(22, 10, 72, 0.32)`,
                 }}
               >
                 <span
                   className="relative w-full h-full rounded-full flex items-center justify-center font-display leading-none overflow-hidden"
                   style={{
                     background: domeGrad,
-                    boxShadow: 'inset 0 -4px 0 rgba(0,0,0,0.14), inset 0 2px 3px rgba(255,255,255,0.45)',
+                    boxShadow: 'inset 0 -5px 0 rgba(0,0,0,0.16), inset 0 2.5px 3px rgba(255,255,255,0.5)',
                     color: textColor,
                     fontSize: next ? 30 : level.boss ? 23 : done ? 22 : 17,
                     textShadow: textStroke,
                   }}
                 >
-                  {/* Curved glossy candy dome highlight */}
+                  {/* Curved glossy dome highlight */}
                   <span
                     className="pointer-events-none absolute top-[6%] left-[14%] right-[14%] h-[38%] rounded-full"
                     style={{
                       background:
                         'linear-gradient(180deg, rgba(255,255,255,0.68) 0%, rgba(255,255,255,0.06) 100%)',
                     }}
+                    aria-hidden
+                  />
+                  {/* Subtle inner facet ring */}
+                  <span
+                    className="pointer-events-none absolute inset-[3px] rounded-full border border-white/25"
                     aria-hidden
                   />
                   <span className="relative z-[1] translate-y-[0.5px]">{i + 1}</span>
@@ -385,7 +471,7 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
               {/* Plump 3-star cluster tucked neatly below completed levels */}
               {done && (
                 <span
-                  className="absolute left-1/2 -translate-x-1/2 -bottom-[17px] flex items-end gap-[1px] pointer-events-none z-[4]"
+                  className="absolute left-1/2 -translate-x-1/2 -bottom-[20px] flex items-end gap-[1px] pointer-events-none z-[4]"
                   aria-hidden
                 >
                   <MiniStar on={got >= 1} />
@@ -394,11 +480,11 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
                 </span>
               )}
 
-              {/* Charming glossy Rival Badge floating cleanly beside the active level */}
+              {/* Glossy Rival Badge floating cleanly beside the active level */}
               {next && (
                 <div
                   className={`absolute top-1/2 -translate-y-1/2 z-[5] pointer-events-none ${
-                    rivalOnLeft ? 'right-full mr-3' : 'left-full ml-3'
+                    rivalOnLeft ? 'right-full mr-3.5' : 'left-full ml-3.5'
                   }`}
                   aria-hidden
                 >
@@ -408,10 +494,9 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
                     } py-1.5 rounded-full bg-white whitespace-nowrap`}
                     style={{
                       boxShadow:
-                        '0 4px 0 rgba(68, 38, 138, 0.24), 0 8px 18px rgba(40, 15, 95, 0.22), inset 0 2px 0 #ffffff',
+                        '0 5px 0 rgba(48, 28, 128, 0.26), 0 10px 20px rgba(30, 14, 88, 0.24), inset 0 2px 0 #ffffff',
                     }}
                   >
-                    {/* Speech pointer triangle toward the level node */}
                     <span
                       className={`absolute top-1/2 -translate-y-1/2 w-2.5 h-2.5 bg-white rotate-45 ${
                         rivalOnLeft ? '-right-1' : '-left-1'
@@ -428,10 +513,10 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
                       {level.rival.name[0]}
                     </span>
                     <span className="relative z-[1] flex flex-col leading-tight">
-                      <span className="text-[9px] font-extrabold uppercase tracking-wider text-[#9278cc]">
+                      <span className="text-[9px] font-extrabold uppercase tracking-wider text-[#7265c9]">
                         {level.boss ? 'Boss Fight' : 'Up Next'}
                       </span>
-                      <span className="font-display text-[14px] text-[#3a2594]">
+                      <span className="font-display text-[14px] text-[#2f2385]">
                         vs {level.rival.name}
                       </span>
                     </span>

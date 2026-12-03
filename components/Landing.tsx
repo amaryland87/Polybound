@@ -430,7 +430,7 @@ const Landing: React.FC<LandingProps> = ({
       </button>
       <button
         onClick={onSettings}
-        className="btn3d btn-pink !w-10 !h-10 !rounded-full inline-flex items-center justify-center shrink-0"
+        className="btn3d btn-purple !w-10 !h-10 !rounded-full inline-flex items-center justify-center shrink-0"
         aria-label="Settings"
       >
         {Gear}
@@ -438,11 +438,11 @@ const Landing: React.FC<LandingProps> = ({
     </div>
   );
 
-  // Full-bleed Candy-Crush-inspired Home Map view
+  // Full-bleed Polybound 3D Saga Map view
   if (tab === 'home') {
     return (
       <div className="relative w-full max-w-md flex flex-col flex-1 min-h-0 overflow-hidden sm:rounded-[32px] sm:shadow-[0_18px_48px_rgba(18,6,68,0.48),0_0_0_4px_rgba(255,255,255,0.28)]">
-        {/* Full-bleed scrolling illustrated saga map */}
+        {/* Full-bleed scrolling illustrated 3D saga map */}
         <LevelMap
           cleared={progress.ladder}
           stars={progress.stars}
@@ -450,11 +450,12 @@ const Landing: React.FC<LandingProps> = ({
           onWorldChange={setVisibleWorld}
         />
 
-        {/* Floating Top HUD + World Ribbon + Compact Banner */}
+        {/* Atmospheric 3D horizon mist + Floating Top HUD + World Ribbon + Compact Banner */}
         <div
-          className="pointer-events-none absolute top-0 left-0 right-0 z-20 px-3 pt-2.5 pb-6 flex flex-col items-center gap-2"
+          className="pointer-events-none absolute top-0 left-0 right-0 z-20 px-3 pt-2.5 pb-10 flex flex-col items-center gap-2"
           style={{
-            background: 'linear-gradient(180deg, rgba(64, 34, 138, 0.36) 0%, rgba(64, 34, 138, 0.12) 65%, transparent 100%)',
+            background:
+              'linear-gradient(180deg, rgba(28, 22, 92, 0.42) 0%, rgba(160, 190, 255, 0.28) 52%, rgba(255, 255, 255, 0) 100%)',
           }}
         >
           <div className="pointer-events-auto w-full">{topBar}</div>
