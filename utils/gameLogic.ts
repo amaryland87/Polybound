@@ -1,7 +1,7 @@
-import { Point, Cell, Player, Piece, PlacedPiece, GameState, ScoreBreakdown, EndReason } from '../types';
-import { BOARD_SIZE, NEUTRAL_ZONE_START, NEUTRAL_ZONE_END, PIECES_TEMPLATE } from '../constants';
+import { Point, Cell, Player, Piece, PlacedPiece, GameState, ScoreBreakdown, EndReason, Square, ROCK } from '../types';
+import { BOARD_SIZE, CORE_START, CORE_END, PIECES_TEMPLATE } from '../constants';
 
-export type Board = (Player | null)[][];
+export type Board = Square[][];
 
 const ORTHO = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const DIAG = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
@@ -71,8 +71,8 @@ export function pivotOf(shape: Cell[], origin: Point): Point {
   return { x: origin.x + c.x, y: origin.y + c.y };
 }
 
-export function isPointInNeutralZone(x: number, y: number): boolean {
-  return x >= NEUTRAL_ZONE_START && x <= NEUTRAL_ZONE_END && y >= NEUTRAL_ZONE_START && y <= NEUTRAL_ZONE_END;
+export function isInCore(x: number, y: number): boolean {
+  return x >= CORE_START && x <= CORE_END && y >= CORE_START && y <= CORE_END;
 }
 
 export const hasPlaced = (history: PlacedPiece[], player: Player) => history.some(p => p.playerId === player);
@@ -95,7 +95,7 @@ export function isValidMove(
     const y = cell.y + origin.y;
     if (!inBounds(x, y)) return false;
 
-    // Solid squares need an empty square. Bridge squares may pass over the opponent, never over yourself.
+    // Solid squares need an empty square. Bridge squares may pass over the opponent or a rock, never over yourself.
     const occupant = board[y][x];
     if (cell.bridge ? occupant === player : occupant !== null) return false;
 
@@ -103,8 +103,8 @@ export function isValidMove(
 
     for (const [dx, dy] of ORTHO) {
       const nx = x + dx, ny = y + dy;
-      // Own pieces may only share edges inside the neutral zone
-      if (inBounds(nx, ny) && board[ny][nx] === player && !(isPointInNeutralZone(x, y) && isPointInNeutralZone(nx, ny))) {
+      // Own pieces may only share edges inside the Core
+      if (inBounds(nx, ny) && board[ny][nx] === player && !(isInCore(x, y) && isInCore(nx, ny))) {
         return false;
       }
     }
@@ -162,7 +162,7 @@ export function canPlayerMove(player: Player, pieces: Piece[], board: Board, his
   return pieces.some(piece => canPlacePiece(player, piece, board, history));
 }
 
-// Empty squares where a player could start a new piece (diagonal to own, not edge-adjacent outside the neutral zone).
+// Empty squares where a player could start a new piece (diagonal to own, not edge-adjacent outside the Core).
 export function getAnchors(player: Player, board: Board, history: PlacedPiece[]): Point[] {
   const anchors: Point[] = [];
   if (!hasPlaced(history, player)) {
@@ -176,7 +176,7 @@ export function getAnchors(player: Player, board: Board, history: PlacedPiece[])
       let blocked = false;
       for (const [dx, dy] of ORTHO) {
         const nx = x + dx, ny = y + dy;
-        if (inBounds(nx, ny) && board[ny][nx] === player && !(isPointInNeutralZone(x, y) && isPointInNeutralZone(nx, ny))) {
+        if (inBounds(nx, ny) && board[ny][nx] === player && !(isInCore(x, y) && isInCore(nx, ny))) {
           blocked = true;
           break;
         }
@@ -219,17 +219,17 @@ export function calculateScores(
 ): { 1: ScoreBreakdown; 2: ScoreBreakdown } {
   const make = (pieces: Piece[]): ScoreBreakdown => ({
     placed: 0,
-    neutral: 0,
+    core: 0,
     surround: 0,
     allPlaced: pieces.length === 0 ? 3 : 0,
     total: 0,
   });
   const result = { 1: make(player1Pieces), 2: make(player2Pieces) };
 
-  for (let y = NEUTRAL_ZONE_START; y <= NEUTRAL_ZONE_END; y++) {
-    for (let x = NEUTRAL_ZONE_START; x <= NEUTRAL_ZONE_END; x++) {
+  for (let y = CORE_START; y <= CORE_END; y++) {
+    for (let x = CORE_START; x <= CORE_END; x++) {
       const owner = board[y][x];
-      if (owner) result[owner].neutral += 1;
+      if (owner === 1 || owner === 2) result[owner].core += 1;
     }
   }
 
@@ -242,7 +242,7 @@ export function calculateScores(
 
   for (const p of [1, 2] as Player[]) {
     const b = result[p];
-    b.total = b.placed + b.neutral + b.surround + b.allPlaced;
+    b.total = b.placed + b.core + b.surround + b.allPlaced;
   }
   return result;
 }
@@ -255,9 +255,11 @@ export function withScores(state: GameState): GameState {
   return { ...state, breakdown, scores: { 1: breakdown[1].total, 2: breakdown[2].total } };
 }
 
-export function createInitialState(timeLimit: number | null, firstPlayer: Player = 1): GameState {
+export function createInitialState(timeLimit: number | null, firstPlayer: Player = 1, rocks: Point[] = []): GameState {
+  const board: Board = Array.from({ length: BOARD_SIZE }, () => Array<Square>(BOARD_SIZE).fill(null));
+  for (const r of rocks) board[r.y][r.x] = ROCK;
   return withScores({
-    board: Array.from({ length: BOARD_SIZE }, () => Array<Player | null>(BOARD_SIZE).fill(null)),
+    board,
     currentPlayer: firstPlayer,
     turn: 0,
     scores: { 1: 0, 2: 0 },
@@ -295,12 +297,13 @@ function advanceTurn(state: GameState): GameState {
   return finishGame(state, 'blocked');
 }
 
-export function applyMove(state: GameState, piece: Piece, origin: Point): GameState {
+// Puts a piece down for the player to move and rescores, without passing the turn.
+export function placePiece(state: GameState, piece: Piece, origin: Point): GameState {
   const player = state.currentPlayer;
   const board = state.board.map(row => [...row]);
   for (const c of piece.shape) {
     const x = c.x + origin.x, y = c.y + origin.y;
-    // Bridges hop over opponent squares without capturing them
+    // Bridges hop over opponent squares and rocks without taking them
     if (board[y][x] === null) board[y][x] = player;
   }
 
@@ -315,7 +318,7 @@ export function applyMove(state: GameState, piece: Piece, origin: Point): GameSt
   // Either player's pieces can be boxed in, including by the mover's own pieces; the other side scores
   const newlySurrounded = checkSurroundings(board, placedHistory).filter(id => !state.surrounded.includes(id));
 
-  const next = withScores({
+  return withScores({
     ...state,
     board,
     placedHistory,
@@ -324,5 +327,84 @@ export function applyMove(state: GameState, piece: Piece, origin: Point): GameSt
     player2Pieces: player === 2 ? state.player2Pieces.filter(p => p.id !== piece.id) : state.player2Pieces,
     lastPlacement: placed,
   });
-  return advanceTurn(next);
+}
+
+export function applyMove(state: GameState, piece: Piece, origin: Point): GameState {
+  return advanceTurn(placePiece(state, piece, origin));
+}
+
+// What a move is worth right now: the mover's gain (split into its parts) and anything it hands the opponent
+export interface MoveGain {
+  total: number;
+  core: number;
+  enclose: number;
+  gift: number; // points the opponent gains, from the mover boxing in their own piece
+}
+
+export function moveGain(state: GameState, piece: Piece, origin: Point): MoveGain {
+  const p = state.currentPlayer, o = opponentOf(p);
+  const after = placePiece(state, piece, origin);
+  const before = state.breakdown, now = after.breakdown;
+  return {
+    total: now[p].total - before[p].total,
+    core: now[p].core - before[p].core,
+    enclose: now[p].surround - before[p].surround,
+    gift: now[o].total - before[o].total,
+  };
+}
+
+// Why a move is illegal, with the squares and edges to point at
+export type InvalidReason =
+  | { kind: 'offboard' }
+  | { kind: 'occupied'; cells: Point[]; rock: boolean }
+  | { kind: 'bridgeOwn'; cells: Point[] }
+  | { kind: 'ownEdge'; edges: [Point, Point][]; nearCore: boolean }
+  | { kind: 'homeRow' }
+  | { kind: 'noCorner' };
+
+export function explainInvalid(shape: Cell[], origin: Point, player: Player, board: Board, isFirstMove: boolean): InvalidReason | null {
+  const cells = shape.map(c => ({ x: c.x + origin.x, y: c.y + origin.y, bridge: c.bridge }));
+  if (cells.some(c => !inBounds(c.x, c.y))) return { kind: 'offboard' };
+  const bridgeOwn = cells.filter(c => c.bridge && board[c.y][c.x] === player);
+  if (bridgeOwn.length) return { kind: 'bridgeOwn', cells: bridgeOwn };
+  const taken = cells.filter(c => !c.bridge && board[c.y][c.x] !== null);
+  if (taken.length) return { kind: 'occupied', cells: taken, rock: taken.every(c => board[c.y][c.x] === ROCK) };
+  const edges: [Point, Point][] = [];
+  for (const c of cells) {
+    for (const [dx, dy] of ORTHO) {
+      const n = { x: c.x + dx, y: c.y + dy };
+      if (inBounds(n.x, n.y) && board[n.y][n.x] === player && !(isInCore(c.x, c.y) && isInCore(n.x, n.y))) {
+        edges.push([{ x: c.x, y: c.y }, n]);
+      }
+    }
+  }
+  if (edges.length) {
+    return { kind: 'ownEdge', edges, nearCore: edges.some(([a, b]) => isInCore(a.x, a.y) || isInCore(b.x, b.y)) };
+  }
+  if (isValidMove(shape, origin, player, board, isFirstMove)) return null;
+  return isFirstMove ? { kind: 'homeRow' } : { kind: 'noCorner' };
+}
+
+// Empty squares that are the last open side of a piece. Filling one encloses that piece, and the
+// piece's opponent scores.
+export function enclosureThreats(board: Board, history: PlacedPiece[], surrounded: string[]): { gap: Point; owner: Player }[] {
+  const done = new Set(surrounded);
+  const threats = new Map<string, { gap: Point; owner: Player }>();
+  for (const piece of history) {
+    if (done.has(piece.instanceId)) continue;
+    const cells = ownedCells(piece, board);
+    if (!cells.length) continue;
+    const open = new Map<string, Point>();
+    for (const { x, y } of cells) {
+      for (const [dx, dy] of ORTHO) {
+        const nx = x + dx, ny = y + dy;
+        if (inBounds(nx, ny) && board[ny][nx] === null) open.set(`${nx},${ny}`, { x: nx, y: ny });
+      }
+    }
+    if (open.size === 1) {
+      const [key, gap] = [...open.entries()][0];
+      threats.set(`${key}:${piece.playerId}`, { gap, owner: piece.playerId });
+    }
+  }
+  return [...threats.values()];
 }

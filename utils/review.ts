@@ -1,0 +1,116 @@
+// Post-game review: replays a finished game move by move to find the turning point, the biggest
+// move, and the points a player left on the table compared with the best move available each turn.
+import { GameState, PlacedPiece, Player, Piece, ROCK } from '../types';
+import { PIECES_TEMPLATE } from '../constants';
+import { Board, calculateScores, checkSurroundings, isInCore, opponentOf } from './gameLogic';
+import { bestImmediateGain, scoreMove } from './aiLogic';
+
+export interface ReplayStep {
+  index: number;   // 0-based move number
+  player: Player;
+  piece: PlacedPiece;
+  gain: number;    // mover's points from this move
+  gift: number;    // opponent's points from this move (own piece boxed in)
+  core: number;    // Core squares taken
+  enclosed: number; // opponent pieces enclosed by this move
+  scores: { 1: number; 2: number }; // after the move
+}
+
+// The board before any piece went down: rocks stay, everything else is cleared
+export const startingBoard = (board: Board): Board => board.map(row => row.map(v => (v === ROCK ? ROCK : null)));
+
+const handSize = (history: PlacedPiece[], player: Player, upTo: number) =>
+  PIECES_TEMPLATE.length - history.slice(0, upTo).filter(p => p.playerId === player).length;
+
+// calculateScores only looks at how many pieces are left in each hand
+const fakeHand = (n: number) => new Array(Math.max(0, n)).fill(PIECES_TEMPLATE[0]) as Piece[];
+
+export function replay(state: GameState): ReplayStep[] {
+  const board = startingBoard(state.board);
+  const history: PlacedPiece[] = [];
+  let surrounded: string[] = [];
+  let prev = { 1: 0, 2: 0 };
+  const steps: ReplayStep[] = [];
+  state.placedHistory.forEach((piece, index) => {
+    for (const c of piece.shape) {
+      const x = c.x + piece.origin.x, y = c.y + piece.origin.y;
+      if (board[y][x] === null) board[y][x] = piece.playerId;
+    }
+    history.push(piece);
+    const newly = checkSurroundings(board, history).filter(id => !surrounded.includes(id));
+    surrounded = [...surrounded, ...newly];
+    const b = calculateScores(board, fakeHand(handSize(history, 1, index + 1)), fakeHand(handSize(history, 2, index + 1)), history, surrounded);
+    const scores = { 1: b[1].total, 2: b[2].total };
+    const p = piece.playerId, o = opponentOf(p);
+    const core = piece.shape.filter(c => {
+      const x = c.x + piece.origin.x, y = c.y + piece.origin.y;
+      return isInCore(x, y) && board[y][x] === p;
+    }).length;
+    steps.push({
+      index, player: p, piece,
+      gain: scores[p] - prev[p],
+      gift: scores[o] - prev[o],
+      core,
+      enclosed: newly.filter(id => history.find(h => h.instanceId === id)?.playerId === o).length,
+      scores,
+    });
+    prev = scores;
+  });
+  return steps;
+}
+
+export interface Turning {
+  step: ReplayStep;
+  swing: number; // change in the lead, from the eventual winner's side
+}
+
+// The move after which the winner led for good, or failing that the biggest swing toward them
+export function turningPoint(steps: ReplayStep[], winner: Player | 'Draw' | null): Turning | null {
+  if (!steps.length || winner === null || winner === 'Draw') return null;
+  const lead = (s: { 1: number; 2: number }) => s[winner] - s[opponentOf(winner)];
+  let lastTakeover: ReplayStep | null = null;
+  let prevLead = 0;
+  let biggest: Turning | null = null;
+  for (const step of steps) {
+    const now = lead(step.scores);
+    if (prevLead <= 0 && now > 0) lastTakeover = step;
+    const swing = now - prevLead;
+    if (!biggest || swing > biggest.swing) biggest = { step, swing };
+    prevLead = now;
+  }
+  if (lastTakeover && lastTakeover.index > 1) {
+    const before = lastTakeover.index > 0 ? lead(steps[lastTakeover.index - 1].scores) : 0;
+    return { step: lastTakeover, swing: lead(lastTakeover.scores) - before };
+  }
+  return biggest;
+}
+
+export interface Miss {
+  index: number;
+  actual: number;
+  best: number;
+}
+
+// For each of the player's moves, compare its immediate points with the best available. Slow:
+// runs in the AI worker.
+export function findMisses(start: Board, history: PlacedPiece[], player: Player): Miss[] {
+  const board = start.map(row => [...row]);
+  const misses: Miss[] = [];
+  const placed = new Set<string>();
+  history.forEach((piece, index) => {
+    if (piece.playerId === player) {
+      const hand = PIECES_TEMPLATE.filter(t => !placed.has(t.id));
+      const sofar = history.slice(0, index);
+      const move = { piece: { ...PIECES_TEMPLATE.find(t => t.id === piece.id)!, shape: piece.shape }, origin: piece.origin };
+      const actual = scoreMove(board, sofar, move, player);
+      const best = bestImmediateGain(board, sofar, player, hand).points;
+      misses.push({ index, actual, best: Math.max(best, actual) });
+      placed.add(piece.id);
+    }
+    for (const c of piece.shape) {
+      const x = c.x + piece.origin.x, y = c.y + piece.origin.y;
+      if (board[y][x] === null) board[y][x] = piece.playerId;
+    }
+  });
+  return misses;
+}

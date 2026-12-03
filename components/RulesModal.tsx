@@ -1,5 +1,27 @@
 import React, { useEffect, useRef } from 'react';
 
+// Tiny board snippets showing when your own squares may touch along an edge
+const Mini: React.FC<{ title: string; ok: boolean; core: [number, number][]; cells: [number, number][]; edge?: [number, number, number, number] }> = ({
+  title, ok, core, cells, edge,
+}) => {
+  const U = 14;
+  return (
+    <figure className="flex flex-col items-center gap-1 text-center">
+      <svg viewBox={`0 0 ${4 * U} ${3 * U}`} width={4 * U * 1.6} height={3 * U * 1.6} aria-hidden>
+        {Array.from({ length: 12 }, (_, i) => {
+          const x = i % 4, y = Math.floor(i / 4);
+          const inCore = core.some(([cx, cy]) => cx === x && cy === y);
+          return <rect key={i} x={x * U + 1} y={y * U + 1} width={U - 2} height={U - 2} rx={2.5}
+            fill={inCore ? 'rgba(251,191,36,0.22)' : 'rgba(148,163,184,0.1)'} stroke={inCore ? 'rgba(251,191,36,0.6)' : 'none'} strokeWidth={0.6} />;
+        })}
+        {cells.map(([x, y]) => <rect key={`${x}-${y}`} x={x * U + 1} y={y * U + 1} width={U - 2} height={U - 2} rx={2.5} fill="#ef4444" />)}
+        {edge && <line x1={edge[0] * U} y1={edge[1] * U} x2={edge[2] * U} y2={edge[3] * U} stroke={ok ? '#34d399' : '#f87171'} strokeWidth={2.2} strokeLinecap="round" />}
+      </svg>
+      <figcaption className={`text-[10px] leading-tight ${ok ? 'text-emerald-300' : 'text-red-300'}`}>{ok ? '✓' : '✗'} {title}</figcaption>
+    </figure>
+  );
+};
+
 const RulesModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const closeRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
@@ -41,15 +63,32 @@ const RulesModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           </section>
           <section>
             <h3 className="rule-h">Placement</h3>
-            <p>Every new piece must touch one of your own pieces <b>corner to corner</b>. Your pieces may never share an edge with each other. Diamond markers show where you can connect.</p>
+            <p>Every new piece must touch one of your own pieces <b>corner to corner</b>, and may not share a side with your own pieces. Diamond markers show where you can connect. Touching your opponent's pieces is always fine.</p>
           </section>
           <section className="p-3 bg-amber-500/10 border border-amber-500/25 rounded-xl">
-            <h3 className="rule-h text-amber-300">Neutral zone (centre 4×4)</h3>
-            <p>Inside the glowing zone your own pieces <b>may</b> share edges, so you can pack it tightly. Each square you hold there is worth +1.</p>
+            <h3 className="rule-h text-amber-300">The Core (gold 4×4 in the middle)</h3>
+            <p className="mb-2"><b>The Core is worth double, and it's the only place your pieces can sit side by side.</b></p>
+            <ul className="list-disc pl-5 space-y-1 mb-3">
+              <li><b>Double points:</b> every square there scores +1 on top of the usual +1.</li>
+              <li><b>Side by side:</b> two of your squares may share a side only when <i>both</i> are inside the Core. A square just outside still can't touch your piece inside.</li>
+              <li><b>Still connected:</b> each new piece still needs a corner touch with one of your squares.</li>
+            </ul>
+            <div className="grid grid-cols-3 gap-2">
+              <Mini title="Both in the Core" ok core={[[0, 0], [1, 0], [2, 0], [3, 0], [0, 1], [1, 1], [2, 1], [3, 1], [0, 2], [1, 2], [2, 2], [3, 2]]}
+                cells={[[1, 1], [2, 1]]} edge={[2, 1, 2, 2]} />
+              <Mini title="One in, one out" ok={false} core={[[2, 0], [3, 0], [2, 1], [3, 1], [2, 2], [3, 2]]}
+                cells={[[1, 1], [2, 1]]} edge={[2, 1, 2, 2]} />
+              <Mini title="Outside" ok={false} core={[]} cells={[[1, 1], [2, 1]]} edge={[2, 1, 2, 2]} />
+            </div>
+            <p className="text-xs text-slate-400 mt-2">When a move doesn't fit, the board marks the edge that's the problem in red.</p>
           </section>
           <section className="p-3 bg-violet-500/10 border border-violet-500/25 rounded-xl">
             <h3 className="rule-h text-violet-300">Bridge pieces</h3>
-            <p>Two pieces have dashed <b>bridge</b> squares. A bridge square can hop over an opponent's square to reach the other side of their wall. It doesn't capture the square; the enemy keeps it.</p>
+            <p>Two pieces have dashed <b>bridge</b> squares. A bridge square can hop over an opponent's square (or a rock) to reach the other side of their wall. It doesn't capture the square; the enemy keeps it.</p>
+          </section>
+          <section>
+            <h3 className="rule-h">Rocks (daily challenge)</h3>
+            <p>Daily challenge boards have grey rocks. Nobody can place on them, and they count as a wall when enclosing a piece.</p>
           </section>
           <section>
             <h3 className="rule-h">Turns & ending</h3>
@@ -59,8 +98,8 @@ const RulesModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             <h3 className="rule-h">Scoring</h3>
             <ul className="list-disc pl-5 space-y-1">
               <li><b>+1</b> for each square you place on the board.</li>
-              <li><b>+1</b> for each of your squares in the neutral zone.</li>
-              <li><b>+2</b> for each opponent piece that ends up enclosed, with every edge touching a square or the board edge. Careful: if one of <i>your</i> pieces gets boxed in, even by your own move, your opponent scores it.</li>
+              <li><b>+1</b> more for each of your squares in the Core, so Core squares count double.</li>
+              <li><b>+2</b> for each opponent piece that ends up enclosed, with every edge touching a square, a rock or the board edge. With hints on, a dashed <b>+2</b> marks the last open side of a piece. Careful: if one of <i>your</i> pieces gets boxed in, even by your own move, your opponent scores it.</li>
               <li><b>+3</b> bonus for placing all of your pieces.</li>
             </ul>
           </section>

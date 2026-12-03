@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Polybound</title>
-    <meta name="description" content="A tactical two-player polyomino game on a 14×14 grid. Claim the neutral zone, hop enemy walls with bridge pieces, and out-think the AI." />
+    <meta name="description" content="A tactical two-player polyomino game on a 14×14 grid. Claim the Core, hop enemy walls with bridge pieces, and out-think the AI." />
     <meta name="theme-color" content="#020617" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -67,8 +67,8 @@
         0%, 100% { filter: drop-shadow(0 0 2px var(--glow)); }
         50% { filter: drop-shadow(0 0 9px var(--glow)) brightness(1.15); }
       }
-      .neutral-pulse { animation: neutral 3.5s ease-in-out infinite; }
-      @keyframes neutral { 50% { opacity: 0.12; } }
+      .core-pulse { animation: core 3.5s ease-in-out infinite; }
+      @keyframes core { 50% { opacity: 0.12; } }
       .anchor-blink { animation: anchor 2.2s ease-in-out infinite; }
       @keyframes anchor { 50% { opacity: 0.2; } }
       .preview-valid { animation: preview 1s ease-in-out infinite; }
@@ -131,8 +131,37 @@
         20% { opacity: 0.4; }
         100% { opacity: 0; stroke-width: 1; }
       }
-      .neutral-flash { animation: neutral-flash 1.4s ease-out both; }
-      @keyframes neutral-flash { 0% { opacity: 0.9; } 100% { opacity: 0; } }
+      .core-flash { animation: core-flash 1.4s ease-out both; }
+      @keyframes core-flash { 0% { opacity: 0.9; } 100% { opacity: 0; } }
+
+      .core-flash { fill-opacity: 0.35; }
+      .threat-pulse { animation: threat 1.6s ease-in-out infinite; }
+      @keyframes threat { 50% { opacity: 0.35; } }
+      .edge-blink { animation: edge-blink 0.7s ease-in-out infinite; }
+      @keyframes edge-blink { 50% { opacity: 0.35; } }
+      .shockwave { transform-box: fill-box; transform-origin: center; animation: shockwave 0.75s ease-out both; }
+      @keyframes shockwave { from { transform: scale(0.15); opacity: 1; stroke-width: 8; } to { transform: scale(1.6); opacity: 0; stroke-width: 1; } }
+      .particle { transform-box: fill-box; transform-origin: center; animation: particle 0.9s cubic-bezier(.15,.8,.3,1) both; }
+      @keyframes particle {
+        from { transform: translate(0, 0) scale(1.2) rotate(0deg); opacity: 1; }
+        to { transform: translate(var(--dx), var(--dy)) scale(0.3) rotate(220deg); opacity: 0; }
+      }
+
+      /* Menu & results */
+      .flame { transform-origin: 50% 90%; animation: flame 1.2s ease-in-out infinite; filter: drop-shadow(0 0 4px rgba(249,115,22,0.7)); }
+      @keyframes flame { 50% { transform: scale(1.08, 0.94) rotate(-3deg); } }
+      .daily-tile { box-shadow: 0 0 24px rgba(249,115,22,0.12); }
+      .ladder-next { box-shadow: 0 0 18px color-mix(in srgb, var(--rival) 35%, transparent); }
+      .reward-pop { animation: reward-pop 0.55s cubic-bezier(.2,1.5,.4,1) 0.35s both; }
+      @keyframes reward-pop { from { opacity: 0; transform: scale(0.6); } }
+      .confetti {
+        position: absolute; top: -12px; width: 8px; height: 12px; border-radius: 2px;
+        animation-name: confetti; animation-timing-function: linear; animation-fill-mode: both;
+      }
+      @keyframes confetti {
+        from { transform: translateY(0) rotate(0deg); opacity: 1; }
+        to { transform: translateY(105vh) rotate(var(--spin)); opacity: 0.6; }
+      }
 
       /* Keyboard focus */
       button:focus-visible, input:focus-visible, [role="application"]:focus-visible {

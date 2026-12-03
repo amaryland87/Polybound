@@ -1,6 +1,6 @@
 # Polybound
 
-A tactical two-player polyomino game on a 14×14 grid. Play a friend on the same screen, a friend online, or an AI (Easy, Medium, Hard). New players can start with a five-lesson interactive tutorial.
+A tactical two-player polyomino game on a 14×14 grid. Play a friend on the same screen, a friend online, an AI (Easy, Medium, Hard), climb a ladder of seven AI rivals, or take on the daily challenge. New players can start with a five-lesson interactive tutorial.
 
 ## Run locally
 
@@ -14,10 +14,12 @@ Other scripts: `npm test` runs the unit tests (Vitest), `npm run typecheck` runs
 ## Rules in brief
 
 - Your first piece must touch your home row (Crimson: bottom, Cobalt: top).
-- Each new piece must touch your own pieces corner to corner, never edge to edge. The exception is the central 4×4 **neutral zone**, where your own pieces may share edges.
-- **Bridge pieces** have dashed squares that can hop over opponent squares without capturing them.
+- Each new piece must touch your own pieces corner to corner, never side by side.
+- **The Core** (the gold 4×4 in the middle) is worth double, and it's the only place your pieces can sit side by side: two of your squares may share a side only when *both* are inside it. Each piece still needs a corner touch.
+- **Bridge pieces** have dashed squares that can hop over opponent squares (and rocks) without capturing them.
+- **Rocks** appear on daily challenge boards. Nobody can place on them, and they count as walls for enclosing.
 - A player with no legal move is skipped. The game ends when neither player can move, when someone resigns, or when a clock runs out.
-- Scoring: +1 per square you place, +1 per square in the neutral zone, +2 for each opponent piece that ends up enclosed (every edge touching a square or the board edge, whoever closed the last gap), and +3 for placing every piece.
+- Scoring: +1 per square you place, +1 more per square in the Core, +2 for each opponent piece that ends up enclosed (every edge touching a square, a rock or the board edge, whoever closed the last gap), and +3 for placing every piece.
 
 ## Controls
 
@@ -27,6 +29,11 @@ Keyboard only: tab to a piece in the tray, press Space, move it with the arrow k
 
 ## Features
 
+- **Daily challenge:** a new board every day with mirrored rocks and a rival from the ladder. The board comes from the date, so everyone gets the same one on the same day. Win to keep your streak 🔥 going, then share your result.
+- **The ladder:** seven named AI rivals, each with its own style (Core hoarder, hunter, blocker, look-ahead…). Beat one to unlock the next.
+- **Locker:** board themes and piece skins unlocked by wins, ladder progress, streaks, enclosures and Core control.
+- **Live feedback:** a Core control bar, a points preview on the piece you're placing, a red marker on the exact edge that makes a move illegal, and a dashed **+2** on the last open side of any piece.
+- **Post-game summary:** lead chart, turning point, biggest move, and a review of how many points you left on the table (computed in the AI worker).
 - **Saved games:** a game against the AI or a local friend is saved in the browser and can be resumed from the menu.
 - **First move:** choose who starts, or alternate between games. Win/loss records are kept per mode.
 - **Online play:** one player creates a room and shares the 5-letter code or invite link. Moves travel directly between the two browsers over WebRTC ([PeerJS](https://peerjs.com)). Only the initial matchmaking goes through PeerJS's free public server. To use your own [PeerServer](https://github.com/peers/peerjs-server) instead, build with `VITE_PEER_SERVER=https://your-host/path`. Some strict networks block direct connections; there is no relay (TURN) server.

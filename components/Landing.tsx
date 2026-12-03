@@ -1,6 +1,8 @@
 import React from 'react';
 import { PIECES_TEMPLATE } from '../constants';
-import { FirstMove, Mode, Prefs, SavedGame, Stats } from '../utils/storage';
+import { FirstMove, Mode, Prefs, Progress, SavedGame, Stats } from '../utils/storage';
+import { DailyChallenge, currentStreak } from '../utils/daily';
+import { LADDER } from '../utils/ladder';
 import { CODE_LENGTH, normalizeCode } from '../utils/online';
 import { PieceGlyph } from './PieceTray';
 
@@ -25,7 +27,17 @@ const FIRST_LABELS: Record<'ai' | 'PvP' | 'Online', Record<FirstMove, string>> =
   Online: { me: 'You', them: 'Friend', alternate: 'Alternate' },
 };
 
-export const modeLabel = (mode: Mode) => (mode === 'PvP' ? 'Local 1v1' : mode === 'Online' ? 'Online' : `${mode} AI`);
+export const modeLabel = (mode: Mode) =>
+  mode === 'PvP' ? 'Local 1v1' : mode === 'Online' ? 'Online' : mode === 'Ladder' ? 'Ladder' : mode === 'Daily' ? 'Daily challenge' : `${mode} AI`;
+
+export const Flame: React.FC<{ lit: boolean; className?: string }> = ({ lit, className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 20 20" className={`${className} ${lit ? 'flame' : ''}`} aria-hidden>
+    <path d="M10 1.5c.6 2.6 2.4 3.9 3.8 5.6 1.3 1.6 2.2 3.3 2.2 5.4A6 6 0 014 12.5c0-2 .9-3.6 2.1-4.8.3 1.3 1 2.3 2 2.8C8 7.6 8.5 4.3 10 1.5z"
+      fill={lit ? '#f97316' : '#475569'} />
+    <path d="M10 9.5c.4 1.4 1.6 2 2 3.4A2.6 2.6 0 0110 16a2.6 2.6 0 01-2.6-2.6c0-1.3.9-2.2 1.6-2.8.1.6.4 1 .9 1.2-.2-1 .1-1.9.1-2.3z"
+      fill={lit ? '#fde047' : '#64748b'} />
+  </svg>
+);
 
 export interface OnlineLobby {
   status: 'idle' | 'hosting' | 'joining' | 'playing' | 'closed';
@@ -48,6 +60,11 @@ interface LandingProps {
   onResume: () => void;
   onTutorial: () => void;
   onRules: () => void;
+  progress: Progress;
+  daily: DailyChallenge;
+  onDaily: () => void;
+  onLadder: () => void;
+  onLocker: () => void;
 }
 
 const sectionLabel = 'text-[10px] font-orbitron text-slate-500 uppercase tracking-widest';
@@ -136,7 +153,14 @@ const OnlinePanel: React.FC<{ lobby: OnlineLobby }> = ({ lobby }) => {
   );
 };
 
-const Landing: React.FC<LandingProps> = ({ prefs, onPrefs, stats, saved, online, onStart, onResume, onTutorial, onRules }) => {
+const Landing: React.FC<LandingProps> = ({
+  prefs, onPrefs, stats, saved, online, onStart, onResume, onTutorial, onRules, progress, daily, onDaily, onLadder, onLocker,
+}) => {
+  const streak = currentStreak(progress.dailyWins, daily.key);
+  const today = progress.dailyTries[daily.key];
+  const wonToday = !!today?.won;
+  const rival = LADDER[Math.min(progress.ladder, LADDER.length - 1)];
+  const ladderDone = progress.ladder >= LADDER.length;
   const lobbyBusy = prefs.mode === 'Online' && (online.status === 'hosting' || online.status === 'joining');
   const firstLabels = FIRST_LABELS[prefs.mode === 'PvP' || prefs.mode === 'Online' ? prefs.mode : 'ai'];
   const record = recordText(prefs.mode, stats);
@@ -176,9 +200,34 @@ const Landing: React.FC<LandingProps> = ({ prefs, onPrefs, stats, saved, online,
         </button>
       )}
 
+      <div className="grid grid-cols-2 gap-2 sm:gap-3">
+        <button onClick={onDaily}
+          className={`daily-tile relative glass-card rounded-2xl px-3 py-2.5 sm:px-4 sm:py-3 shorter:py-2 text-left transition-all hover:bg-white/10 border ${wonToday ? '!border-emerald-400/40' : '!border-orange-400/50'}`}>
+          <span className="flex items-center justify-between gap-2">
+            <span className="font-orbitron text-xs text-orange-300">DAILY #{daily.number}</span>
+            <span className="flex items-center gap-0.5 font-orbitron text-sm text-white" aria-label={`${streak}-day streak`}>
+              <Flame lit={streak > 0} className="w-4 h-4" />{streak}
+            </span>
+          </span>
+          <span className="block text-[11px] text-slate-400 mt-0.5 truncate">
+            {wonToday ? 'Won today ✓ Back tomorrow' : today ? `vs ${daily.rival.name} · try ${today.tries + 1}` : `vs ${daily.rival.name} · ${daily.rocks.length} rocks`}
+          </span>
+        </button>
+        <button onClick={onLadder}
+          className="relative glass-card rounded-2xl px-3 py-2.5 sm:px-4 sm:py-3 shorter:py-2 text-left transition-all hover:bg-white/10 border !border-violet-400/40">
+          <span className="flex items-center justify-between gap-2">
+            <span className="font-orbitron text-xs text-violet-300">LADDER</span>
+            <span className="font-orbitron text-sm text-white">{Math.min(progress.ladder, LADDER.length)}/{LADDER.length}</span>
+          </span>
+          <span className="block text-[11px] text-slate-400 mt-0.5 truncate">
+            {ladderDone ? 'Champion! Replay any rival' : <>Next: <span style={{ color: rival.color }}>{rival.name}</span> · {rival.title}</>}
+          </span>
+        </button>
+      </div>
+
       <div className="glass-card p-4 sm:p-6 md:p-8 short:p-4 rounded-3xl sm:rounded-[2rem] space-y-3 sm:space-y-6 short:space-y-3 text-left">
         <fieldset className="space-y-2 sm:space-y-3 short:space-y-2" disabled={lobbyBusy}>
-          <legend className={sectionLabel}>Opponent</legend>
+          <legend className={sectionLabel}>Quick play</legend>
           <div className="grid grid-cols-2 gap-2 sm:gap-3">
             {MODES.map(m => (
               <button
@@ -240,10 +289,11 @@ const Landing: React.FC<LandingProps> = ({ prefs, onPrefs, stats, saved, online,
             {!nudgeTutorial && (
               <button onClick={onTutorial} className="text-xs font-orbitron text-slate-400 hover:text-white uppercase tracking-widest py-2">Tutorial</button>
             )}
+            <button onClick={onLocker} className="text-xs font-orbitron text-amber-300/80 hover:text-amber-200 uppercase tracking-widest py-2">Locker</button>
           </div>
         </div>
       </div>
-      <p className="hidden sm:block short:hidden text-slate-600 text-[10px] uppercase tracking-widest">14×14 Grid • 18 Pieces • 2 Bridges • 1 Neutral Zone</p>
+      <p className="hidden sm:block short:hidden text-slate-600 text-[10px] uppercase tracking-widest">14×14 Grid • 18 Pieces • 2 Bridges • 1 Core</p>
     </div>
   );
 };

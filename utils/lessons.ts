@@ -30,7 +30,7 @@ export const LESSONS: Lesson[] = [
   {
     title: 'Corner to corner',
     goal: 'Add a piece that touches your red piece only at a corner. Pieces that share an edge with it turn grey, and the diamonds show every corner you can use.',
-    success: 'Your pieces may never share an edge outside the neutral zone, so you spread out diagonally.',
+    success: 'Outside the gold Core your pieces may never share an edge, so you spread out diagonally.',
     hand: ['4-2', '4-4', '3-2'],
     setup: [
       { player: 1, cells: line(5, 13, 3, false) },
@@ -39,9 +39,9 @@ export const LESSONS: Lesson[] = [
     isComplete: s => crimsonPieces(s) >= 2,
   },
   {
-    title: 'The neutral zone',
-    goal: 'Inside the gold 4×4 zone your pieces may share edges. Pack at least 3 more of your squares into it.',
-    success: 'Each square you hold in the neutral zone is worth +1 at the end.',
+    title: 'The Core',
+    goal: 'The gold Core is the only place your pieces may sit side by side, as long as both touching squares are inside it. Pack at least 3 more of your squares into the Core.',
+    success: 'Core squares count double: +1 for placing, +1 more for holding the Core. Remember, side by side only works when both squares are in the gold area.',
     hand: ['4-1', '3-1'],
     setup: [
       { player: 1, cells: [[5, 7], [6, 7], [5, 8], [6, 8]] },
@@ -49,7 +49,7 @@ export const LESSONS: Lesson[] = [
       { player: 1, cells: [[8, 13]] },
       { player: 2, cells: line(10, 0, 5, true) },
     ],
-    isComplete: s => s.breakdown[1].neutral >= 7,
+    isComplete: s => s.breakdown[1].core >= 7,
   },
   {
     title: 'Bridge pieces',

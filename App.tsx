@@ -3,14 +3,20 @@ import { Player, Piece, Point, GameState } from './types';
 import { BOARD_SIZE, PLAYER_COLORS } from './constants';
 import {
   rotatePiece, flipPiece, normalizeShape, isValidMove, applyMove, createInitialState, finishGame,
-  canPlacePiece, getAnchors, hasPlaced, opponentOf, clampOrigin, originAround, pivotOf, ownedCells, isPointInNeutralZone, withScores,
+  canPlacePiece, getAnchors, hasPlaced, opponentOf, clampOrigin, originAround, pivotOf, ownedCells, isInCore, withScores,
+  explainInvalid, moveGain, enclosureThreats, InvalidReason,
 } from './utils/gameLogic';
-import { AIDifficulty } from './utils/aiLogic';
-import { requestAIMove } from './utils/aiClient';
+import { AIDifficulty, AIProfile, AI_PROFILES } from './utils/aiLogic';
+import { requestAIMove, requestReview } from './utils/aiClient';
 import { sfx, isMuted, setMuted } from './utils/sound';
 import {
   Mode, Prefs, SavedGame, loadGame, saveGame, loadPrefs, savePrefs, loadStats, recordResult,
+  loadProgress, recordGame, RecordOutcome,
 } from './utils/storage';
+import { LADDER } from './utils/ladder';
+import { dailyChallenge, dateKey, currentStreak } from './utils/daily';
+import { themeById, skinById } from './utils/cosmetics';
+import { Miss, startingBoard, replay } from './utils/review';
 import { LESSONS, lessonState, applyLessonMove } from './utils/lessons';
 import { connect, Link, normalizeCode, CODE_LENGTH } from './utils/online';
 import { NetMessage, applyRemoteMove } from './utils/netProtocol';
@@ -18,6 +24,9 @@ import Board, { BoardEffect, cellFromPoint } from './components/Board';
 import PieceTray, { PieceGlyph } from './components/PieceTray';
 import RulesModal from './components/RulesModal';
 import Landing, { OnlineLobby, modeLabel, recordText } from './components/Landing';
+import Summary from './components/Summary';
+import LadderModal from './components/LadderModal';
+import Locker from './components/Locker';
 
 // On touch screens the finger hides whatever is under it, so a dragged piece is held this far above it
 const TOUCH_LIFT = 56;
@@ -29,6 +38,18 @@ const formatTime = (seconds: number) => {
   const secs = seconds % 60;
   return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
 };
+
+// What to say when a piece doesn't fit
+function invalidText(r: InvalidReason): string {
+  switch (r.kind) {
+    case 'offboard': return 'Off the board';
+    case 'occupied': return r.rock ? 'Blocked by a rock' : 'Those squares are taken';
+    case 'bridgeOwn': return "Bridges can't hop your own squares";
+    case 'ownEdge': return r.nearCore ? 'Side by side only when both squares are in the Core' : "Can't share a side with your own piece";
+    case 'homeRow': return 'First piece must touch your home row';
+    case 'noCorner': return 'Must touch your pieces corner to corner';
+  }
+}
 
 // Board coordinates as spoken to screen readers: columns A–N from the left, rows 1–14 from Crimson's side
 const cellName = (p: Point) => `${String.fromCharCode(65 + p.x)}${BOARD_SIZE - p.y}`;
@@ -65,6 +86,8 @@ function takeJoinCode(): string {
   }
 }
 
+const showHintsPref = (p: Prefs) => p.showHints;
+
 const App: React.FC = () => {
   const [initialJoinCode] = useState(takeJoinCode);
   const [prefs, setPrefs] = useState<Prefs>(() => {
@@ -75,11 +98,23 @@ const App: React.FC = () => {
   const [saved, setSaved] = useState<SavedGame | null>(loadGame);
   const [view, setView] = useState<'landing' | 'game'>('landing');
   const [showRules, setShowRules] = useState(false);
+  const [showLadder, setShowLadder] = useState(false);
+  const [showLocker, setShowLocker] = useState(false);
+  const [progress, setProgress] = useState(loadProgress);
+  // Today's challenge; refreshed whenever the menu is shown so a new day brings a new board
+  const [daily, setDaily] = useState(() => dailyChallenge());
   const [muted, setMutedState] = useState(isMuted());
 
   // Settings of the game on screen (the menu selection can differ while a game is paused)
   const [mode, setMode] = useState<Mode>(prefs.mode);
   const [lesson, setLesson] = useState<number | null>(null);
+  const [ladderRung, setLadderRung] = useState(0);
+  const [dailyKey, setDailyKey] = useState<string | null>(null);
+  // End of game: what it unlocked, the move review, and whether the summary is hidden to see the board
+  const [outcome, setOutcome] = useState<RecordOutcome | null>(null);
+  const [misses, setMisses] = useState<Miss[] | null | 'loading'>(null);
+  const [peek, setPeek] = useState(false);
+  const [shakeKey, setShakeKey] = useState(0);
   const [lessonDone, setLessonDone] = useState(false);
   const [online, setOnline] = useState<OnlineState>({ status: 'idle' });
   const [joinCode, setJoinCode] = useState(initialJoinCode);
@@ -113,7 +148,9 @@ const App: React.FC = () => {
 
   const inLesson = lesson !== null;
   const isOnline = !inLesson && mode === 'Online';
-  const vsAI = !inLesson && (mode === 'Easy' || mode === 'Medium' || mode === 'Hard');
+  const vsAI = !inLesson && (mode === 'Easy' || mode === 'Medium' || mode === 'Hard' || mode === 'Ladder' || mode === 'Daily');
+  const rival = mode === 'Ladder' ? LADDER[ladderRung] : mode === 'Daily' && dailyKey ? dailyChallenge(dailyKey).rival : null;
+  const aiProfile: AIProfile = rival ? rival.profile : AI_PROFILES[(mode as AIDifficulty)] ?? AI_PROFILES.Medium;
   // The player at this screen, or null in pass-and-play where both players share it
   const localPlayer: Player | null = inLesson || vsAI ? 1 : isOnline ? (online.role === 'guest' ? 2 : 1) : null;
   const isAITurn = vsAI && gameState.currentPlayer === 2 && !gameState.gameOver;
@@ -125,7 +162,7 @@ const App: React.FC = () => {
 
   const playerName = (p: Player) => {
     if (inLesson) return p === 1 ? 'You' : 'Cobalt';
-    if (vsAI) return p === 1 ? 'You' : `AI · ${mode}`;
+    if (vsAI) return p === 1 ? 'You' : rival ? rival.name : `AI · ${mode}`;
     if (isOnline) return p === localPlayer ? 'You' : 'Opponent';
     return PLAYER_COLORS[p].name;
   };
@@ -150,6 +187,22 @@ const App: React.FC = () => {
 
   const currentMoveIsValid = !!(selectedPiece && previewOrigin && humanCanAct &&
     isValidMove(selectedPiece.shape, previewOrigin, gameState.currentPlayer, gameState.board, isFirstMove));
+
+  // Why the preview doesn't fit, or what it would score if it does
+  const invalidReason = useMemo(() => {
+    if (!selectedPiece || !previewOrigin || !humanCanAct || currentMoveIsValid) return null;
+    return explainInvalid(selectedPiece.shape, previewOrigin, gameState.currentPlayer, gameState.board, isFirstMove);
+  }, [selectedPiece, previewOrigin, humanCanAct, currentMoveIsValid, gameState.currentPlayer, gameState.board, isFirstMove]);
+  const previewGain = useMemo(
+    () => (currentMoveIsValid && selectedPiece && previewOrigin ? moveGain(gameState, selectedPiece, previewOrigin) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [currentMoveIsValid, selectedPiece, previewOrigin, gameState.board, gameState.currentPlayer]
+  );
+  const threats = useMemo(
+    () => (showHintsPref(prefs) && view === 'game' && !gameState.gameOver
+      ? enclosureThreats(gameState.board, gameState.placedHistory, gameState.surrounded) : null),
+    [prefs, view, gameState.board, gameState.placedHistory, gameState.surrounded, gameState.gameOver]
+  );
 
   const playable = useMemo(() => {
     if (view !== 'game' || gameState.gameOver) return null;
@@ -181,6 +234,9 @@ const App: React.FC = () => {
     setEffects([]);
     setConfirmResign(false);
     setRematchAsked(false);
+    setOutcome(null);
+    setMisses(null);
+    setPeek(false);
   };
 
   // Show a state without replaying sounds, toasts or stats for how it was reached
@@ -210,7 +266,11 @@ const App: React.FC = () => {
     if (view !== 'game' || inLesson || mode === 'Online') return;
     const state = stateRef.current;
     // Nothing worth resuming until a piece is down
-    const game = state.gameOver || state.placedHistory.length === 0 ? null : { mode, state, undo: undoStack };
+    const game = state.gameOver || state.placedHistory.length === 0 ? null : {
+      mode, state, undo: undoStack,
+      ...(mode === 'Ladder' ? { ladder: ladderRung } : {}),
+      ...(mode === 'Daily' && dailyKey ? { daily: dailyKey } : {}),
+    };
     saveGame(game);
   };
   useEffect(() => {
@@ -362,7 +422,7 @@ const App: React.FC = () => {
     setIsAIThinking(true);
     requestAIMove({
       player: 2, pieces: s.player2Pieces, opponentPieces: s.player1Pieces, board: s.board, history: s.placedHistory,
-      difficulty: mode as AIDifficulty,
+      profile: aiProfile,
     }).then(move => {
       if (cancelled) return;
       timer = window.setTimeout(() => {
@@ -411,11 +471,20 @@ const App: React.FC = () => {
     if (placed && placed !== prev.lastPlacement) {
       sfx.place(placed.playerId);
       const cells = ownedCells(placed, gameState.board);
-      const gained = gameState.breakdown[placed.playerId].neutral - prev.breakdown[placed.playerId].neutral;
+      const gained = gameState.breakdown[placed.playerId].core - prev.breakdown[placed.playerId].core;
       if (gained > 0) {
+        sfx.core(gained);
         newEffects.push({
-          key: ++effectKey.current, kind: 'neutral', text: `+${gained}`, color: '#fbbf24',
-          cells: cells.filter(p => isPointInNeutralZone(p.x, p.y)),
+          key: ++effectKey.current, kind: 'core', text: '', color: '#fbbf24',
+          cells: cells.filter(p => isInCore(p.x, p.y)),
+        });
+      }
+      // Float the points for the squares themselves (enclosures get their own label)
+      const squares = gameState.breakdown[placed.playerId].placed - prev.breakdown[placed.playerId].placed + gained;
+      if (squares > 0 && cells.length) {
+        newEffects.push({
+          key: ++effectKey.current, kind: 'gain', text: gained ? `+${squares} ◆` : `+${squares}`,
+          color: gained ? '#fcd34d' : PLAYER_COLORS[placed.playerId].light, cells,
         });
       }
       const first = placed.shape.reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x < a.x) ? b : a));
@@ -432,13 +501,16 @@ const App: React.FC = () => {
         byScorer[scorer] += 1;
         newEffects.push({
           key: ++effectKey.current, kind: 'enclose', text: '+2', color: PLAYER_COLORS[scorer].light,
-          cells: ownedCells(piece, gameState.board),
+          cells: ownedCells(piece, gameState.board), big: newlySurrounded.length > 1,
         });
       }
-      sfx.surround();
+      sfx.surround(newlySurrounded.length);
+      setShakeKey(k => k + 1);
       const mover = placed?.playerId ?? 1;
       const pieces = (n: number) => (n > 1 ? `${n} pieces` : 'a piece');
-      if (byScorer[mover]) showToast(`${playerName(mover)} enclosed ${pieces(byScorer[mover])}  +${byScorer[mover] * 2}`);
+      const combo = ['', '', 'DOUBLE ENCLOSURE!', 'TRIPLE ENCLOSURE!'][byScorer[mover]] ?? 'MEGA ENCLOSURE!';
+      if (byScorer[mover] > 1) showToast(`${combo}  +${byScorer[mover] * 2}`);
+      else if (byScorer[mover]) showToast(`${playerName(mover)} enclosed ${pieces(byScorer[mover])}  +${byScorer[mover] * 2}`);
       else showToast(`${playerName(mover)} boxed in ${byScorer[opponentOf(mover)] > 1 ? 'their own pieces' : 'their own piece'}  +${byScorer[opponentOf(mover)] * 2} ${playerName(opponentOf(mover))}`);
     } else if (gameState.skipped && gameState.turn !== prev.turn) {
       sfx.skip();
@@ -459,6 +531,24 @@ const App: React.FC = () => {
       sfx.gameOver(localPlayer ? w === localPlayer : w !== 'Draw');
       const result = w === 'Draw' ? 'draws' : (localPlayer ?? 1) === w ? 'wins' : 'losses';
       setStats(recordResult(mode, result));
+      if (localPlayer) {
+        // Progress, unlocks, ladder and streak only count games with a player at this screen
+        const me = gameState.breakdown[localPlayer];
+        const rec = recordGame({
+          won: w === localPlayer, score: gameState.scores[localPlayer], enclosures: me.surround / 2, core: me.core,
+          ...(mode === 'Ladder' ? { ladder: ladderRung } : {}),
+          ...(mode === 'Daily' && dailyKey ? { daily: dailyKey } : {}),
+        });
+        setOutcome(rec);
+        setProgress(rec.progress);
+        if (rec.unlocked.length) sfx.unlock();
+        if (gameState.placedHistory.some(p => p.playerId === localPlayer)) {
+          setMisses('loading');
+          const turn = gameState.turn;
+          requestReview(startingBoard(gameState.board), gameState.placedHistory, localPlayer)
+            .then(m => { if (stateRef.current.turn === turn && stateRef.current.gameOver) setMisses(m); });
+        }
+      }
       setAnnouncement(`Game over. ${w === 'Draw' ? 'Draw' : `${playerName(w as Player)} ${w === localPlayer ? 'win' : 'wins'}`}, ${gameState.scores[1]} to ${gameState.scores[2]}.`);
       if (isOnline && gameState.endReason === 'timeout' && w !== localPlayer) linkRef.current?.send({ t: 'timeout' });
     }
@@ -674,15 +764,20 @@ const App: React.FC = () => {
 
   // ---- Starting and leaving games ----
 
-  const startGame = (gameMode: Mode, timeLimit: number | null) => {
-    const first = firstPlayerFromPrefs();
+  const startGame = (gameMode: Mode, timeLimit: number | null, opts: { rung?: number; day?: string } = {}) => {
+    const challenge = gameMode === 'Daily' ? dailyChallenge(opts.day ?? dateKey()) : null;
+    // The ladder and the daily challenge are untimed, and in the daily challenge you always move first
+    const first = challenge ? 1 : firstPlayerFromPrefs();
     saveGame(null);
     setSaved(null);
     setMode(gameMode);
     setLesson(null);
+    if (gameMode === 'Ladder') setLadderRung(opts.rung ?? 0);
+    setDailyKey(challenge?.key ?? null);
     resetUi();
-    loadState(createInitialState(timeLimit, first));
+    loadState(createInitialState(challenge || gameMode === 'Ladder' ? null : timeLimit, first, challenge?.rocks ?? []));
     setUndoStack([]);
+    setShowLadder(false);
     setView('game');
   };
 
@@ -690,6 +785,8 @@ const App: React.FC = () => {
     if (!saved) return;
     setMode(saved.mode);
     setLesson(null);
+    if (saved.ladder !== undefined) setLadderRung(saved.ladder);
+    setDailyKey(saved.daily ?? null);
     resetUi();
     loadState(withScores(saved.state));
     setUndoStack(saved.undo.map(withScores));
@@ -725,12 +822,14 @@ const App: React.FC = () => {
     setLesson(null);
     setLessonDone(false);
     setSaved(loadGame());
+    setDaily(dailyChallenge());
+    setProgress(loadProgress());
     setView('landing');
   };
 
   const rematch = () => {
     if (!isOnline) {
-      startGame(mode, gameState.timeLimit);
+      startGame(mode, gameState.timeLimit, { rung: ladderRung, day: dailyKey ?? undefined });
     } else if (online.role === 'host') {
       hostStart(gameState.timeLimit);
     } else {
@@ -763,8 +862,27 @@ const App: React.FC = () => {
           onResume={resumeGame}
           onTutorial={() => startLesson(0)}
           onRules={() => setShowRules(true)}
+          progress={progress}
+          daily={daily}
+          onDaily={() => {
+            if (saved?.mode === 'Daily' && saved.daily === daily.key) resumeGame();
+            else startGame('Daily', null, { day: daily.key });
+          }}
+          onLadder={() => setShowLadder(true)}
+          onLocker={() => setShowLocker(true)}
         />
         {showRules && <RulesModal onClose={() => setShowRules(false)} />}
+        {showLadder && (
+          <LadderModal beaten={progress.ladder} onClose={() => setShowLadder(false)}
+            onPlay={rung => {
+              if (saved?.mode === 'Ladder' && saved.ladder === rung) resumeGame();
+              else startGame('Ladder', null, { rung });
+              setShowLadder(false);
+            }} />
+        )}
+        {showLocker && (
+          <Locker progress={progress} theme={prefs.theme} skin={prefs.skin} onEquip={updatePrefs} onClose={() => setShowLocker(false)} />
+        )}
         {liveRegion}
       </div>
     );
@@ -782,6 +900,23 @@ const App: React.FC = () => {
       : 'No moves remain';
   const record = recordText(mode, stats);
   const opponentLeft = isOnline && online.status === 'closed';
+  const nextRung = mode === 'Ladder' && gameState.winner === localPlayer && ladderRung + 1 < LADDER.length ? ladderRung + 1 : null;
+  const rewardLine = mode === 'Ladder' && outcome?.ladderUp
+    ? ladderRung + 1 < LADDER.length
+      ? `${LADDER[ladderRung].name} defeated! ${LADDER[ladderRung + 1].name} unlocked.`
+      : 'Apex defeated! You climbed the whole ladder.'
+    : mode === 'Ladder' && gameState.winner !== localPlayer
+      ? `${LADDER[ladderRung].name}: ${LADDER[ladderRung].taunt}`
+      : null;
+  const shareDaily = mode === 'Daily' && dailyKey && gameState.winner === localPlayer ? () => {
+    const challenge = dailyChallenge(dailyKey);
+    const tries = outcome?.progress.dailyTries[dailyKey]?.tries ?? 1;
+    const streak = outcome ? currentStreak(outcome.progress.dailyWins, dailyKey) : 0;
+    // One square per move of yours: gold for the Core, a burst for an enclosure
+    const moves = replay(gameState).filter(st => st.player === 1)
+      .map(st => (st.enclosed ? '💥' : st.core ? '🟨' : '🟥')).join('');
+    return `Polybound Daily #${challenge.number} 🔥${streak}\nBeat ${challenge.rival.name} ${gameState.scores[1]}–${gameState.scores[2]}${tries > 1 ? ` (try ${tries})` : ''}\n${moves}\n${location.origin}${location.pathname}`;
+  } : null;
 
   const renderScoreCard = (p: Player) => {
     const active = gameState.currentPlayer === p && !gameState.gameOver;
@@ -818,8 +953,10 @@ const App: React.FC = () => {
           ? opponentLeft ? 'Opponent disconnected' : 'Opponent’s turn'
           : !selectedPiece
             ? `${localPlayer ? 'Your turn' : playerName(gameState.currentPlayer)}: pick or drag a piece`
+            : !placement && invalidReason && hoverCell
+              ? invalidText(invalidReason)
             : placement
-              ? currentMoveIsValid ? 'Confirm, or drag / tap to adjust' : "Can't go there: drag to adjust"
+              ? currentMoveIsValid ? 'Confirm, or drag / tap to adjust' : invalidReason ? invalidText(invalidReason) : "Can't go there: drag to adjust"
               : isFirstMove
                 ? 'Touch your home row'
                 : 'Connect corner to corner';
@@ -850,6 +987,24 @@ const App: React.FC = () => {
           </Svg>
         </button>
       </div>
+
+      {!inLesson && (() => {
+        const c1 = gameState.breakdown[1].core, c2 = gameState.breakdown[2].core;
+        return (
+          <div className="w-full max-w-[560px] mt-1.5 flex items-center gap-2 shrink-0 text-[10px] font-orbitron"
+            role="img" aria-label={`Core: ${playerName(1)} ${c1} squares, ${playerName(2)} ${c2} squares, out of 16`}>
+            <span className="text-red-300 w-5 text-right" aria-hidden>{c1}</span>
+            <div className="flex-1 flex gap-[2px] h-1.5" aria-hidden>
+              {Array.from({ length: 16 }, (_, i) => (
+                <span key={i} className="flex-1 rounded-sm transition-colors duration-500"
+                  style={{ background: i < c1 ? PLAYER_COLORS[1].primary : i >= 16 - c2 ? PLAYER_COLORS[2].primary : 'rgba(251,191,36,0.18)' }} />
+              ))}
+            </div>
+            <span className="text-blue-300 w-5" aria-hidden>{c2}</span>
+            <span className="text-amber-300/80 tracking-widest" aria-hidden>CORE</span>
+          </div>
+        );
+      })()}
 
       {currentLesson && lesson !== null && (
         <div className={`w-full max-w-[560px] mt-2 px-3 py-2.5 rounded-2xl border transition-colors shrink-0 ${lessonDone ? 'border-emerald-400/50 bg-emerald-500/10' : 'border-amber-400/40 bg-amber-500/10'}`}
@@ -888,9 +1043,15 @@ const App: React.FC = () => {
             previewOrigin={previewOrigin}
             staged={!!placement}
             isValid={currentMoveIsValid}
+            invalid={invalidReason}
+            gain={previewGain}
             lastPlacement={gameState.lastPlacement}
             anchors={showHints ? anchors : null}
+            threats={threats}
             effects={effects}
+            shakeKey={shakeKey}
+            theme={themeById(prefs.theme)}
+            skin={skinById(prefs.skin).id}
             interactive={humanCanAct}
             svgRef={boardSvgRef}
             onHover={setHoverCell}
@@ -984,58 +1145,39 @@ const App: React.FC = () => {
         </div>
       )}
 
-      {gameState.gameOver && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4 bg-slate-950/80 backdrop-blur-md fade-in">
-          <div className="text-center p-6 pop-in w-full max-w-sm">
-            <p className="text-[10px] font-orbitron uppercase tracking-[0.4em] text-slate-500 mb-2">{endSubtitle}</p>
-            <h2 className="text-4xl md:text-5xl font-orbitron font-bold mb-5 uppercase"
-              style={{ color: winnerColor?.primary ?? '#cbd5e1', textShadow: `0 0 30px ${winnerColor?.glow ?? 'transparent'}` }}>
-              {endTitle}
-            </h2>
-            <table className="w-full text-xs mb-3 glass-card rounded-xl overflow-hidden">
-              <thead>
-                <tr className="text-[9px] uppercase tracking-widest text-slate-500">
-                  <th className="text-left p-2 font-normal"><span className="sr-only">Score</span></th>
-                  <th className="p-2 font-normal text-red-400">{playerName(1)}</th>
-                  <th className="p-2 font-normal text-blue-400">{playerName(2)}</th>
-                </tr>
-              </thead>
-              <tbody className="text-slate-300">
-                {([
-                  ['Squares placed', 'placed'],
-                  ['Neutral zone', 'neutral'],
-                  ['Enclosures', 'surround'],
-                  ['All placed', 'allPlaced'],
-                ] as const).map(([label, k]) => (
-                  <tr key={k} className="border-t border-white/5">
-                    <td className="text-left p-2 text-slate-400">{label}</td>
-                    <td className="p-2 font-mono">{gameState.breakdown[1][k]}</td>
-                    <td className="p-2 font-mono">{gameState.breakdown[2][k]}</td>
-                  </tr>
-                ))}
-                <tr className="border-t border-white/15 font-orbitron font-bold">
-                  <td className="text-left p-2">Total</td>
-                  <td className="p-2 text-red-400">{gameState.scores[1]}</td>
-                  <td className="p-2 text-blue-400">{gameState.scores[2]}</td>
-                </tr>
-              </tbody>
-            </table>
-            <p className="text-[10px] text-slate-400 font-mono mb-5 min-h-[1em]">
-              {record && `${modeLabel(mode)} · ${record.replace('Your record: ', '')}`}
-            </p>
-            <div className="flex flex-col gap-3">
-              {opponentLeft ? (
-                <p className="text-xs text-slate-400">Your opponent has left.</p>
-              ) : (
-                <button onClick={rematch} disabled={rematchAsked}
-                  className="start-btn px-8 py-3 bg-white text-slate-950 font-orbitron font-bold rounded-xl transition-all disabled:opacity-50">
-                  {isOnline && online.role === 'guest' ? (rematchAsked ? 'WAITING FOR HOST…' : 'ASK FOR REMATCH') : 'REMATCH'}
-                </button>
-              )}
-              <button onClick={goToMenu} className="text-slate-400 hover:text-white text-xs uppercase font-bold tracking-widest">Main Menu</button>
-            </div>
-          </div>
-        </div>
+      {gameState.gameOver && !peek && (
+        <Summary
+          state={gameState}
+          title={endTitle}
+          subtitle={endSubtitle}
+          titleColor={winnerColor?.primary ?? '#cbd5e1'}
+          titleGlow={winnerColor?.glow ?? 'transparent'}
+          playerName={playerName}
+          localPlayer={localPlayer}
+          record={record ? `${modeLabel(mode)}${rival ? ` · ${rival.name}` : ''} · ${record.replace('Your record: ', '')}` : null}
+          outcome={outcome}
+          misses={misses}
+          rewardLine={rewardLine}
+          dailyKey={mode === 'Daily' ? dailyKey : null}
+          share={shareDaily}
+          primary={nextRung !== null
+            ? { label: `NEXT: ${LADDER[nextRung].name.toUpperCase()}`, onClick: () => startGame('Ladder', null, { rung: nextRung }) }
+            : opponentLeft ? null
+              : {
+                label: isOnline && online.role === 'guest' ? (rematchAsked ? 'WAITING FOR HOST…' : 'ASK FOR REMATCH') : mode === 'Daily' && gameState.winner !== localPlayer ? 'TRY AGAIN' : 'REMATCH',
+                onClick: rematch, disabled: rematchAsked,
+              }}
+          secondary={nextRung !== null ? { label: 'REMATCH', onClick: rematch } : null}
+          onMenu={goToMenu}
+          onPeek={() => setPeek(true)}
+        />
+      )}
+
+      {gameState.gameOver && peek && (
+        <button onClick={() => setPeek(false)}
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-6 py-3 rounded-full bg-white text-slate-950 font-orbitron font-bold text-xs shadow-xl pop-in">
+          SHOW RESULTS
+        </button>
       )}
 
       {trayDrag && !trayDrag.overBoard && (

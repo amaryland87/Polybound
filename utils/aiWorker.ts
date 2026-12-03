@@ -1,14 +1,19 @@
-// Runs the AI search off the main thread so animations and input stay smooth while it thinks.
+// Runs the AI search and the post-game review off the main thread so animations and input stay smooth.
 import { getAIMove } from './aiLogic';
-import type { AIRequest } from './aiClient';
+import { findMisses } from './review';
+import type { WorkerJob } from './aiClient';
 
 const scope = self as unknown as {
-  onmessage: ((e: MessageEvent<{ id: number; req: AIRequest }>) => void) | null;
+  onmessage: ((e: MessageEvent<{ id: number; job: WorkerJob }>) => void) | null;
   postMessage: (message: unknown) => void;
 };
 
 scope.onmessage = e => {
-  const { id, req } = e.data;
-  const move = getAIMove(req.player, req.pieces, req.opponentPieces, req.board, req.history, req.difficulty);
-  scope.postMessage({ id, move });
+  const { id, job } = e.data;
+  if (job.kind === 'move') {
+    const r = job.req;
+    scope.postMessage({ id, result: getAIMove(r.player, r.pieces, r.opponentPieces, r.board, r.history, r.profile) });
+  } else {
+    scope.postMessage({ id, result: findMisses(job.start, job.history, job.player) });
+  }
 };

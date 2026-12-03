@@ -1,5 +1,9 @@
 export type Player = 1 | 2;
 
+// A board square: a player's square, a rock (0, only on daily challenge boards) or empty
+export const ROCK = 0;
+export type Square = Player | typeof ROCK | null;
+
 export interface Point {
   x: number;
   y: number;
@@ -26,7 +30,7 @@ export interface PlacedPiece {
 
 export interface ScoreBreakdown {
   placed: number;    // squares placed on the board
-  neutral: number;   // squares held in the neutral zone
+  core: number;   // squares held in the Core
   surround: number;  // points from surrounding opponent pieces
   allPlaced: number; // bonus for placing every piece
   total: number;
@@ -35,7 +39,7 @@ export interface ScoreBreakdown {
 export type EndReason = 'blocked' | 'resign' | 'timeout';
 
 export interface GameState {
-  board: (Player | null)[][];
+  board: Square[][];
   currentPlayer: Player;
   turn: number;
   scores: { 1: number; 2: number };

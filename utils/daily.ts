@@ -1,0 +1,121 @@
+// The daily challenge. Everything about a day's board comes from its date, so every player gets the
+// same rocks and the same rival on the same calendar day, with no server involved.
+import { Point } from '../types';
+import { BOARD_SIZE } from '../constants';
+import { isInCore } from './gameLogic';
+import { LADDER, Rival } from './ladder';
+
+// Local calendar date as YYYY-MM-DD
+export function dateKey(d: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+const dayNumber = (key: string) => {
+  const [y, m, d] = key.split('-').map(Number);
+  return Math.round(Date.UTC(y, m - 1, d) / 86400000);
+};
+
+export const shiftKey = (key: string, days: number) => {
+  const [y, m, d] = key.split('-').map(Number);
+  return dateKey(new Date(y, m - 1, d + days));
+};
+
+// Challenge number shown to players: #1 was the first day the challenge existed
+const FIRST_DAY = dayNumber('2026-12-01');
+export const challengeNumber = (key: string) => dayNumber(key) - FIRST_DAY + 1;
+
+// Small, fast seeded generator (mulberry32)
+export function seededRandom(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function hash(text: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+// Rock clusters: shapes of 1–3 squares
+const CLUSTERS: Point[][] = [
+  [{ x: 0, y: 0 }],
+  [{ x: 0, y: 0 }, { x: 1, y: 0 }],
+  [{ x: 0, y: 0 }, { x: 0, y: 1 }],
+  [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+  [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }],
+  [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }],
+];
+
+export interface DailyChallenge {
+  key: string;
+  number: number;
+  rocks: Point[];
+  rivalIndex: number;
+  rival: Rival;
+}
+
+export function dailyChallenge(key: string = dateKey()): DailyChallenge {
+  const rand = seededRandom(hash(`polybound:${key}`));
+  const pick = <T,>(list: T[]) => list[Math.floor(rand() * list.length)];
+  const taken = new Set<string>();
+  const rocks: Point[] = [];
+  const free = (p: Point) =>
+    // Keep both home rows and the rows next to them clear so every opening still works
+    p.x >= 0 && p.x < BOARD_SIZE && p.y >= 2 && p.y < BOARD_SIZE - 2 && !taken.has(`${p.x},${p.y}`);
+  const coreRocks = () => rocks.filter(r => isInCore(r.x, r.y)).length;
+
+  // Rocks come in pairs, mirrored through the centre, so neither side gets the easier board
+  const clusters = 3 + Math.floor(rand() * 3);
+  let placed = 0;
+  for (let tries = 0; placed < clusters && tries < 80; tries++) {
+    const shape = pick(CLUSTERS);
+    const at = { x: Math.floor(rand() * BOARD_SIZE), y: 2 + Math.floor(rand() * (BOARD_SIZE / 2 - 2)) };
+    const cells = shape.map(c => ({ x: c.x + at.x, y: c.y + at.y }));
+    const mirrored = cells.map(c => ({ x: BOARD_SIZE - 1 - c.x, y: BOARD_SIZE - 1 - c.y }));
+    const all = [...cells, ...mirrored];
+    if (!all.every(free)) continue;
+    // A rock or two in the Core makes it interesting; more would kill it
+    const inCore = all.filter(c => isInCore(c.x, c.y)).length;
+    if (inCore && coreRocks() + inCore > 4) continue;
+    const keys = new Set(all.map(c => `${c.x},${c.y}`));
+    if (keys.size !== all.length) continue; // overlaps its own mirror
+    for (const c of all) {
+      taken.add(`${c.x},${c.y}`);
+      rocks.push(c);
+    }
+    placed++;
+  }
+
+  // A mid-ladder rival: tough enough to matter, beatable on a coffee break
+  const rivalIndex = 1 + Math.floor(rand() * 5);
+  return { key, number: challengeNumber(key), rocks, rivalIndex, rival: LADDER[rivalIndex] };
+}
+
+// Days in a row with a win, counting back from today (or yesterday, if today isn't won yet)
+export function currentStreak(wins: string[], today: string = dateKey()): number {
+  const won = new Set(wins);
+  let day = won.has(today) ? today : shiftKey(today, -1);
+  let streak = 0;
+  while (won.has(day)) {
+    streak++;
+    day = shiftKey(day, -1);
+  }
+  return streak;
+}
+
+export function bestStreak(wins: string[]): number {
+  const days = [...new Set(wins)].map(dayNumber).sort((a, b) => a - b);
+  let best = 0, run = 0;
+  days.forEach((d, i) => {
+    run = i > 0 && d === days[i - 1] + 1 ? run + 1 : 1;
+    best = Math.max(best, run);
+  });
+  return best;
+}

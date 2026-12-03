@@ -1,0 +1,183 @@
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it } from 'vitest';
+import { ROCK } from '../types';
+import { BOARD_SIZE } from '../constants';
+import {
+  applyMove, createInitialState, enclosureThreats, explainInvalid, finishGame, hasPlaced, isValidMove, moveGain,
+  checkSurroundings, canPlayerMove,
+} from '../utils/gameLogic';
+import { getAIMove } from '../utils/aiLogic';
+import { LADDER } from '../utils/ladder';
+import { dailyChallenge, currentStreak, bestStreak, shiftKey, challengeNumber } from '../utils/daily';
+import { replay, turningPoint, findMisses, startingBoard } from '../utils/review';
+import { loadProgress, recordGame } from '../utils/storage';
+import { THEMES, SKINS, isUnlocked } from '../utils/cosmetics';
+import { piece, stateWith } from './helpers';
+
+const mono = [{ x: 0, y: 0 }];
+
+describe('explainInvalid', () => {
+  it('returns null for legal moves', () => {
+    const { board } = stateWith([{ player: 1, cells: [[5, 13]] }]);
+    expect(explainInvalid(mono, { x: 6, y: 12 }, 1, board, false)).toBeNull();
+  });
+
+  it('points at the shared edge, and flags the case next to the Core', () => {
+    // Own square inside the Core at (5,5); a square just outside at (4,5) shares its edge
+    const { board } = stateWith([{ player: 1, cells: [[5, 5]] }]);
+    const r = explainInvalid(mono, { x: 4, y: 5 }, 1, board, false);
+    expect(r).toEqual({ kind: 'ownEdge', edges: [[{ x: 4, y: 5 }, { x: 5, y: 5 }]], nearCore: true });
+    const far = stateWith([{ player: 1, cells: [[1, 13]] }]).board;
+    expect(explainInvalid(mono, { x: 2, y: 13 }, 1, far, false)).toMatchObject({ kind: 'ownEdge', nearCore: false });
+  });
+
+  it('names rocks, taken squares, missing corners and the home row', () => {
+    const s = createInitialState(null, 1, [{ x: 3, y: 13 }]);
+    expect(explainInvalid(mono, { x: 3, y: 13 }, 1, s.board, true)).toMatchObject({ kind: 'occupied', rock: true });
+    expect(explainInvalid(mono, { x: 3, y: 6 }, 1, s.board, true)).toEqual({ kind: 'homeRow' });
+    const { board } = stateWith([{ player: 1, cells: [[5, 13]] }]);
+    expect(explainInvalid(mono, { x: 9, y: 9 }, 1, board, false)).toEqual({ kind: 'noCorner' });
+    expect(explainInvalid([{ x: 0, y: 0 }, { x: 1, y: 0 }], { x: 13, y: 0 }, 1, board, false)).toEqual({ kind: 'offboard' });
+  });
+});
+
+describe('rocks', () => {
+  it('block solid squares, let bridges hop, and close enclosures', () => {
+    const s = createInitialState(null, 1, [{ x: 1, y: 13 }, { x: 0, y: 12 }]);
+    expect(isValidMove(mono, { x: 1, y: 13 }, 1, s.board, true)).toBe(false);
+    // B-1 hops its middle squares over the rock at (1,13)
+    expect(isValidMove(piece('B-1').shape, { x: 0, y: 13 }, 1, s.board, true)).toBe(true);
+    const after = applyMove(s, piece('1-1'), { x: 0, y: 13 });
+    expect(after.board[12][0]).toBe(ROCK);
+    // The single square in the corner is boxed in by the board edge and two rocks
+    expect(checkSurroundings(after.board, after.placedHistory)).toHaveLength(1);
+    expect(after.breakdown[2].surround).toBe(2);
+  });
+});
+
+describe('moveGain', () => {
+  it('splits a move into squares, Core and enclosures', () => {
+    const s = stateWith([{ player: 1, cells: [[4, 9]] }]);
+    const g = moveGain(s, piece('2-1'), { x: 5, y: 8 }); // both squares in the Core
+    expect(g).toEqual({ total: 4, core: 2, enclose: 0, gift: 0 });
+  });
+});
+
+describe('enclosureThreats', () => {
+  it('marks the last open side of a piece', () => {
+    const s = stateWith([{ player: 2, cells: [[0, 0]] }, { player: 1, cells: [[1, 0]] }]);
+    expect(enclosureThreats(s.board, s.placedHistory, [])).toEqual(
+      expect.arrayContaining([{ gap: { x: 0, y: 1 }, owner: 2 }])
+    );
+  });
+});
+
+describe('ladder', () => {
+  it.each(LADDER.map((r, i) => [r.name, i]))('%s plays legal moves, also around rocks', (_, i) => {
+    const day = dailyChallenge('2026-12-03');
+    let s = createInitialState(null, 2, day.rocks);
+    for (let turn = 0; turn < 4 && !s.gameOver; turn++) {
+      const p = s.currentPlayer;
+      const mine = p === 1 ? s.player1Pieces : s.player2Pieces;
+      const theirs = p === 1 ? s.player2Pieces : s.player1Pieces;
+      const move = getAIMove(p, mine, theirs, s.board, s.placedHistory, LADDER[i as number].profile)!;
+      expect(isValidMove(move.piece.shape, move.origin, p, s.board, !hasPlaced(s.placedHistory, p))).toBe(true);
+      s = applyMove(s, move.piece, move.origin);
+    }
+  });
+});
+
+describe('daily challenge', () => {
+  it('is the same for everyone on a date and differs between dates', () => {
+    expect(dailyChallenge('2026-12-03')).toEqual(dailyChallenge('2026-12-03'));
+    const keys = Array.from({ length: 10 }, (_, i) => shiftKey('2026-12-03', i));
+    const boards = new Set(keys.map(k => JSON.stringify(dailyChallenge(k).rocks)));
+    expect(boards.size).toBeGreaterThan(5);
+  });
+
+  it('mirrors rocks through the centre and keeps the home rows clear', () => {
+    for (let i = 0; i < 60; i++) {
+      const { rocks } = dailyChallenge(shiftKey('2026-12-01', i));
+      expect(rocks.length).toBeGreaterThan(0);
+      const set = new Set(rocks.map(r => `${r.x},${r.y}`));
+      for (const r of rocks) {
+        expect(set.has(`${BOARD_SIZE - 1 - r.x},${BOARD_SIZE - 1 - r.y}`)).toBe(true);
+        expect(r.y).toBeGreaterThanOrEqual(2);
+        expect(r.y).toBeLessThan(BOARD_SIZE - 2);
+      }
+      const s = createInitialState(null, 1, rocks);
+      expect(canPlayerMove(1, s.player1Pieces, s.board, s.placedHistory)).toBe(true);
+    }
+  });
+
+  it('numbers challenges from the first day', () => {
+    expect(challengeNumber('2026-12-01')).toBe(1);
+    expect(challengeNumber('2027-01-01')).toBe(32);
+  });
+
+  it('counts streaks of consecutive won days', () => {
+    const wins = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-05'];
+    expect(currentStreak(wins, '2026-12-05')).toBe(1);
+    expect(currentStreak(wins, '2026-12-04')).toBe(3); // today not played yet, yesterday counts
+    expect(currentStreak(wins, '2026-12-07')).toBe(0);
+    expect(bestStreak(wins)).toBe(3);
+    expect(currentStreak(['2026-12-31', '2027-01-01'], '2027-01-01')).toBe(2);
+  });
+});
+
+describe('review', () => {
+  const played = () => {
+    let s = createInitialState(null, 1);
+    for (let i = 0; i < 8 && !s.gameOver; i++) {
+      const p = s.currentPlayer;
+      const move = getAIMove(p, p === 1 ? s.player1Pieces : s.player2Pieces, p === 1 ? s.player2Pieces : s.player1Pieces,
+        s.board, s.placedHistory, 'Medium')!;
+      s = applyMove(s, move.piece, move.origin);
+    }
+    return finishGame(s, 'resign', 2);
+  };
+
+  it('replays to the final score', () => {
+    const s = played();
+    const steps = replay(s);
+    expect(steps).toHaveLength(s.placedHistory.length);
+    expect(steps[steps.length - 1].scores).toEqual(s.scores);
+    expect(turningPoint(steps, 'Draw')).toBeNull();
+  });
+
+  it('never rates a move above the best available', () => {
+    const s = played();
+    const misses = findMisses(startingBoard(s.board), s.placedHistory, 1);
+    expect(misses).toHaveLength(s.placedHistory.filter(p => p.playerId === 1).length);
+    for (const m of misses) expect(m.best).toBeGreaterThanOrEqual(m.actual);
+  });
+});
+
+describe('progress', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('climbs the ladder only from the current rung', () => {
+    expect(recordGame({ won: true, score: 40, enclosures: 0, core: 3, ladder: 1 }).ladderUp).toBe(false);
+    const first = recordGame({ won: true, score: 40, enclosures: 0, core: 3, ladder: 0 });
+    expect(first.ladderUp).toBe(true);
+    expect(first.progress.ladder).toBe(1);
+  });
+
+  it('records daily tries and the first win of a day', () => {
+    recordGame({ won: false, score: 30, enclosures: 0, core: 0, daily: '2026-12-03' });
+    const win = recordGame({ won: true, score: 50, enclosures: 1, core: 4, daily: '2026-12-03' });
+    expect(win.dailyFirstWin).toBe(true);
+    expect(win.progress.dailyTries['2026-12-03']).toEqual({ tries: 2, best: 50, won: true });
+    expect(recordGame({ won: true, score: 55, enclosures: 0, core: 0, daily: '2026-12-03' }).dailyFirstWin).toBe(false);
+    expect(loadProgress().dailyWins).toEqual(['2026-12-03']);
+  });
+
+  it('announces each unlock once', () => {
+    const first = recordGame({ won: true, score: 66, enclosures: 0, core: 0 });
+    expect(first.unlocked).toEqual(expect.arrayContaining(['glass', 'gem']));
+    expect(recordGame({ won: true, score: 66, enclosures: 0, core: 0 }).unlocked).toEqual([]);
+    const p = loadProgress();
+    expect(isUnlocked(SKINS.find(s => s.item.id === 'glass')!, p)).toBe(true);
+    expect(isUnlocked(THEMES.find(t => t.item.id === 'gold')!, p)).toBe(false);
+  });
+});

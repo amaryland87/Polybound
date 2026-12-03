@@ -39,6 +39,16 @@ function tone(freq: number, duration: number, type: OscillatorType = 'sine', gai
   }
 }
 
+// Short buzz on phones that support it
+export function buzz(pattern: number | number[]) {
+  if (muted) return;
+  try {
+    navigator.vibrate?.(pattern);
+  } catch {
+    // not supported
+  }
+}
+
 export const sfx = {
   select: () => tone(660, 0.08, 'triangle', 0.05),
   rotate: () => tone(520, 0.06, 'triangle', 0.04),
@@ -46,10 +56,24 @@ export const sfx = {
     const base = player === 1 ? 220 : 262;
     tone(base, 0.18, 'square', 0.05);
     tone(base * 1.5, 0.22, 'triangle', 0.06, 0.04);
+    buzz(12);
   },
   invalid: () => tone(140, 0.15, 'sawtooth', 0.04),
-  surround: () => [523, 659, 784].forEach((f, i) => tone(f, 0.2, 'triangle', 0.06, i * 0.07)),
+  // A rising chime, one note per Core square taken
+  core: (squares: number) => {
+    const notes = [784, 880, 988, 1175, 1319];
+    for (let i = 0; i < Math.min(squares, notes.length); i++) tone(notes[i], 0.16, 'sine', 0.05, 0.12 + i * 0.06);
+  },
+  // Bigger and higher for each extra piece enclosed in one move
+  surround: (count = 1) => {
+    const lift = Math.pow(1.122, Math.max(0, count - 1) * 2);
+    [523, 659, 784, 1047].forEach((f, i) => tone(f * lift, 0.24, 'triangle', 0.07, i * 0.07));
+    tone(131 * lift, 0.5, 'sine', 0.09);
+    if (count > 1) [1319, 1568].forEach((f, i) => tone(f * lift, 0.3, 'triangle', 0.05, 0.32 + i * 0.08));
+    buzz(count > 1 ? [30, 40, 30, 40, 60] : [25, 40, 40]);
+  },
   skip: () => tone(300, 0.25, 'sine', 0.05),
   gameOver: (won: boolean) =>
     (won ? [523, 659, 784, 1047] : [392, 330, 262, 196]).forEach((f, i) => tone(f, 0.35, 'triangle', 0.07, i * 0.12)),
+  unlock: () => [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.3, 'sine', 0.06, 0.6 + i * 0.09)),
 };
