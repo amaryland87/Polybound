@@ -24,6 +24,8 @@ import { PUZZLES, puzzleMovesMade } from './utils/puzzles';
 import PuzzlesModal from './components/PuzzlesModal';
 import HintShop from './components/HintShop';
 import { hintBalance, spendHint } from './utils/hints';
+import { myWeek, weekLine } from './utils/weekly';
+import WeeklyBoard from './components/WeeklyBoard';
 import { connect, Link, normalizeCode, CODE_LENGTH } from './utils/online';
 import { NetMessage, applyRemoteMove } from './utils/netProtocol';
 import Board, { BoardEffect, cellFromPoint, TOUCH_LIFT } from './components/Board';
@@ -131,6 +133,7 @@ const App: React.FC = () => {
   const [showPuzzles, setShowPuzzles] = useState(false);
   const [hints, setHints] = useState(hintBalance);
   const [showShop, setShowShop] = useState(false);
+  const [showWeekly, setShowWeekly] = useState(false);
   const [hintBusy, setHintBusy] = useState(false);
   const [online, setOnline] = useState<OnlineState>({ status: 'idle' });
   const [joinCode, setJoinCode] = useState(initialJoinCode);
@@ -963,6 +966,7 @@ const App: React.FC = () => {
           onResume={resumeGame}
           onTutorial={() => startLesson(0)}
           onPuzzles={() => setShowPuzzles(true)}
+          onWeekly={() => setShowWeekly(true)}
           onRules={() => setShowRules(true)}
           progress={progress}
           daily={daily}
@@ -984,6 +988,7 @@ const App: React.FC = () => {
             onClose={() => setShowSettings(false)} />
         )}
         {showRules && <RulesModal onClose={() => setShowRules(false)} onTutorial={() => { setShowRules(false); startLesson(0); }} />}
+        {showWeekly && <WeeklyBoard progress={progress} onClose={() => setShowWeekly(false)} />}
         {showPuzzles && (
           <PuzzlesModal solved={progress.puzzles} onClose={() => setShowPuzzles(false)}
             onPlay={i => { setShowPuzzles(false); startLesson(i, 'puzzles'); }} />
@@ -1025,14 +1030,16 @@ const App: React.FC = () => {
     : mode === 'Ladder' && gameState.winner !== localPlayer
       ? `${LADDER[ladderRung].name}: ${LADDER[ladderRung].taunt}`
       : null;
-  const shareDaily = mode === 'Daily' && dailyKey && gameState.winner === localPlayer ? () => {
+  const shareDaily = mode === 'Daily' && dailyKey && gameState.gameOver ? () => {
     const challenge = dailyChallenge(dailyKey);
     const tries = outcome?.progress.dailyTries[dailyKey]?.tries ?? 1;
     const streak = outcome ? currentStreak(outcome.progress.dailyWins, dailyKey) : 0;
     // One square per move of yours: gold for the Core, a burst for an enclosure
     const moves = replay(gameState).filter(st => st.player === 1)
       .map(st => (st.enclosed ? '💥' : st.core ? '🟨' : '🟥')).join('');
-    return `Polybound Daily #${challenge.number} 🔥${streak}\nBeat ${challenge.rival.name} ${gameState.scores[1]}–${gameState.scores[2]}${tries > 1 ? ` (try ${tries})` : ''}\n${moves}\n${publicUrl()}`;
+    const verb = gameState.winner === localPlayer ? 'Beat' : gameState.winner === 'Draw' ? 'Drew with' : 'Lost to';
+    const week = outcome ? `\n${weekLine(myWeek(outcome.progress, dailyKey))}` : '';
+    return `Polybound Daily #${challenge.number} 🔥${streak}\n${verb} ${challenge.rival.name} ${gameState.scores[1]}–${gameState.scores[2]}${tries > 1 ? ` (try ${tries})` : ''}\n${moves}${week}\n${publicUrl()}`;
   } : null;
 
   const renderScoreCard = (p: Player) => {
@@ -1326,6 +1333,7 @@ const App: React.FC = () => {
           rewardLine={rewardLine}
           dailyKey={mode === 'Daily' ? dailyKey : null}
           share={shareDaily}
+          onWeekly={mode === 'Daily' ? () => setShowWeekly(true) : undefined}
           primary={nextRung !== null
             ? { label: `NEXT: ${LADDER[nextRung].name.toUpperCase()}`, onClick: () => startGame('Ladder', null, { rung: nextRung }) }
             : opponentLeft ? null
@@ -1368,6 +1376,7 @@ const App: React.FC = () => {
           // Leaving a game for the tutorial saves it first, so it can be resumed from the menu
           onTutorial={inLesson || isOnline ? undefined : () => { setShowRules(false); persistRef.current(); startLesson(0); }} />
       )}
+      {showWeekly && <WeeklyBoard progress={outcome?.progress ?? progress} onClose={() => setShowWeekly(false)} />}
       {showShop && <HintShop balance={hints} onBought={() => setHints(hintBalance())} onClose={() => setShowShop(false)} />}
       {liveRegion}
     </div>

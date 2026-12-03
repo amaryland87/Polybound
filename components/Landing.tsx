@@ -56,6 +56,7 @@ interface LandingProps {
   onResume: () => void;
   onTutorial: () => void;
   onPuzzles: () => void;
+  onWeekly: () => void;
   onRules: () => void;
   onSettings: () => void;
   progress: Progress;
@@ -253,7 +254,7 @@ const Setup: React.FC<{
 };
 
 const Landing: React.FC<LandingProps> = ({
-  prefs, onPrefs, stats, saved, online, onStart, onResume, onTutorial, onPuzzles, onRules, onSettings, progress, daily, onDaily, onLadder, onLocker,
+  prefs, onPrefs, stats, saved, online, onStart, onResume, onTutorial, onPuzzles, onWeekly, onRules, onSettings, progress, daily, onDaily, onLadder, onLocker,
 }) => {
   // An invite link, or an online room being set up, opens straight on the setup screen
   const [screen, setScreen] = React.useState<'home' | 'setup'>(
@@ -305,7 +306,8 @@ const Landing: React.FC<LandingProps> = ({
         </button>
       )}
 
-      <button onClick={onDaily} className={`${tile} ${wonToday ? 'btn-green' : 'btn-orange'}`}>
+      <div className="relative">
+      <button onClick={onDaily} className={`${tile} ${wonToday ? 'btn-green' : 'btn-orange'} pr-[92px]`}>
         <Badge>
           <span className="relative flex items-center justify-center">
             <Ico className="w-8 h-8">{I.calendar}</Ico>
@@ -320,10 +322,14 @@ const Landing: React.FC<LandingProps> = ({
               : `${daily.size}×${daily.size} · ${daily.pieces.length} pieces · vs ${daily.rival.name}${today ? ` · try ${today.tries + 1}` : ''}`}
           </span>
         </span>
-        <span className="flex items-center gap-1 pl-1.5 pr-2.5 py-1 rounded-full bg-[#1b1250]/30 font-display text-xl" aria-label={`${streak}-day streak`}>
-          <Flame lit={streak > 0} className="w-6 h-6" />{streak}
-        </span>
       </button>
+      {/* The streak doubles as the way into the week's leaderboard */}
+      <button onClick={onWeekly} aria-label={`${streak}-day streak. Open this week's leaderboard`}
+        className="absolute right-3 top-1/2 -translate-y-[calc(50%+3px)] flex flex-col items-center px-2.5 py-1 rounded-2xl bg-[#1b1250]/30 hover:bg-[#1b1250]/45 text-white">
+        <span className="flex items-center gap-1 font-display text-xl leading-none"><Flame lit={streak > 0} className="w-6 h-6" />{streak}</span>
+        <span className="font-display text-[10px] leading-none mt-0.5 tracking-wide opacity-90">WEEK ›</span>
+      </button>
+      </div>
 
       <button onClick={onLadder} className={`${tile} btn-purple`}>
         <Badge><Ico className="w-7 h-7">{I.trophy}</Ico></Badge>

@@ -23,6 +23,7 @@ export interface SummaryProps {
   primary: { label: string; onClick: () => void; disabled?: boolean } | null;
   secondary: { label: string; onClick: () => void } | null;
   share: (() => string) | null; // daily share text
+  onWeekly?: () => void;        // open the daily week's leaderboard
   dailyKey: string | null;
   onMenu: () => void;
   onPeek: () => void;
@@ -225,6 +226,9 @@ const Summary: React.FC<SummaryProps> = props => {
             <button onClick={share} className="btn3d btn-orange px-8 py-3 rounded-2xl font-display text-xl">
               {copied ? 'COPIED!' : 'SHARE RESULT'}
             </button>
+          )}
+          {props.onWeekly && (
+            <button onClick={props.onWeekly} className="btn3d btn-purple px-8 py-2.5 rounded-2xl font-display text-lg">THIS WEEK'S BOARD</button>
           )}
           {props.primary && (
             <button onClick={props.primary.onClick} disabled={props.primary.disabled}

@@ -29,7 +29,7 @@ Keyboard only: tab to a piece in the tray, press Space, move it with the arrow k
 
 ## Features
 
-- **Daily mini challenge:** a quick game on a 10×10 board with a 9-piece hand, mirrored rocks and a rival from the ladder. The board, hand and rival come from the date, so everyone gets the same game on the same day. Win to keep your streak 🔥 going, then share your result.
+- **Daily mini challenge:** a quick game on a 10×10 board with a 9-piece hand, mirrored rocks and a rival from the ladder. The board, hand and rival come from the date, so everyone gets the same game on the same day. Win to keep your streak 🔥 going, then share your result (wins and losses): a row of your moves plus your week so far. Tap the streak on the menu for **This Week**, a Monday-to-Sunday leaderboard of your best daily scores. Add friends by pasting the result they shared; each share carries their whole week. There's no server, so this is a friends board rather than a global one.
 - **Puzzles:** six set positions with a goal to reach in one or two moves (enclose a piece, take the Core, hop a wall). Solved puzzles are ticked off on the menu.
 - **AI hints:** the Ask AI button sets the strongest AI's best move on the board for you to confirm. One hint is free each day; more come in packs from the hint shop. Payments aren't connected yet: `utils/store.ts` is where a provider (StoreKit in the iOS app, a checkout on the web) plugs in. Until then, development builds grant packs for free and production builds say purchases aren't available.
 - **The ladder:** seven named AI rivals, each with its own style (Core hoarder, hunter, blocker, look-ahead…). Beat one to unlock the next.
