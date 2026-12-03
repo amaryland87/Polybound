@@ -4,12 +4,12 @@ import { Progress } from '../utils/storage';
 import { ACHIEVEMENTS, isAchieved } from '../utils/achievements';
 
 // Every achievement with a progress bar; reached ones first
-const AchievementsModal: React.FC<{ progress: Progress; onClose: () => void }> = ({ progress, onClose }) => {
+const AchievementsModal: React.FC<{ progress: Progress; onClose?: () => void; page?: boolean }> = ({ progress, onClose, page }) => {
   const list = ACHIEVEMENTS.map(a => ({ a, value: Math.min(a.value(progress), a.goal), done: isAchieved(a, progress) }))
     .sort((x, y) => Number(y.done) - Number(x.done) || y.value / y.a.goal - x.value / x.a.goal);
   const count = list.filter(x => x.done).length;
   return (
-    <Modal title="Awards" onClose={onClose}>
+    <Modal title="Awards" onClose={onClose} page={page}>
       <p className="text-[13px] text-slate-200 mb-4 text-center">{count} of {ACHIEVEMENTS.length} reached</p>
       <ul className="space-y-2.5">
         {list.map(({ a, value, done }) => (

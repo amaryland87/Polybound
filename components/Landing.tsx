@@ -47,6 +47,8 @@ export interface OnlineLobby {
   onCancel: () => void;
 }
 
+export type HomeTab = 'locker' | 'puzzles' | 'home' | 'daily' | 'awards';
+
 interface LandingProps {
   prefs: Prefs;
   onPrefs: (patch: Partial<Prefs>) => void;
@@ -56,16 +58,16 @@ interface LandingProps {
   onStart: () => void;
   onResume: () => void;
   onTutorial: () => void;
-  onPuzzles: () => void;
-  onWeekly: () => void;
-  onAwards: () => void;
   onRules: () => void;
   onSettings: () => void;
   progress: Progress;
   daily: DailyChallenge;
   onDaily: () => void;
-  onLadder: () => void;
-  onLocker: () => void;
+  onLadderPlay: (rung: number) => void;
+  tab: HomeTab;
+  onTab: (tab: HomeTab) => void;
+  // The other tabs' pages, built by the app (they need its state)
+  pages: Record<Exclude<HomeTab, 'home'>, React.ReactNode>;
 }
 
 const sectionLabel = 'font-display text-[15px] text-white txt-soft';
@@ -256,20 +258,156 @@ const Setup: React.FC<{
   );
 };
 
+// ---- Home tab: the ladder as a winding path ----
+
+// Where each ladder stop sits, in percent of the path area: rung 1 at the bottom, the last at the top
+const stopAt = (i: number, n: number) => ({ x: 50 + 27 * Math.sin(i * 1.3 + 0.4), y: 100 - ((i + 0.5) / n) * 100 });
+
+// A smooth line through the stops (Catmull-Rom turned into cubic curves)
+function roadPath(points: { x: number; y: number }[]): string {
+  if (!points.length) return '';
+  let d = `M ${points[0].x} ${points[0].y}`;
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[i - 1] ?? points[i], p1 = points[i], p2 = points[i + 1], p3 = points[i + 2] ?? p2;
+    d += ` C ${p1.x + (p2.x - p0.x) / 6} ${p1.y + (p2.y - p0.y) / 6}, ${p2.x - (p3.x - p1.x) / 6} ${p2.y - (p3.y - p1.y) / 6}, ${p2.x} ${p2.y}`;
+  }
+  return d;
+}
+
+const Lock = <path fillRule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clipRule="evenodd" />;
+
+const LadderPath: React.FC<{ beaten: number; onPlay: (rung: number) => void }> = ({ beaten, onPlay }) => {
+  const n = LADDER.length;
+  const points = LADDER.map((_, i) => stopAt(i, n));
+  const done = points.slice(0, Math.min(beaten, n - 1) + 1);
+  return (
+    <div className="relative w-full flex-1 min-h-[300px] my-2" role="list" aria-label="The ladder">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full overflow-visible" aria-hidden>
+        <path d={roadPath(points)} fill="none" stroke="#1b1250" strokeOpacity={0.35} strokeWidth={30} strokeLinecap="round" vectorEffect="non-scaling-stroke" transform="translate(0 1.2)" />
+        <path d={roadPath(points)} fill="none" stroke="#c9c3ff" strokeWidth={24} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+        {done.length > 1 && (
+          <path d={roadPath(done)} fill="none" stroke="#ffd23f" strokeWidth={24} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+        )}
+        <path d={roadPath(points)} fill="none" stroke="white" strokeOpacity={0.85} strokeWidth={3} strokeDasharray="2 10" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      </svg>
+      {LADDER.map((r, i) => {
+        const { x, y } = points[i];
+        const isDone = i < beaten, isNext = i === beaten, locked = i > beaten;
+        const size = isNext ? 66 : 52;
+        const left = x < 50;
+        return (
+          <div key={r.name} role="listitem" className="absolute" style={{ left: `${x}%`, top: `${y}%`, transform: 'translate(-50%, -50%)' }}>
+            {i === n - 1 && <span className="absolute left-1/2 -translate-x-1/2 -top-7 text-2xl" aria-hidden>👑</span>}
+            <button disabled={locked} onClick={() => onPlay(i)}
+              aria-label={locked ? `${r.name}, locked. Beat ${LADDER[i - 1].name} to unlock` : `${isDone ? 'Replay' : 'Play'} ${r.name}, ${r.title}`}
+              className={`relative rounded-full flex items-center justify-center font-display text-white transition-transform active:scale-95 ${isNext ? 'text-3xl' : 'text-xl'}`}
+              style={{
+                width: size, height: size,
+                background: locked ? 'linear-gradient(180deg,#8d88b8,#5d578f)' : isDone ? 'linear-gradient(180deg,#fff071,#ffbe0b)' : `linear-gradient(180deg, color-mix(in srgb, ${r.color} 55%, white), ${r.color})`,
+                boxShadow: `0 5px 0 ${locked ? '#3c3670' : isDone ? '#c27a00' : `color-mix(in srgb, ${r.color} 60%, black)`}, inset 0 3px 0 rgba(255,255,255,0.5), 0 0 0 4px white`,
+                textShadow: '0 2px 0 rgba(0,0,0,0.25)',
+                color: isDone ? '#8a4b00' : 'white',
+              }}>
+              {isNext && <span className="ladder-ping absolute inset-[-8px] rounded-full border-4 border-white/70" aria-hidden />}
+              {locked ? <Ico className="w-5 h-5 opacity-80">{Lock}</Ico> : isDone ? '✓' : i + 1}
+            </button>
+            <span className={`absolute top-1/2 -translate-y-1/2 whitespace-nowrap ${left ? 'left-full ml-3' : 'right-full mr-3'} ${isNext ? '' : 'opacity-85'}`}>
+              <span className={`block font-display leading-tight txt-soft ${isNext ? 'text-[17px] text-white' : 'text-[13px] text-white/90'}`}>{r.name}</span>
+              {isNext && <span className="block text-[11px] font-extrabold text-[#fff071]" style={{ textShadow: '0 1px 0 rgba(0,0,0,0.3)' }}>{r.title}</span>}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
+// ---- Daily tab ----
+
+const DailyCard: React.FC<{ daily: DailyChallenge; progress: Progress; onPlay: () => void }> = ({ daily, progress, onPlay }) => {
+  const streak = currentStreak(progress.dailyWins, daily.key);
+  const today = progress.dailyTries[daily.key];
+  const won = !!today?.won;
+  return (
+    <section className="w-full max-w-lg mx-auto rounded-[28px] p-4 text-white text-left bg-gradient-to-b from-[#ffc062] to-[#ff7416] shadow-[0_6px_0_#b5430a,inset_0_3px_0_rgba(255,255,255,0.45)] rise-in">
+      <div className="flex items-center gap-3">
+        <span className="relative w-14 h-14 shrink-0 rounded-2xl flex items-center justify-center bg-white/25 shadow-[inset_0_2px_0_rgba(255,255,255,0.45)]">
+          <Ico className="w-9 h-9">{I.calendar}</Ico>
+          <span className="absolute top-[22px] font-display text-[12px] leading-none text-[#b5430a]">{daily.number}</span>
+        </span>
+        <span className="flex-1 min-w-0">
+          <span className="block font-display text-2xl leading-tight txt-soft">Daily Mini #{daily.number}</span>
+          <span className="block text-[12px] font-bold text-white/95">{daily.size}×{daily.size} board · {daily.pieces.length} pieces · vs {daily.rival.name}</span>
+        </span>
+        <span className="flex items-center gap-1 pl-1.5 pr-2.5 py-1 rounded-full bg-[#1b1250]/30 font-display text-xl" aria-label={`${streak}-day streak`}>
+          <Flame lit={streak > 0} className="w-6 h-6" />{streak}
+        </span>
+      </div>
+      <p className="text-[12px] font-bold text-white/90 mt-3">Same board for everyone today. Win to keep your streak going{today ? ` · ${today.tries} ${today.tries === 1 ? 'try' : 'tries'}, best ${today.best}` : ''}.</p>
+      <button onClick={onPlay} className={`btn3d ${won ? 'btn-white' : 'btn-green shine'} w-full mt-3 py-3 rounded-2xl font-display text-2xl`}>
+        {won ? 'WON TODAY ✓ PLAY AGAIN' : today ? 'TRY AGAIN' : 'PLAY TODAY'}
+      </button>
+    </section>
+  );
+};
+
+// ---- Bottom tab bar ----
+
+const TABS: { id: HomeTab; label: string; icon: React.ReactNode; colors: [string, string, string] }[] = [
+  { id: 'locker', label: 'Locker', icon: I.brush, colors: ['#ff9ad5', '#ff4fa3', '#b51d6c'] },
+  { id: 'puzzles', label: 'Puzzles', icon: I.puzzle, colors: ['#8fd8ff', '#2f9ff0', '#1a5ea3'] },
+  { id: 'home', label: 'Play', icon: I.play, colors: ['#a6f07a', '#36b04f', '#1c6e30'] },
+  { id: 'daily', label: 'Daily', icon: I.calendar, colors: ['#ffc062', '#ff7416', '#b5430a'] },
+  { id: 'awards', label: 'Awards', icon: I.medal, colors: ['#fff071', '#ffbe0b', '#c27a00'] },
+];
+
+const TabBar: React.FC<{ tab: HomeTab; onTab: (t: HomeTab) => void; badges: Partial<Record<HomeTab, string | null>> }> = ({ tab, onTab, badges }) => (
+  <nav className="tab-bar fixed left-0 right-0 bottom-0 z-40 flex justify-center pointer-events-none" aria-label="Menu">
+    <div className="pointer-events-auto w-full max-w-md flex items-end justify-around px-2 pt-2 rounded-t-[26px] bg-gradient-to-b from-[#4a3cc9] to-[#2e2296] shadow-[0_-4px_0_rgba(255,255,255,0.18),0_-10px_30px_rgba(20,8,80,0.35)]">
+      {TABS.map(t => {
+        const on = tab === t.id;
+        const big = t.id === 'home';
+        const size = on ? (big ? 62 : 54) : big ? 52 : 44;
+        return (
+          <button key={t.id} onClick={() => onTab(t.id)} aria-current={on ? 'page' : undefined}
+            className="relative flex-1 flex flex-col items-center gap-1 pb-1 min-w-0">
+            <span className="relative flex items-center justify-center rounded-2xl text-white transition-all duration-200"
+              style={{
+                width: size, height: size,
+                transform: on ? 'translateY(-14px)' : 'none',
+                background: `linear-gradient(180deg, ${t.colors[0]}, ${t.colors[1]})`,
+                boxShadow: `0 ${on ? 5 : 3}px 0 ${t.colors[2]}, inset 0 2px 0 rgba(255,255,255,0.5)${on ? ', 0 0 0 3px white' : ''}`,
+                opacity: on ? 1 : 0.85,
+              }}>
+              <Ico className={on ? 'w-7 h-7' : 'w-6 h-6'}>{t.icon}</Ico>
+              {badges[t.id] && (
+                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#ff3d5a] text-white font-display text-[11px] leading-[18px] text-center shadow-[0_2px_0_#a3112a]" aria-hidden>
+                  {badges[t.id]}
+                </span>
+              )}
+            </span>
+            <span className={`font-display text-[12px] leading-none transition-all ${on ? 'text-white -mt-3' : 'text-white/70'}`}>{t.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  </nav>
+);
+
 const Landing: React.FC<LandingProps> = ({
-  prefs, onPrefs, stats, saved, online, onStart, onResume, onTutorial, onPuzzles, onWeekly, onAwards, onRules, onSettings, progress, daily, onDaily, onLadder, onLocker,
+  prefs, onPrefs, stats, saved, online, onStart, onResume, onTutorial, onRules, onSettings, progress, daily, onDaily, onLadderPlay,
+  tab, onTab, pages,
 }) => {
   // An invite link, or an online room being set up, opens straight on the setup screen
   const [screen, setScreen] = React.useState<'home' | 'setup'>(
     () => (prefs.mode === 'Online' && (online.joinCode || online.status !== 'idle') ? 'setup' : 'home')
   );
   const streak = currentStreak(progress.dailyWins, daily.key);
-  const today = progress.dailyTries[daily.key];
-  const wonToday = !!today?.won;
-  const rival = LADDER[Math.min(progress.ladder, LADDER.length - 1)];
+  const wonToday = !!progress.dailyTries[daily.key]?.won;
   const ladderDone = progress.ladder >= LADDER.length;
+  const rival = LADDER[Math.min(progress.ladder, LADDER.length - 1)];
+  const puzzlesLeft = PUZZLES.filter(p => !progress.puzzles.includes(p.id)).length;
   const achievedCount = ACHIEVEMENTS.filter(a => isAchieved(a, progress)).length;
-  const puzzlesSolved = PUZZLES.filter(p => progress.puzzles.includes(p.id)).length;
   // One banner at a time: resuming wins over the tutorial nudge
   const nudgeTutorial = !prefs.tutorialDone && !saved;
 
@@ -277,109 +415,68 @@ const Landing: React.FC<LandingProps> = ({
     return <Setup prefs={prefs} onPrefs={onPrefs} stats={stats} online={online} onStart={onStart} onBack={() => setScreen('home')} />;
   }
 
-  return (
-    <div className="w-full max-w-md flex flex-col flex-1">
-      <div className="flex justify-end shrink-0">
-        <button onClick={onSettings} className="btn3d btn-indigo btn-icon" aria-label="Settings">{Gear}</button>
-      </div>
-    <div className="w-full my-auto text-center">
-      <div className="mb-4 short:mb-2 rise-in">
-        <LogoMark />
-        <Wordmark />
-        <p className="inline-block mt-1 px-3 py-0.5 rounded-full bg-[#1b1250]/35 text-[12px] font-extrabold text-white/90 shorter:hidden">Claim the Core · Box them in</p>
-      </div>
+  const topBar = (
+    <div className="flex items-center justify-between gap-2 shrink-0 w-full">
+      <button onClick={() => onTab('daily')} className="flex items-center gap-1 pl-1.5 pr-3 py-1 rounded-full bg-[#1b1250]/35 font-display text-lg text-white"
+        aria-label={`${streak}-day daily streak. Open the daily challenge`}>
+        <Flame lit={streak > 0} className="w-6 h-6" />{streak}
+      </button>
+      <span className="flex items-center gap-1 px-3 py-1 rounded-full bg-[#1b1250]/35 font-display text-[15px] text-white" aria-label={`${achievedCount} of ${ACHIEVEMENTS.length} awards`}>
+        <Ico className="w-5 h-5 text-[#ffd23f]">{I.medal}</Ico>{achievedCount}/{ACHIEVEMENTS.length}
+      </span>
+      <span className="flex-1" />
+      <button onClick={onRules} className="btn3d btn-white btn-icon font-display text-xl !text-[#3b2fae]" aria-label="How to play">?</button>
+      <button onClick={onSettings} className="btn3d btn-indigo btn-icon" aria-label="Settings">{Gear}</button>
+    </div>
+  );
 
-      <div className="stagger space-y-3.5 short:space-y-3">
+  const home = (
+    <div className="w-full flex flex-col flex-1 min-h-0">
+      <div className="mt-1 mb-1 scale-[0.72] -my-3 origin-center"><Wordmark /></div>
       {saved ? (
-        <button onClick={onResume} className={`${tile} btn-green`}>
-          <Badge><Ico>{I.play}</Ico></Badge>
+        <button onClick={onResume} className="btn3d btn-green w-full rounded-2xl px-3 py-2 flex items-center gap-3 text-left">
+          <Ico className="w-6 h-6">{I.play}</Ico>
           <span className="flex-1 min-w-0">
-            <span className="block font-display text-xl leading-tight">Resume game</span>
-            <span className="block text-[12px] font-bold text-white/90" style={{ textShadow: 'none' }}>
+            <span className="block font-display text-lg leading-tight">Resume game</span>
+            <span className="block text-[12px] font-bold text-white/90 truncate" style={{ textShadow: 'none' }}>
               {modeLabel(saved.mode)} · move {saved.state.placedHistory.length + 1} · {saved.state.scores[1]}–{saved.state.scores[2]}
             </span>
           </span>
         </button>
       ) : nudgeTutorial && (
-        <button onClick={onTutorial} className={`${tile} btn-yellow`}>
-          <Badge><Ico className="w-6 h-6 text-[#8a4b00]">{I.school}</Ico></Badge>
+        <button onClick={onTutorial} className="btn3d btn-yellow w-full rounded-2xl px-3 py-2 flex items-center gap-3 text-left">
+          <Ico className="w-6 h-6 text-[#8a4b00]">{I.school}</Ico>
           <span className="flex-1 min-w-0">
-            <span className="block font-display text-xl leading-tight">New here?</span>
+            <span className="block font-display text-lg leading-tight">New here?</span>
             <span className="block text-[12px] font-bold text-[#8a4b00]" style={{ textShadow: 'none' }}>Learn the rules in six quick lessons.</span>
           </span>
         </button>
       )}
-
-      <div className="relative">
-      <button onClick={onDaily} className={`${tile} ${wonToday ? 'btn-green' : 'btn-orange'} pr-[92px]`}>
-        <Badge>
-          <span className="relative flex items-center justify-center">
-            <Ico className="w-8 h-8">{I.calendar}</Ico>
-            <span className="absolute top-[13px] font-display text-[11px] leading-none text-[#b5430a]" style={{ textShadow: 'none' }}>{daily.number}</span>
-          </span>
-        </Badge>
-        <span className="flex-1 min-w-0">
-          <span className="block font-display text-xl leading-tight">Daily Mini #{daily.number}</span>
-          <span className="block text-[12px] font-bold text-white/90 truncate" style={{ textShadow: 'none' }}>
-            {wonToday
-              ? 'Won today ✓ New board tomorrow'
-              : `${daily.size}×${daily.size} · ${daily.pieces.length} pieces · vs ${daily.rival.name}${today ? ` · try ${today.tries + 1}` : ''}`}
-          </span>
-        </span>
-      </button>
-      {/* The streak doubles as the way into the week's leaderboard */}
-      <button onClick={onWeekly} aria-label={`${streak}-day streak. Open this week's leaderboard`}
-        className="absolute right-3 top-1/2 -translate-y-[calc(50%+3px)] flex flex-col items-center px-2.5 py-1 rounded-2xl bg-[#1b1250]/30 hover:bg-[#1b1250]/45 text-white">
-        <span className="flex items-center gap-1 font-display text-xl leading-none"><Flame lit={streak > 0} className="w-6 h-6" />{streak}</span>
-        <span className="font-display text-[10px] leading-none mt-0.5 tracking-wide opacity-90">WEEK ›</span>
-      </button>
-      </div>
-
-      <button onClick={onLadder} className={`${tile} btn-purple`}>
-        <Badge><Ico className="w-7 h-7">{I.trophy}</Ico></Badge>
-        <span className="flex-1 min-w-0">
-          <span className="block font-display text-xl leading-tight">Ladder</span>
-          <span className="block text-[12px] font-bold text-white/90 truncate" style={{ textShadow: 'none' }}>
-            {ladderDone ? 'Champion! Replay any rival' : <>Next: <span className="font-extrabold text-[#fff071]">{rival.name}</span> · {rival.title}</>}
-          </span>
-        </span>
-        <span className="flex flex-col items-end gap-1">
-          <span className="font-display text-xl leading-none">{Math.min(progress.ladder, LADDER.length)}/{LADDER.length}</span>
-          <span className="flex gap-[3px]" aria-hidden>
-            {LADDER.map((_, i) => <span key={i} className={`w-1.5 h-1.5 rounded-full ${i < progress.ladder ? 'bg-[#fff071]' : 'bg-white/30'}`} />)}
-          </span>
-        </span>
-      </button>
-
-      <button onClick={onPuzzles} className={`${tile} btn-blue`}>
-        <Badge><Ico className="w-7 h-7">{I.puzzle}</Ico></Badge>
-        <span className="flex-1 min-w-0">
-          <span className="block font-display text-xl leading-tight">Puzzles</span>
-          <span className="block text-[12px] font-bold text-white/90 truncate" style={{ textShadow: 'none' }}>
-            {puzzlesSolved === PUZZLES.length ? 'All solved! Replay any puzzle' : 'Hit the goal in one or two moves'}
-          </span>
-        </span>
-        <span className="font-display text-xl leading-none">{puzzlesSolved}/{PUZZLES.length}</span>
-      </button>
-
-      <button onClick={() => setScreen('setup')}
-        className="btn3d btn-green shine w-full py-4 short:py-3 font-display text-3xl rounded-[24px] flex items-center justify-center gap-2">
-        <Ico className="w-7 h-7">{I.play}</Ico> NEW GAME
-      </button>
-
-      <div className="grid grid-cols-3 gap-2.5">
-        <button onClick={onRules} className="btn3d btn-white py-2 rounded-2xl font-display text-[15px] flex flex-col items-center justify-center gap-0.5">
-          <Ico className="w-5 h-5">{I.book}</Ico> How to Play
+      <LadderPath beaten={progress.ladder} onPlay={onLadderPlay} />
+      <div className="flex gap-2.5 shrink-0">
+        <button onClick={() => (ladderDone ? setScreen('setup') : onLadderPlay(progress.ladder))}
+          className="btn3d btn-green shine flex-[2] min-w-0 py-3 rounded-[22px] font-display leading-none flex flex-col items-center justify-center">
+          <span className="text-3xl">PLAY</span>
+          <span className="text-[13px] text-white/90 mt-0.5 truncate max-w-full px-2">{ladderDone ? 'Quick match' : `vs ${rival.name} · stop ${progress.ladder + 1}`}</span>
         </button>
-        <button onClick={onAwards} className="btn3d btn-yellow py-2 rounded-2xl font-display text-[15px] flex flex-col items-center justify-center gap-0.5">
-          <Ico className="w-5 h-5">{I.medal}</Ico> Awards {achievedCount}/{ACHIEVEMENTS.length}
+        <button onClick={() => setScreen('setup')} className="btn3d btn-blue flex-1 min-w-0 py-3 rounded-[22px] font-display leading-tight flex flex-col items-center justify-center">
+          <span className="text-lg">Quick</span>
+          <span className="text-lg">Match</span>
         </button>
-        <button onClick={onLocker} className="btn3d btn-pink py-2 rounded-2xl font-display text-[15px] flex flex-col items-center justify-center gap-0.5">
-          <Ico className="w-5 h-5">{I.brush}</Ico> Locker
-        </button>
-      </div>
       </div>
     </div>
+  );
+
+  return (
+    <div className="w-full max-w-md flex flex-col flex-1 min-h-0 pb-[96px]">
+      {topBar}
+      {tab === 'home' ? home : (
+        <div className="w-full pt-3">
+          {tab === 'daily' && <div className="mb-6"><DailyCard daily={daily} progress={progress} onPlay={onDaily} /></div>}
+          {pages[tab]}
+        </div>
+      )}
+      <TabBar tab={tab} onTab={onTab} badges={{ daily: wonToday ? null : '!', puzzles: puzzlesLeft ? String(puzzlesLeft) : null }} />
     </div>
   );
 };
