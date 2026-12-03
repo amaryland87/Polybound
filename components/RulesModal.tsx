@@ -104,11 +104,42 @@ const RulesModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
               <li><b>+3</b> bonus for placing all of your pieces.</li>
             </ul>
           </section>
-          <section className="text-xs text-slate-200">
+          <section>
             <h3 className="rule-h">Controls</h3>
-            <p className="mb-1">Drag a piece onto the board, or pick it and tap a square. Drag it to adjust, tap it to rotate, then press <b>Confirm</b> to lock it in.</p>
-            <p className="mb-1"><kbd>R</kbd>, right-click or tap: rotate · <kbd>F</kbd>: flip · arrows: move · <kbd>Enter</kbd>: confirm · <kbd>Esc</kbd>: cancel · <kbd>U</kbd>: undo · <kbd>H</kbd>: toggle hints</p>
-            <p>Keyboard only: <kbd>Tab</kbd> to a piece in your tray and press <kbd>Space</kbd>, then use the arrow keys and <kbd>Enter</kbd>. Crimson squares carry a dot and Cobalt squares a ring.</p>
+            <ol className="space-y-2">
+              {[
+                <>Drag a piece from your tray onto the board, or tap a piece and then a square.</>,
+                <>Drag it to adjust. Tap it to rotate.</>,
+                <>Press <b>Confirm</b> to lock it in.</>,
+              ].map((step, i) => (
+                <li key={i} className="flex items-start gap-2.5">
+                  <span className="shrink-0 w-6 h-6 rounded-full bg-white text-[#3b2fae] font-display text-sm leading-6 text-center shadow-[0_2px_0_#a3aae6]">{i + 1}</span>
+                  <span className="pt-0.5">{step}</span>
+                </li>
+              ))}
+            </ol>
+            {/* Shortcuts only matter with a keyboard, so phones and tablets skip them */}
+            <div className="[@media(pointer:coarse)]:hidden mt-4 well rounded-2xl p-3">
+              <h4 className="font-display text-[13px] text-slate-200 mb-2">Keyboard shortcuts</h4>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 items-center text-[13px]">
+                {([
+                  [['R'], 'Rotate (or right-click)'],
+                  [['F'], 'Flip'],
+                  [['← ↑ ↓ →'], 'Move the piece'],
+                  [['Enter'], 'Confirm'],
+                  [['Esc'], 'Cancel'],
+                  [['U'], 'Undo'],
+                  [['H'], 'Hints on or off'],
+                  [['Tab', 'Space'], 'Pick a piece from your tray'],
+                ] as [string[], string][]).map(([keys, action]) => (
+                  <React.Fragment key={action}>
+                    <dt className="flex gap-1">{keys.map(k => <kbd key={k} className="key">{k}</kbd>)}</dt>
+                    <dd>{action}</dd>
+                  </React.Fragment>
+                ))}
+              </dl>
+            </div>
+            <p className="mt-3 text-xs text-slate-200">Crimson squares carry a dot and Cobalt squares a ring, so you can tell them apart without colour.</p>
           </section>
         </div>
         <button onClick={onClose} className="btn3d btn-green w-full mt-6 py-3 font-display text-2xl rounded-2xl">GOT IT!</button>

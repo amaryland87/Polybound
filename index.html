@@ -44,9 +44,11 @@
       .txt-pop { text-shadow: 0 2px 0 var(--ink), 0 -1px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink), 0 3px 4px rgba(0,0,0,0.25); }
       .txt-soft { text-shadow: 0 2px 0 rgba(20, 10, 80, 0.35); }
 
-      kbd {
-        font-family: 'Lilita One', sans-serif; font-size: 11px; padding: 1px 6px; border-radius: 6px;
-        background: #ffffff; color: #3a2fae; box-shadow: 0 2px 0 #a9b0e8;
+      /* Keyboard keys in the rules. The class beats Tailwind's monospace reset for <kbd>. */
+      .key {
+        display: inline-block; min-width: 1.6em; padding: 0 0.4em; border-radius: 6px;
+        font-family: 'Lilita One', sans-serif; font-size: 12px; line-height: 1.6em; text-align: center;
+        background: #ffffff; color: #3b2fae; box-shadow: 0 2px 0 #a3aae6;
       }
       .rule-h { font-family: 'Lilita One', sans-serif; font-weight: 400; text-transform: uppercase; font-size: 0.95rem; letter-spacing: 0.04em; margin-bottom: 0.25rem; color: white; text-shadow: 0 2px 0 rgba(20,10,80,0.35); }
 
