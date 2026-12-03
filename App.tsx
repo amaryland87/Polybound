@@ -12,13 +12,16 @@ import { sfx, isMuted, setMuted } from './utils/sound';
 import {
   Mode, Prefs, SavedGame, loadGame, saveGame, loadPrefs, savePrefs, loadStats, recordResult,
   loadProgress, recordGame, RecordOutcome,
+  markPuzzleSolved,
 } from './utils/storage';
 import { LADDER } from './utils/ladder';
 import { dailyChallenge, dateKey, currentStreak } from './utils/daily';
 import { themeById, skinById } from './utils/cosmetics';
 import { publicUrl } from './utils/native';
 import { Miss, startingBoard, startingHand, replay } from './utils/review';
-import { LESSONS, lessonState, applyLessonMove } from './utils/lessons';
+import { LESSONS, Lesson, lessonState, applyLessonMove } from './utils/lessons';
+import { PUZZLES, puzzleMovesMade } from './utils/puzzles';
+import PuzzlesModal from './components/PuzzlesModal';
 import { connect, Link, normalizeCode, CODE_LENGTH } from './utils/online';
 import { NetMessage, applyRemoteMove } from './utils/netProtocol';
 import Board, { BoardEffect, cellFromPoint, TOUCH_LIFT } from './components/Board';
@@ -120,6 +123,9 @@ const App: React.FC = () => {
   const [peek, setPeek] = useState(false);
   const [shakeKey, setShakeKey] = useState(0);
   const [lessonDone, setLessonDone] = useState(false);
+  // Lessons run either the tutorial or a puzzle
+  const [track, setTrack] = useState<'tutorial' | 'puzzles'>('tutorial');
+  const [showPuzzles, setShowPuzzles] = useState(false);
   const [online, setOnline] = useState<OnlineState>({ status: 'idle' });
   const [joinCode, setJoinCode] = useState(initialJoinCode);
   const [rematchAsked, setRematchAsked] = useState(false);
@@ -151,6 +157,10 @@ const App: React.FC = () => {
   const prevRef = useRef(gameState);
 
   const inLesson = lesson !== null;
+  const trackList: Lesson[] = track === 'puzzles' ? PUZZLES : LESSONS;
+  const puzzle = track === 'puzzles' && lesson !== null ? PUZZLES[lesson] : null;
+  // A puzzle whose moves are used up without reaching the goal
+  const puzzleFailed = !!puzzle && !lessonDone && puzzleMovesMade(gameState) >= puzzle.moves;
   const isOnline = !inLesson && mode === 'Online';
   const vsAI = !inLesson && (mode === 'Easy' || mode === 'Medium' || mode === 'Hard' || mode === 'Ladder' || mode === 'Daily');
   const rival = mode === 'Ladder' ? LADDER[ladderRung] : mode === 'Daily' && dailyKey ? dailyChallenge(dailyKey).rival : null;
@@ -160,7 +170,7 @@ const App: React.FC = () => {
   const isAITurn = vsAI && gameState.currentPlayer === 2 && !gameState.gameOver;
   const isRemoteTurn = isOnline && gameState.currentPlayer !== localPlayer && !gameState.gameOver;
   const humanCanAct = view === 'game' && !gameState.gameOver && !isAITurn && !isRemoteTurn &&
-    !(inLesson && lessonDone) && !(isOnline && online.status !== 'playing');
+    !(inLesson && lessonDone) && !puzzleFailed && !(isOnline && online.status !== 'playing');
   const currentPieces = gameState.currentPlayer === 1 ? gameState.player1Pieces : gameState.player2Pieces;
   const isFirstMove = !hasPlaced(gameState.placedHistory, gameState.currentPlayer);
 
@@ -603,11 +613,19 @@ const App: React.FC = () => {
 
   // Lessons end as soon as their goal is met
   useEffect(() => {
-    if (lesson === null || lessonDone || !LESSONS[lesson].isComplete(gameState)) return;
+    if (lesson === null || lessonDone || !trackList[lesson].isComplete(gameState)) return;
     setLessonDone(true);
     window.setTimeout(() => sfx.gameOver(true), 350);
-    setAnnouncement(`Lesson complete. ${LESSONS[lesson].success}`);
-  }, [lesson, lessonDone, gameState]);
+    if (puzzle) setProgress(markPuzzleSolved(puzzle.id));
+    setAnnouncement(`${puzzle ? 'Puzzle solved' : 'Lesson complete'}. ${trackList[lesson].success}`);
+  }, [lesson, lessonDone, gameState, trackList, puzzle]);
+
+  useEffect(() => {
+    if (puzzleFailed) {
+      window.setTimeout(() => sfx.invalid(), 300);
+      setAnnouncement('Out of moves. Try the puzzle again.');
+    }
+  }, [puzzleFailed]);
 
   // A new turn invalidates the current selection
   useEffect(() => {
@@ -838,18 +856,19 @@ const App: React.FC = () => {
     setView('game');
   };
 
-  const startLesson = (index: number) => {
+  const startLesson = (index: number, which: 'tutorial' | 'puzzles' = 'tutorial') => {
+    setTrack(which);
     setLesson(index);
     setLessonDone(false);
     resetUi();
-    loadState(lessonState(LESSONS[index]));
+    loadState(lessonState((which === 'puzzles' ? PUZZLES : LESSONS)[index]));
     setUndoStack([]);
     setView('game');
   };
 
   const nextLesson = () => {
     if (lesson === null) return;
-    if (lesson + 1 < LESSONS.length) startLesson(lesson + 1);
+    if (lesson + 1 < trackList.length) startLesson(lesson + 1, track);
   };
 
   const finishTutorial = (play: boolean) => {
@@ -904,6 +923,7 @@ const App: React.FC = () => {
           onStart={() => startGame(prefs.mode, prefs.timeLimit)}
           onResume={resumeGame}
           onTutorial={() => startLesson(0)}
+          onPuzzles={() => setShowPuzzles(true)}
           onRules={() => setShowRules(true)}
           progress={progress}
           daily={daily}
@@ -925,6 +945,10 @@ const App: React.FC = () => {
             onClose={() => setShowSettings(false)} />
         )}
         {showRules && <RulesModal onClose={() => setShowRules(false)} onTutorial={() => { setShowRules(false); startLesson(0); }} />}
+        {showPuzzles && (
+          <PuzzlesModal solved={progress.puzzles} onClose={() => setShowPuzzles(false)}
+            onPlay={i => { setShowPuzzles(false); startLesson(i, 'puzzles'); }} />
+        )}
         {showLadder && (
           <LadderModal beaten={progress.ladder} onClose={() => setShowLadder(false)}
             onPlay={rung => {
@@ -1028,7 +1052,7 @@ const App: React.FC = () => {
   const ctrlLabel = 'font-display text-[12px] leading-none';
   const trayPlayer = localPlayer ?? gameState.currentPlayer;
   const trayPieces = localPlayer ? (localPlayer === 1 ? gameState.player1Pieces : gameState.player2Pieces) : currentPieces;
-  const currentLesson = lesson !== null ? LESSONS[lesson] : null;
+  const currentLesson = lesson !== null ? trackList[lesson] : null;
 
   return (
     <div className="screen game-shell flex flex-col items-center px-3 pt-3 lg:pt-5">
@@ -1070,17 +1094,37 @@ const App: React.FC = () => {
         <div className={`panel-light w-full max-w-[560px] mt-2.5 px-3 py-2.5 rounded-2xl transition-colors shrink-0 pop-in ${lessonDone ? '!bg-gradient-to-b !from-white !to-[#dcffd0]' : ''}`}
           aria-live="polite">
           <div className="flex items-center justify-between gap-3 mb-1">
-            <h2 className={`font-display text-[17px] leading-none ${lessonDone ? 'text-[#1a8f2a]' : 'text-[#3b2fae]'}`}>
-              {lessonDone ? 'Nice!' : currentLesson.title}
+            <h2 className={`font-display text-[17px] leading-none ${lessonDone ? 'text-[#1a8f2a]' : puzzleFailed ? 'text-[#c4102e]' : 'text-[#3b2fae]'}`}>
+              {lessonDone ? (puzzle ? 'Solved!' : 'Nice!') : puzzleFailed ? 'Out of moves' : puzzle ? `Puzzle ${lesson + 1}: ${currentLesson.title}` : currentLesson.title}
             </h2>
-            <span className="flex gap-1" aria-label={`Lesson ${lesson + 1} of ${LESSONS.length}`}>
-              {LESSONS.map((_, i) => (
-                <span key={i} className={`w-2.5 h-2.5 rounded-full ${i < lesson || (i === lesson && lessonDone) ? 'bg-[#2fbf3a]' : i === lesson ? 'bg-[#ffbe0b]' : 'bg-[#cdd2f5]'}`} />
-              ))}
-            </span>
+            {puzzle ? (
+              <span className="shrink-0 px-2 rounded-full font-display text-[13px] leading-[20px] text-white bg-[#5b4fd6]">
+                {Math.max(0, puzzle.moves - puzzleMovesMade(gameState))} / {puzzle.moves} {puzzle.moves === 1 ? 'move' : 'moves'}
+              </span>
+            ) : (
+              <span className="flex gap-1" aria-label={`Lesson ${lesson + 1} of ${LESSONS.length}`}>
+                {LESSONS.map((_, i) => (
+                  <span key={i} className={`w-2.5 h-2.5 rounded-full ${i < lesson || (i === lesson && lessonDone) ? 'bg-[#2fbf3a]' : i === lesson ? 'bg-[#ffbe0b]' : 'bg-[#cdd2f5]'}`} />
+                ))}
+              </span>
+            )}
           </div>
-          <p className="text-[13px] shorter:text-xs text-[#2b2272] font-bold leading-snug">{lessonDone ? currentLesson.success : currentLesson.goal}</p>
-          {lessonDone && (
+          <p className="text-[13px] shorter:text-xs text-[#2b2272] font-bold leading-snug">
+            {lessonDone ? currentLesson.success : puzzleFailed ? "That didn't reach the goal. Reset and try another line." : currentLesson.goal}
+          </p>
+          {puzzle && (lessonDone || puzzleFailed) && (
+            <div className="flex gap-2 mt-2">
+              {lessonDone && lesson + 1 < PUZZLES.length ? (
+                <button onClick={nextLesson} className="btn3d btn-green flex-1 py-2.5 rounded-xl font-display text-base">NEXT PUZZLE</button>
+              ) : (
+                <button onClick={() => startLesson(lesson, 'puzzles')} className="btn3d btn-green flex-1 py-2.5 rounded-xl font-display text-base">
+                  {puzzleFailed ? 'TRY AGAIN' : 'PLAY AGAIN'}
+                </button>
+              )}
+              <button onClick={() => { goToMenu(); setShowPuzzles(true); }} className="btn3d btn-indigo px-4 py-2.5 rounded-xl font-display text-base">ALL PUZZLES</button>
+            </div>
+          )}
+          {!puzzle && lessonDone && (
             <div className="flex gap-2 mt-2">
               {lesson + 1 < LESSONS.length ? (
                 <button onClick={nextLesson} className="btn3d btn-green flex-1 py-2.5 rounded-xl font-display text-base">NEXT LESSON</button>
@@ -1169,7 +1213,7 @@ const App: React.FC = () => {
           ) : (
             <>
               {inLesson ? (
-                <button onClick={() => lesson !== null && startLesson(lesson)} className={`${ctrlBtn} btn-blue`} title="Start this lesson again">
+                <button onClick={() => lesson !== null && startLesson(lesson, track)} className={`${ctrlBtn} btn-blue`} title={puzzle ? 'Start this puzzle again' : 'Start this lesson again'}>
                   <Svg>{Icon.undo}</Svg><span className={ctrlLabel}>Reset</span>
                 </button>
               ) : !isOnline && (

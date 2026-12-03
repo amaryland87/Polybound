@@ -30,6 +30,7 @@ Keyboard only: tab to a piece in the tray, press Space, move it with the arrow k
 ## Features
 
 - **Daily mini challenge:** a quick game on a 10×10 board with a 9-piece hand, mirrored rocks and a rival from the ladder. The board, hand and rival come from the date, so everyone gets the same game on the same day. Win to keep your streak 🔥 going, then share your result.
+- **Puzzles:** six set positions with a goal to reach in one or two moves (enclose a piece, take the Core, hop a wall). Solved puzzles are ticked off on the menu.
 - **The ladder:** seven named AI rivals, each with its own style (Core hoarder, hunter, blocker, look-ahead…). Beat one to unlock the next.
 - **Locker:** board themes and piece skins unlocked by wins, ladder progress, streaks, enclosures and Core control.
 - **Live feedback:** a Core control bar, a points preview on the piece you're placing, a red marker on the exact edge that makes a move illegal, and a dashed **+2** on the last open side of any piece.

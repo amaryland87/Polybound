@@ -42,6 +42,7 @@ export interface Progress {
   dailyWins: string[];   // date keys of daily challenges won
   dailyTries: Record<string, { tries: number; best: number; won: boolean }>;
   seen: string[];        // cosmetics already announced as unlocked
+  puzzles: string[];     // ids of puzzles solved
 }
 
 const KEYS = { game: 'polybound-game-v1', stats: 'polybound-stats-v1', prefs: 'polybound-prefs-v1', progress: 'polybound-progress-v1' };
@@ -109,7 +110,7 @@ export function loadPrefs(): Prefs {
 export const savePrefs = (prefs: Prefs) => write(KEYS.prefs, prefs);
 
 const EMPTY_PROGRESS: Progress = {
-  ladder: 0, wins: 0, games: 0, enclosures: 0, coreSquares: 0, bestScore: 0, dailyWins: [], dailyTries: {}, seen: [],
+  ladder: 0, wins: 0, games: 0, enclosures: 0, coreSquares: 0, bestScore: 0, dailyWins: [], dailyTries: {}, seen: [], puzzles: [],
 };
 
 export function loadProgress(): Progress {
@@ -121,6 +122,14 @@ export function loadProgress(): Progress {
 }
 
 export const saveProgress = (p: Progress) => write(KEYS.progress, p);
+
+// Records a solved puzzle and returns the updated progress
+export function markPuzzleSolved(id: string): Progress {
+  const p = loadProgress();
+  if (!p.puzzles.includes(id)) p.puzzles = [...p.puzzles, id];
+  saveProgress(p);
+  return p;
+}
 
 export interface GameRecord {
   won: boolean;
