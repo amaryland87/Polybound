@@ -3,8 +3,9 @@ import { Mode, Prefs, Progress, SavedGame, Stats } from '../utils/storage';
 import { DailyChallenge, currentStreak } from '../utils/daily';
 import { PUZZLES } from '../utils/puzzles';
 import { ACHIEVEMENTS, isAchieved } from '../utils/achievements';
-import { LEVEL_COUNT, getLevel } from '../utils/levels';
+import { LEVEL_COUNT, WORLDS, getLevel } from '../utils/levels';
 import LevelMap from './LevelMap';
+import { WorldRibbon } from './MapScenery';
 import { CODE_LENGTH, normalizeCode } from '../utils/online';
 import { publicUrl, shareOrCopy } from '../utils/native';
 
@@ -258,44 +259,87 @@ const DailyCard: React.FC<{ daily: DailyChallenge; progress: Progress; onPlay: (
 // ---- Bottom tab bar ----
 
 const TABS: { id: HomeTab; label: string; icon: React.ReactNode; colors: [string, string, string] }[] = [
-  { id: 'locker', label: 'Locker', icon: I.brush, colors: ['#ff9ad5', '#ff4fa3', '#b51d6c'] },
-  { id: 'puzzles', label: 'Puzzles', icon: I.puzzle, colors: ['#8fd8ff', '#2f9ff0', '#1a5ea3'] },
-  { id: 'home', label: 'Play', icon: I.play, colors: ['#a6f07a', '#36b04f', '#1c6e30'] },
-  { id: 'daily', label: 'Daily', icon: I.calendar, colors: ['#ffc062', '#ff7416', '#b5430a'] },
-  { id: 'awards', label: 'Awards', icon: I.medal, colors: ['#fff071', '#ffbe0b', '#c27a00'] },
+  { id: 'locker', label: 'Locker', icon: I.brush, colors: ['#ff9ed8', '#f23d9b', '#a81965'] },
+  { id: 'puzzles', label: 'Puzzles', icon: I.puzzle, colors: ['#8ee0ff', '#2596f0', '#1658a6'] },
+  { id: 'home', label: 'Play', icon: I.play, colors: ['#a6f572', '#2eb844', '#187528'] },
+  { id: 'daily', label: 'Daily', icon: I.calendar, colors: ['#ffc466', '#ff7416', '#b5430a'] },
+  { id: 'awards', label: 'Awards', icon: I.medal, colors: ['#fff075', '#ffba08', '#bd7400'] },
 ];
 
 const TabBar: React.FC<{ tab: HomeTab; onTab: (t: HomeTab) => void; badges: Partial<Record<HomeTab, string | null>> }> = ({ tab, onTab, badges }) => (
   <nav className="tab-bar fixed left-0 right-0 bottom-0 z-40 flex justify-center pointer-events-none" aria-label="Menu">
-    <div className="pointer-events-auto w-full max-w-md flex items-end justify-around px-2 pt-2 rounded-t-[26px] bg-gradient-to-b from-[#4a3cc9] to-[#2e2296] shadow-[0_-4px_0_rgba(255,255,255,0.18),0_-10px_30px_rgba(20,8,80,0.35)]">
+    <div
+      className="pointer-events-auto w-full max-w-md flex items-end justify-around px-2.5 pt-2 rounded-t-[28px] border-t-2 border-white/40"
+      style={{
+        background: 'linear-gradient(180deg, #5e44d6 0%, #3d28ab 55%, #2b1a85 100%)',
+        boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.28), 0 -8px 28px rgba(25, 10, 75, 0.38)',
+      }}
+    >
       {TABS.map(t => {
         const on = tab === t.id;
         const big = t.id === 'home';
-        const size = on ? (big ? 62 : 54) : big ? 52 : 44;
+        const size = on ? (big ? 64 : 56) : big ? 52 : 44;
         return (
-          <button key={t.id} onClick={() => onTab(t.id)} aria-current={on ? 'page' : undefined}
-            className="relative flex-1 flex flex-col items-center gap-1 pb-1 min-w-0">
-            <span className="relative flex items-center justify-center rounded-2xl text-white transition-all duration-200"
+          <button
+            key={t.id}
+            onClick={() => onTab(t.id)}
+            aria-current={on ? 'page' : undefined}
+            className="relative flex-1 flex flex-col items-center gap-1 pb-1 min-w-0 group"
+          >
+            <span
+              className="relative flex items-center justify-center rounded-[18px] text-white transition-all duration-200 overflow-visible"
               style={{
-                width: size, height: size,
-                transform: on ? 'translateY(-14px)' : 'none',
+                width: size,
+                height: size,
+                transform: on ? 'translateY(-15px)' : 'none',
                 background: `linear-gradient(180deg, ${t.colors[0]}, ${t.colors[1]})`,
-                boxShadow: `0 ${on ? 5 : 3}px 0 ${t.colors[2]}, inset 0 2px 0 rgba(255,255,255,0.5)${on ? ', 0 0 0 3px white' : ''}`,
-                opacity: on ? 1 : 0.85,
-              }}>
-              <Ico className={on ? 'w-7 h-7' : 'w-6 h-6'}>{t.icon}</Ico>
+                boxShadow: on
+                  ? `0 5px 0 ${t.colors[2]}, 0 0 0 3.5px #ffffff, 0 10px 18px rgba(20, 8, 70, 0.35), inset 0 3px 0 rgba(255,255,255,0.55)`
+                  : `0 3px 0 ${t.colors[2]}, inset 0 2px 0 rgba(255,255,255,0.45)`,
+                opacity: on ? 1 : 0.9,
+              }}
+            >
+              {/* Glossy top dome highlight */}
+              <span
+                className="pointer-events-none absolute top-[3px] left-[6px] right-[6px] h-[38%] rounded-t-[13px] rounded-b-full"
+                style={{ background: 'linear-gradient(180deg, rgba(255,255,255,0.48), rgba(255,255,255,0.04))' }}
+                aria-hidden
+              />
+              <Ico className={`relative z-[1] drop-shadow-[0_1.5px_0_rgba(0,0,0,0.22)] ${on ? 'w-7 h-7' : 'w-6 h-6'}`}>{t.icon}</Ico>
               {badges[t.id] && (
-                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#ff3d5a] text-white font-display text-[11px] leading-[18px] text-center shadow-[0_2px_0_#a3112a]" aria-hidden>
+                <span
+                  className="absolute -top-2 -right-2 z-[2] min-w-[20px] h-[20px] px-1 rounded-full bg-gradient-to-b from-[#ff5e78] to-[#e01e41] text-white font-display text-[11px] leading-[20px] text-center"
+                  style={{ boxShadow: '0 2px 0 #8f0b23, 0 0 0 2px #ffffff' }}
+                  aria-hidden
+                >
                   {badges[t.id]}
                 </span>
               )}
             </span>
-            <span className={`font-display text-[12px] leading-none transition-all ${on ? 'text-white -mt-3' : 'text-white/70'}`}>{t.label}</span>
+            <span
+              className={`font-display text-[12px] leading-none transition-all ${
+                on ? 'text-[#fff7b8] -mt-3 drop-shadow-[0_1.5px_0_rgba(20,8,70,0.6)]' : 'text-white/80'
+              }`}
+            >
+              {t.label}
+            </span>
           </button>
         );
       })}
     </div>
   </nav>
+);
+
+const StarGlyph: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden>
+    <path
+      d="M12 2.2l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.1l-5.9 3.1 1.2-6.5L2.5 9.1l6.6-.9L12 2.2z"
+      fill="#ffd43b"
+      stroke="#b86200"
+      strokeWidth={1.8}
+      strokeLinejoin="round"
+    />
+  </svg>
 );
 
 const Landing: React.FC<LandingProps> = ({
@@ -306,79 +350,199 @@ const Landing: React.FC<LandingProps> = ({
   const [screen, setScreen] = React.useState<'home' | 'setup'>(
     () => (prefs.mode === 'Online' && (online.joinCode || online.status !== 'idle') ? 'setup' : 'home')
   );
+  const currentWorldInit = Math.floor(Math.min(progress.ladder, LEVEL_COUNT - 1) / 10);
+  const [visibleWorld, setVisibleWorld] = React.useState<number>(currentWorldInit);
+
   const streak = currentStreak(progress.dailyWins, daily.key);
   const wonToday = !!progress.dailyTries[daily.key]?.won;
   const allCleared = progress.ladder >= LEVEL_COUNT;
   const nextLevel = getLevel(Math.min(progress.ladder, LEVEL_COUNT - 1));
   const puzzlesLeft = PUZZLES.filter(p => !progress.puzzles.includes(p.id)).length;
   const achievedCount = ACHIEVEMENTS.filter(a => isAchieved(a, progress)).length;
+  const totalStars = React.useMemo(
+    () => Object.values(progress.stars).reduce((acc, s) => acc + s, 0),
+    [progress.stars]
+  );
   // One banner at a time: resuming wins over the tutorial nudge
   const nudgeTutorial = !prefs.tutorialDone && !saved;
 
   if (screen === 'setup') {
-    return <Setup prefs={prefs} onPrefs={onPrefs} stats={stats} online={online} onStart={onStart} onBack={() => setScreen('home')} />;
+    return (
+      <div className="w-full h-full overflow-y-auto flex flex-col items-center px-4 py-4 sm:p-6">
+        <Setup prefs={prefs} onPrefs={onPrefs} stats={stats} online={online} onStart={onStart} onBack={() => setScreen('home')} />
+      </div>
+    );
   }
 
+  const activeWorld = WORLDS[visibleWorld] ?? WORLDS[0];
+  const worldCleared = Math.max(0, Math.min(10, progress.ladder - visibleWorld * 10));
+
+  const pillStyle: React.CSSProperties = {
+    background: 'linear-gradient(180deg, #ffffff 0%, #f3efff 100%)',
+    boxShadow: '0 3.5px 0 rgba(56, 26, 120, 0.28), 0 6px 14px rgba(40, 15, 95, 0.16), inset 0 2px 0 #ffffff',
+  };
+
   const topBar = (
-    <div className="flex items-center justify-between gap-2 shrink-0 w-full">
-      <button onClick={() => onTab('daily')} className="flex items-center gap-1 pl-1.5 pr-3 py-1 rounded-full bg-[#1b1250]/35 font-display text-lg text-white"
-        aria-label={`${streak}-day daily streak. Open the daily challenge`}>
-        <Flame lit={streak > 0} className="w-6 h-6" />{streak}
+    <div className="flex items-center justify-between gap-1.5 shrink-0 w-full">
+      <button
+        onClick={() => onTab('daily')}
+        className="flex items-center gap-1.5 pl-1.5 pr-3 py-1 rounded-full font-display text-[17px] text-[#3a248f] active:translate-y-0.5 transition-transform"
+        style={pillStyle}
+        aria-label={`${streak}-day daily streak. Open the daily challenge`}
+      >
+        <span className="w-6 h-6 rounded-full bg-gradient-to-b from-[#ff9f43] to-[#ff5e3a] flex items-center justify-center shadow-[inset_0_1.5px_0_rgba(255,255,255,0.5)]">
+          <Flame lit={streak > 0} className="w-4 h-4" />
+        </span>
+        <span>{streak}</span>
       </button>
-      <span className="flex items-center gap-1 px-3 py-1 rounded-full bg-[#1b1250]/35 font-display text-[15px] text-white" aria-label={`${achievedCount} of ${ACHIEVEMENTS.length} awards`}>
-        <Ico className="w-5 h-5 text-[#ffd23f]">{I.medal}</Ico>{achievedCount}/{ACHIEVEMENTS.length}
-      </span>
-      <span className="flex-1" />
-      <button onClick={onRules} className="btn3d btn-white btn-icon font-display text-xl !text-[#3b2fae]" aria-label="How to play">?</button>
-      <button onClick={onSettings} className="btn3d btn-indigo btn-icon" aria-label="Settings">{Gear}</button>
-    </div>
-  );
 
-  const home = (
-    <div className="w-full flex flex-col flex-1 min-h-0">
-      {saved ? (
-        <button onClick={onResume} className="btn3d btn-green w-full rounded-2xl mt-2 px-3 py-2 flex items-center gap-3 text-left">
-          <Ico className="w-6 h-6">{I.play}</Ico>
-          <span className="flex-1 min-w-0">
-            <span className="block font-display text-lg leading-tight">Resume game</span>
-            <span className="block text-[12px] font-bold text-white/90 truncate" style={{ textShadow: 'none' }}>
-              {modeLabel(saved.mode)} · move {saved.state.placedHistory.length + 1} · {saved.state.scores[1]}–{saved.state.scores[2]}
-            </span>
-          </span>
-        </button>
-      ) : nudgeTutorial && (
-        <button onClick={onTutorial} className="btn3d btn-yellow w-full rounded-2xl mt-2 px-3 py-2 flex items-center gap-3 text-left">
-          <Ico className="w-6 h-6 text-[#8a4b00]">{I.school}</Ico>
-          <span className="flex-1 min-w-0">
-            <span className="block font-display text-lg leading-tight">New here?</span>
-            <span className="block text-[12px] font-bold text-[#8a4b00]" style={{ textShadow: 'none' }}>Learn the rules in six quick lessons.</span>
-          </span>
-        </button>
+      <button
+        onClick={() => onTab('awards')}
+        className="flex items-center gap-1.5 pl-1.5 pr-3 py-1 rounded-full font-display text-[15px] text-[#3a248f] active:translate-y-0.5 transition-transform"
+        style={pillStyle}
+        aria-label={`${achievedCount} of ${ACHIEVEMENTS.length} awards`}
+      >
+        <span className="w-6 h-6 rounded-full bg-gradient-to-b from-[#ffe066] to-[#f59f00] flex items-center justify-center shadow-[inset_0_1.5px_0_rgba(255,255,255,0.6)]">
+          <Ico className="w-3.5 h-3.5 text-white">{I.medal}</Ico>
+        </span>
+        <span>{achievedCount}/{ACHIEVEMENTS.length}</span>
+      </button>
+
+      {totalStars > 0 && (
+        <span
+          className="flex items-center gap-1 pl-1.5 pr-2.5 py-1 rounded-full font-display text-[15px] text-[#7a4200]"
+          style={pillStyle}
+          aria-label={`${totalStars} stars earned`}
+        >
+          <StarGlyph className="w-[18px] h-[18px]" />
+          <span>{totalStars}</span>
+        </span>
       )}
-      <LevelMap cleared={progress.ladder} stars={progress.stars} onPick={onLadderPlay} />
-      <div className="flex gap-2.5 shrink-0 mt-3">
-        <button onClick={() => (allCleared ? setScreen('setup') : onLadderPlay(progress.ladder))}
-          className="btn3d btn-green shine flex-[2] min-w-0 py-3 rounded-[22px] font-display leading-none flex flex-col items-center justify-center">
-          <span className="text-3xl">PLAY</span>
-          <span className="text-[13px] text-white/90 mt-0.5 truncate max-w-full px-2">{allCleared ? 'Quick match' : `Level ${nextLevel.number} · vs ${nextLevel.rival.name}`}</span>
-        </button>
-        <button onClick={() => setScreen('setup')} className="btn3d btn-blue flex-1 min-w-0 py-3 rounded-[22px] font-display leading-tight flex flex-col items-center justify-center">
-          <span className="text-lg">Quick</span>
-          <span className="text-lg">Match</span>
-        </button>
-      </div>
+
+      <span className="flex-1" />
+
+      <button
+        onClick={onRules}
+        className="btn3d btn-white !w-10 !h-10 !rounded-full inline-flex items-center justify-center font-display text-xl !text-[#3b2fae] shrink-0"
+        aria-label="How to play"
+      >
+        ?
+      </button>
+      <button
+        onClick={onSettings}
+        className="btn3d btn-pink !w-10 !h-10 !rounded-full inline-flex items-center justify-center shrink-0"
+        aria-label="Settings"
+      >
+        {Gear}
+      </button>
     </div>
   );
 
+  // Full-bleed Candy-Crush-inspired Home Map view
+  if (tab === 'home') {
+    return (
+      <div className="relative w-full max-w-md flex flex-col flex-1 min-h-0 overflow-hidden sm:rounded-[32px] sm:shadow-[0_18px_48px_rgba(18,6,68,0.48),0_0_0_4px_rgba(255,255,255,0.28)]">
+        {/* Full-bleed scrolling illustrated saga map */}
+        <LevelMap
+          cleared={progress.ladder}
+          stars={progress.stars}
+          onPick={onLadderPlay}
+          onWorldChange={setVisibleWorld}
+        />
+
+        {/* Floating Top HUD + World Ribbon + Compact Banner */}
+        <div
+          className="pointer-events-none absolute top-0 left-0 right-0 z-20 px-3 pt-2.5 pb-6 flex flex-col items-center gap-2"
+          style={{
+            background: 'linear-gradient(180deg, rgba(64, 34, 138, 0.36) 0%, rgba(64, 34, 138, 0.12) 65%, transparent 100%)',
+          }}
+        >
+          <div className="pointer-events-auto w-full">{topBar}</div>
+
+          {/* Floating Candy-Crush-style World Ribbon */}
+          <div className="mt-0.5">
+            <WorldRibbon
+              worldIndex={visibleWorld}
+              name={activeWorld.name}
+              progressText={`${worldCleared}/10`}
+            />
+          </div>
+
+          {/* Sleek floating Resume / Tutorial pill */}
+          {saved ? (
+            <button
+              onClick={onResume}
+              className="pointer-events-auto btn3d btn-green w-full rounded-2xl px-3 py-1.5 flex items-center gap-2.5 text-left"
+            >
+              <span className="w-8 h-8 rounded-xl bg-white/25 flex items-center justify-center shrink-0">
+                <Ico className="w-5 h-5">{I.play}</Ico>
+              </span>
+              <span className="flex-1 min-w-0">
+                <span className="block font-display text-[15px] leading-tight">Resume game</span>
+                <span className="block text-[11px] font-bold text-white/90 truncate" style={{ textShadow: 'none' }}>
+                  {modeLabel(saved.mode)} · move {saved.state.placedHistory.length + 1} · {saved.state.scores[1]}–{saved.state.scores[2]}
+                </span>
+              </span>
+            </button>
+          ) : nudgeTutorial && (
+            <button
+              onClick={onTutorial}
+              className="pointer-events-auto btn3d btn-yellow w-full rounded-2xl px-3 py-1.5 flex items-center gap-2.5 text-left"
+            >
+              <span className="w-8 h-8 rounded-xl bg-white/40 flex items-center justify-center shrink-0 text-[#8a4b00]">
+                <Ico className="w-5 h-5">{I.school}</Ico>
+              </span>
+              <span className="flex-1 min-w-0">
+                <span className="block font-display text-[15px] leading-tight">New here?</span>
+                <span className="block text-[11px] font-extrabold text-[#8a4b00]/90 truncate" style={{ textShadow: 'none' }}>
+                  Learn the rules in six quick lessons
+                </span>
+              </span>
+              <span className="font-display text-lg text-[#8a4b00] pr-1" aria-hidden>›</span>
+            </button>
+          )}
+        </div>
+
+        {/* Floating Bottom Play CTA Bar positioned cleanly above the Dock */}
+        <div
+          className="pointer-events-none absolute left-0 right-0 bottom-0 z-20 px-3 pt-10 pb-[108px]"
+          style={{
+            background: 'linear-gradient(0deg, rgba(45, 22, 115, 0.52) 0%, rgba(45, 22, 115, 0.22) 55%, transparent 100%)',
+          }}
+        >
+          <div className="pointer-events-auto flex gap-2.5">
+            <button
+              onClick={() => (allCleared ? setScreen('setup') : onLadderPlay(progress.ladder))}
+              className="btn3d btn-green shine flex-[2] min-w-0 py-3 rounded-[22px] font-display leading-none flex flex-col items-center justify-center ring-2 ring-white/75"
+            >
+              <span className="text-[28px] tracking-wide">PLAY</span>
+              <span className="text-[12px] text-white/95 mt-0.5 truncate max-w-full px-2">
+                {allCleared ? 'Quick match' : `Level ${nextLevel.number} · vs ${nextLevel.rival.name}`}
+              </span>
+            </button>
+            <button
+              onClick={() => setScreen('setup')}
+              className="btn3d btn-blue flex-1 min-w-0 py-2.5 rounded-[22px] font-display leading-tight flex flex-col items-center justify-center ring-2 ring-white/65"
+            >
+              <span className="text-[16px]">Quick</span>
+              <span className="text-[16px]">Match</span>
+            </button>
+          </div>
+        </div>
+
+        <TabBar tab={tab} onTab={onTab} badges={{ daily: wonToday ? null : '!', puzzles: puzzlesLeft ? String(puzzlesLeft) : null }} />
+      </div>
+    );
+  }
+
+  // Other tabs (Locker, Puzzles, Daily, Awards) keep the clean padded layout
   return (
     <div className="w-full max-w-md flex flex-col flex-1 min-h-0 pb-[96px]">
       {topBar}
-      {tab === 'home' ? home : (
-        <div className="w-full pt-3">
-          {tab === 'daily' && <div className="mb-6"><DailyCard daily={daily} progress={progress} onPlay={onDaily} /></div>}
-          {pages[tab]}
-        </div>
-      )}
+      <div className="w-full pt-3">
+        {tab === 'daily' && <div className="mb-6"><DailyCard daily={daily} progress={progress} onPlay={onDaily} /></div>}
+        {pages[tab]}
+      </div>
       <TabBar tab={tab} onTab={onTab} badges={{ daily: wonToday ? null : '!', puzzles: puzzlesLeft ? String(puzzlesLeft) : null }} />
     </div>
   );
