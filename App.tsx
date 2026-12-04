@@ -32,8 +32,11 @@ import {
 import SpinWheelModal from './components/SpinWheelModal';
 import { LivesSnapshot, livesState, spendLife, grantLife } from './utils/lives';
 import LivesModal from './components/LivesModal';
+import BoosterShop from './components/BoosterShop';
+import { GameCenterPlayer, initGameCenter, reportGameCenterAchievements, submitGameCenterScores } from './utils/gameCenter';
+import { initRevenueCat } from './utils/revenuecat';
 import { myWeek, weekLine } from './utils/weekly';
-import { achievementTitle, achievementReward } from './utils/achievements';
+import { achievementTitle, achievementReward, totalStars as sumStars } from './utils/achievements';
 import { getLevel, goalMet, goalProgress, goalText, GoalStatus, levelStars, costsLifeOnFinish, LEVEL_COUNT, WORLDS } from './utils/levels';
 import LevelIntro from './components/LevelIntro';
 import AchievementsModal from './components/AchievementsModal';
@@ -200,6 +203,7 @@ const App: React.FC = () => {
   const [canSpin, setCanSpin] = useState(() => canSpinToday());
   const [lives, setLives] = useState<LivesSnapshot>(() => livesState());
   const [showLives, setShowLives] = useState(false);
+  const [showBoosterShop, setShowBoosterShop] = useState(false);
   const [showShop, setShowShop] = useState(false);
   const [showWeekly, setShowWeekly] = useState(false);
   const [appActive, setAppActive] = useState(true);
@@ -208,6 +212,18 @@ const App: React.FC = () => {
   const [gameId, setGameId] = useState(0);
   const submittedTurnRef = useRef<number | null>(null);
   const [headStartBusy, setHeadStartBusy] = useState(false);
+  const [gcPlayer, setGcPlayer] = useState<GameCenterPlayer | null>(null);
+
+  // Authenticate Game Center (iOS) and configure RevenueCat tied to the player's Game Center ID
+  useEffect(() => {
+    let active = true;
+    initGameCenter().then(player => {
+      if (!active) return;
+      setGcPlayer(player);
+      return initRevenueCat(player?.playerId);
+    });
+    return () => { active = false; };
+  }, []);
   // Keep the 15-minute life regen countdown ticking only while visible on the landing screen
   useEffect(() => {
     if (lives.full || view !== 'landing' || !appActive) return;
@@ -752,6 +768,12 @@ const App: React.FC = () => {
         const rewardText = rewardParts.join(' · ');
         if (rewardText) setBoosterReward(rewardText);
         if (rec.unlocked.length || rec.achieved.length || rewardText) sfx.unlock();
+        submitGameCenterScores({
+          stars: sumStars(rec.progress),
+          streak: currentStreak(rec.progress.dailyWins),
+          bestScore: rec.progress.bestScore,
+        });
+        if (rec.achieved.length) reportGameCenterAchievements(rec.achieved);
         if (gameState.placedHistory.some(p => p.playerId === localPlayer)) {
           setMisses('loading');
           const turn = gameState.turn;
@@ -954,7 +976,7 @@ const App: React.FC = () => {
       return;
     }
     if (boosters[id] <= 0) {
-      showToast('Spin the Daily Wheel or earn 3★ for more boosters');
+      setShowBoosterShop(true);
       return;
     }
     if (id === 'undo') {
@@ -1430,7 +1452,14 @@ const App: React.FC = () => {
             onClose={() => setShowSpin(false)}
           />
         )}
-        {showLives && <LivesModal lives={lives} onClose={() => setShowLives(false)} />}
+        {showLives && <LivesModal lives={lives} onRefilled={() => setLives(livesState())} onClose={() => setShowLives(false)} />}
+        {showBoosterShop && (
+          <BoosterShop
+            boosters={boosters}
+            onBought={() => setBoosters(loadBoosters())}
+            onClose={() => setShowBoosterShop(false)}
+          />
+        )}
         {showSettings && (
           <SettingsModal
             sound={!muted} onSound={on => { setMuted(!on); setMutedState(!on); }}
@@ -1438,6 +1467,8 @@ const App: React.FC = () => {
             music={!musicMuted} onMusic={on => { setMusicMuted(!on); setMusicMutedState(!on); }}
             hints={prefs.showHints} onHints={on => updatePrefs({ showHints: on })}
             calm={prefs.reduceMotion} onCalm={on => updatePrefs({ reduceMotion: on })}
+            gcPlayer={gcPlayer}
+            onOpenShop={() => { setShowSettings(false); setShowBoosterShop(true); }}
             onTutorial={() => { setShowSettings(false); startLesson(0); }}
             onRules={() => { setShowSettings(false); setShowRules(true); }}
             onLocker={() => { setShowSettings(false); setHomeTab('locker'); }}
@@ -1974,7 +2005,14 @@ const App: React.FC = () => {
           }}
           onClose={() => setIntroLevel(null)} />
       )}
-      {showLives && <LivesModal lives={lives} onClose={() => setShowLives(false)} />}
+      {showLives && <LivesModal lives={lives} onRefilled={() => setLives(livesState())} onClose={() => setShowLives(false)} />}
+      {showBoosterShop && (
+        <BoosterShop
+          boosters={boosters}
+          onBought={() => setBoosters(loadBoosters())}
+          onClose={() => setShowBoosterShop(false)}
+        />
+      )}
       {showShop && <HintShop balance={hints} onBought={() => setHints(hintBalance())} onClose={() => setShowShop(false)} />}
       {liveRegion}
     </div>

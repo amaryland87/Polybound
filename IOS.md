@@ -58,14 +58,28 @@ build into the app.
 These are the gaps between "runs on an iPhone" and "ready for review". Roughly in priority order:
 
 - [ ] **Saves in native storage.** Progress lives in `localStorage`, which iOS can clear when the
-      phone runs low on space. Moving `utils/storage.ts` to `@capacitor/preferences` makes it durable.
+      phone runs low on space. Moving `utils/storage.ts` to `@capacitor/preferences` (or iCloud
+      `GKSavedGame`) makes it durable.
+- [ ] **Enable Game Center in Xcode & App Store Connect.**
+      - In Xcode: **Signing & Capabilities → + Capability → Game Center** (the native bridge is
+        already in `ios/App/App/GameCenterPlugin.swift` and `utils/gameCenter.ts`).
+      - In App Store Connect → **Game Center → Leaderboards**, create:
+        `polybound.leaderboard.stars`, `polybound.leaderboard.streak`, and `polybound.leaderboard.best_score`.
+      - Achievements map automatically to `polybound.achievement.<id>` (with hyphens replaced by underscores).
+- [ ] **Configure RevenueCat & In-App Purchases.**
+      - In App Store Connect → **In-App Purchases**, create these Consumable products (matching `utils/store.ts`):
+        - `polybound.hints.5` ($0.99 — 5 AI Hints)
+        - `polybound.hints.20` ($2.99 — 20 AI Hints)
+        - `polybound.lives.refill` ($0.99 — Refill to 5 Lives)
+        - `polybound.boosters.starter` ($1.99 — Booster Pack, +2 each)
+        - `polybound.boosters.mega` ($4.99 — Mega Booster Pack, +6 each)
+      - Connect your App Store Connect app in [RevenueCat](https://app.revenuecat.com), import the 5 products,
+        and set `VITE_REVENUECAT_IOS_KEY` in `.env` (see `.env.example`).
 - [ ] **Invite links open the app.** Links go to the website today. Universal Links (an
       `apple-app-site-association` file on sometimesfunctional.com plus the Associated Domains
       capability) would open `?join=CODE` straight in the app.
 - [ ] **Pause on background.** Online games keep their clock running when the app is backgrounded;
       offline games already save. Hook `@capacitor/app`'s `appStateChange` to pause and resume.
-- [ ] **Game Center** (optional): leaderboards for the daily streak and achievements for ladder
-      rivals and Locker unlocks.
 - [ ] **Sound check on device.** Web Audio starts after the first tap; make sure the first sounds
       aren't swallowed, and that the game respects the silent switch the way you want.
 - [ ] **Privacy manifest.** Capacitor's packages include their own. If you add plugins or SDKs,
