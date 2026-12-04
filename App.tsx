@@ -1221,7 +1221,6 @@ const App: React.FC = () => {
           }}
           pages={{
             locker: <Locker page progress={progress} theme={prefs.theme} skin={prefs.skin} onEquip={updatePrefs} />,
-            daily: <WeeklyBoard page progress={progress} />,
             awards: <AchievementsModal page progress={progress} />,
           }}
           progress={progress}

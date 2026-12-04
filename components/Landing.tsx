@@ -72,7 +72,7 @@ interface LandingProps {
   levelUpAnim?: LevelUpAnim | null;
   onLevelUpDone?: () => void;
   // The other tabs' pages, built by the app (they need its state)
-  pages: Record<Exclude<HomeTab, 'home' | 'quick'>, React.ReactNode>;
+  pages: Record<Exclude<HomeTab, 'home' | 'quick' | 'daily'>, React.ReactNode>;
 }
 
 const sectionLabel = 'font-display text-[15px] text-white txt-soft';
@@ -228,13 +228,12 @@ const Setup: React.FC<{
 // ---- Daily tab ----
 
 const DailyCard: React.FC<{ daily: DailyChallenge; progress: Progress; onPlay: () => void }> = ({ daily, progress, onPlay }) => {
-  const streak = currentStreak(progress.dailyWins, daily.key);
   const today = progress.dailyTries[daily.key];
   const won = !!today?.won || progress.dailyWins.includes(daily.key);
   const p = daily.puzzle;
   return (
     <section
-      className={`w-full max-w-lg mx-auto rounded-[28px] p-4 text-white text-left rise-in ${
+      className={`w-full max-w-lg mx-auto rounded-[28px] p-5 text-white text-left rise-in ${
         p
           ? 'bg-gradient-to-b from-[#6ec6ff] to-[#2678e8] shadow-[0_6px_0_#144ca3,inset_0_3px_0_rgba(255,255,255,0.45)]'
           : 'bg-gradient-to-b from-[#ffc062] to-[#ff7416] shadow-[0_6px_0_#b5430a,inset_0_3px_0_rgba(255,255,255,0.45)]'
@@ -251,20 +250,17 @@ const DailyCard: React.FC<{ daily: DailyChallenge; progress: Progress; onPlay: (
           </span>
           <span className="block text-[12px] font-bold text-white/95">
             {p
-              ? `${p.title} · ${p.moves} ${p.moves === 1 ? 'move' : 'moves'} · Tactical puzzle`
+              ? `${p.title} · ${p.moves} ${p.moves === 1 ? 'move' : 'moves'}`
               : `${daily.size}×${daily.size} board · ${daily.pieces.length} pieces · vs ${daily.rival.name}`}
           </span>
         </span>
-        <span className="flex items-center gap-1 pl-1.5 pr-2.5 py-1 rounded-full bg-[#1b1250]/30 font-display text-xl" aria-label={`${streak}-day streak`}>
-          <Flame lit={streak > 0} className="w-6 h-6" />{streak}
-        </span>
       </div>
-      <p className="text-[12px] font-bold text-white/90 mt-3">
+      <p className="text-[13px] font-bold text-white/90 mt-3">
         {p
-          ? `${p.goal} Solve it today to keep your daily streak going.`
-          : `Same board for everyone today. Win to keep your streak going${today ? ` · ${today.tries} ${today.tries === 1 ? 'try' : 'tries'}, best ${today.best}` : ''}.`}
+          ? p.goal
+          : `Same board for everyone today${today ? ` · ${today.tries} ${today.tries === 1 ? 'try' : 'tries'}, best ${today.best}` : ''}.`}
       </p>
-      <button onClick={onPlay} className={`btn3d ${won ? 'btn-white' : 'btn-green shine'} w-full mt-3 py-3 rounded-2xl font-display text-2xl`}>
+      <button onClick={onPlay} className={`btn3d ${won ? 'btn-white' : 'btn-green shine'} w-full mt-4 py-3.5 rounded-2xl font-display text-2xl`}>
         {won ? (p ? 'SOLVED TODAY ✓ PLAY AGAIN' : 'WON TODAY ✓ PLAY AGAIN') : today ? 'TRY AGAIN' : 'PLAY TODAY'}
       </button>
     </section>
@@ -536,27 +532,11 @@ const Landing: React.FC<LandingProps> = ({
     <div className="w-full max-w-md flex flex-col flex-1 min-h-0 pb-[96px]">
       {topBar}
       <div className="w-full pt-3">
-        {tab === 'daily' && (
-          <div className="space-y-3 mb-6">
-            <DailyCard daily={daily} progress={progress} onPlay={onDaily} />
-            <button
-              onClick={onSpin}
-              className={`btn3d ${canSpin ? 'btn-yellow shine' : 'btn-indigo'} w-full rounded-2xl px-4 py-3 flex items-center gap-3 text-left`}
-            >
-              <span className="w-10 h-10 rounded-xl bg-white/25 flex items-center justify-center text-2xl shrink-0" aria-hidden>🎡</span>
-              <span className="flex-1 min-w-0">
-                <span className="block font-display text-lg leading-tight">Daily Bonus Wheel</span>
-                <span className={`block text-[12px] font-bold ${canSpin ? 'text-[#8a4b00]' : 'text-white/80'}`} style={{ textShadow: 'none' }}>
-                  {canSpin ? 'Free daily spin ready — win a booster!' : 'Already spun today · Come back tomorrow'}
-                </span>
-              </span>
-              <span className="font-display text-base shrink-0">{canSpin ? 'SPIN!' : 'VIEW'}</span>
-            </button>
-          </div>
-        )}
-        {tab === 'quick'
-          ? <Setup prefs={prefs} onPrefs={onPrefs} stats={stats} online={online} onStart={onStart} />
-          : pages[tab]}
+        {tab === 'daily'
+          ? <DailyCard daily={daily} progress={progress} onPlay={onDaily} />
+          : tab === 'quick'
+            ? <Setup prefs={prefs} onPrefs={onPrefs} stats={stats} online={online} onStart={onStart} />
+            : pages[tab]}
       </div>
       <TabBar tab={tab} onTab={onTab} badges={{ daily: wonToday ? null : '!' }} />
     </div>
