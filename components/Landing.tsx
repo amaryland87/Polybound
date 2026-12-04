@@ -280,7 +280,7 @@ const TABS: { id: HomeTab; label: string; ariaLabel?: string; icon: React.ReactN
 const TabBar: React.FC<{ tab: HomeTab; onTab: (t: HomeTab) => void; badges: Partial<Record<HomeTab, string | null>> }> = ({ tab, onTab, badges }) => (
   <nav className="tab-bar fixed left-0 right-0 bottom-0 z-40 flex justify-center pointer-events-none" aria-label="Menu">
     <div
-      className="pointer-events-auto w-full max-w-md flex items-end justify-around px-2 pt-2 rounded-t-[28px] border-t-2 border-white/40"
+      className="pointer-events-auto w-full max-w-md flex items-end justify-around px-2 pt-1.5 rounded-t-[28px] border-t-2 border-white/40"
       style={{
         background: 'linear-gradient(180deg, #5e44d6 0%, #3d28ab 55%, #2b1a85 100%)',
         boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.28), 0 -8px 28px rgba(25, 10, 75, 0.38)',
@@ -297,7 +297,7 @@ const TabBar: React.FC<{ tab: HomeTab; onTab: (t: HomeTab) => void; badges: Part
             aria-current={on ? 'page' : undefined}
             aria-label={t.ariaLabel}
             title={t.ariaLabel ?? t.label}
-            className="relative flex-1 flex flex-col items-center gap-1 pb-1 min-w-0 group"
+            className="relative flex-1 flex flex-col items-center gap-1 pb-0.5 min-w-0 group"
           >
             <span
               className="relative flex items-center justify-center rounded-[18px] text-white transition-all duration-200 overflow-visible"
@@ -486,7 +486,7 @@ const Landing: React.FC<LandingProps> = ({
 
         {/* Atmospheric 3D horizon mist + Floating Top HUD + World Ribbon + Resume Banner */}
         <div
-          className="pointer-events-none absolute top-0 left-0 right-0 z-20 px-3 pt-2.5 pb-10 flex flex-col items-center gap-2"
+          className="map-top-hud pointer-events-none absolute top-0 left-0 right-0 z-20 px-3 pb-10 flex flex-col items-center gap-2"
           style={{
             background:
               'linear-gradient(180deg, rgba(28, 22, 92, 0.42) 0%, rgba(160, 190, 255, 0.28) 52%, rgba(255, 255, 255, 0) 100%)',

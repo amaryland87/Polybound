@@ -7,7 +7,7 @@ import {
   explainInvalid, moveGain, bridgedSquares, analyzeTurnMoves, enclosureThreats, InvalidReason, placePiece,
 } from './utils/gameLogic';
 import { AIDifficulty, AIProfile, AI_PROFILES } from './utils/aiLogic';
-import { requestAIMove, requestReview, cancelReview } from './utils/aiClient';
+import { requestAIMove } from './utils/aiClient';
 import {
   sfx, isMuted, setMuted, isMusicMuted, setMusicMuted, isHapticsEnabled, setHapticsEnabled,
   initAudioOnGesture, suspendAudioForBackground, resumeAudioFromBackground,
@@ -20,7 +20,7 @@ import {
 import { dailyChallenge, dailyFirstPlayer, dateKey, currentStreak } from './utils/daily';
 import { themeById, skinById } from './utils/cosmetics';
 import { publicUrl, onAppStateChange } from './utils/native';
-import { Miss, startingBoard, startingHand, replay } from './utils/review';
+import { replay } from './utils/review';
 import { LESSONS, Lesson, lessonState, applyLessonMove } from './utils/lessons';
 import { PUZZLES, puzzleMovesMade } from './utils/puzzles';
 import HintShop from './components/HintShop';
@@ -184,9 +184,8 @@ const App: React.FC = () => {
   const [ladderRung, setLadderRung] = useState(0);
   const [levelUpAnim, setLevelUpAnim] = useState<LevelUpAnim | null>(null);
   const [dailyKey, setDailyKey] = useState<string | null>(null);
-  // End of game: what it unlocked, the move review, and whether the summary is hidden to see the board
+  // End of game: what it unlocked and whether the summary is hidden to see the board
   const [outcome, setOutcome] = useState<RecordOutcome | null>(null);
-  const [misses, setMisses] = useState<Miss[] | null | 'loading'>(null);
   const [peek, setPeek] = useState(false);
   const [shakeKey, setShakeKey] = useState(0);
   const [invalidShake, setInvalidShake] = useState(0);
@@ -399,7 +398,6 @@ const App: React.FC = () => {
     setRematchAsked(false);
     setOutcome(null);
     setBoosterReward(null);
-    setMisses(null);
     setPeek(false);
     submittedTurnRef.current = null;
   };
@@ -468,7 +466,6 @@ const App: React.FC = () => {
   const announceFirst = useRef(false);
 
   const beginOnlineGame = (timeLimit: number | null, first: Player) => {
-    cancelReview();
     gameIdRef.current += 1;
     setGameId(gameIdRef.current);
     setMode('Online');
@@ -774,13 +771,6 @@ const App: React.FC = () => {
           bestScore: rec.progress.bestScore,
         });
         if (rec.achieved.length) reportGameCenterAchievements(rec.achieved);
-        if (gameState.placedHistory.some(p => p.playerId === localPlayer)) {
-          setMisses('loading');
-          const turn = gameState.turn;
-          const capturedId = gameIdRef.current;
-          requestReview(startingBoard(gameState.board), gameState.placedHistory, localPlayer, startingHand(gameState, localPlayer))
-            .then(m => { if (gameIdRef.current === capturedId && stateRef.current.turn === turn && stateRef.current.gameOver) setMisses(m); });
-        }
       }
       setAnnouncement(`Game over. ${w === 'Draw' ? 'Draw' : `${playerName(w as Player)} ${w === localPlayer ? 'win' : 'wins'}`}, ${gameState.scores[1]} to ${gameState.scores[2]}.`);
       if (isOnline && gameState.endReason === 'timeout' && w !== localPlayer) linkRef.current?.send({ t: 'timeout' });
@@ -1240,7 +1230,6 @@ const App: React.FC = () => {
         return;
       }
     }
-    cancelReview();
     gameIdRef.current += 1;
     const capturedId = gameIdRef.current;
     setGameId(capturedId);
@@ -1291,7 +1280,6 @@ const App: React.FC = () => {
 
   const resumeGame = () => {
     if (!saved) return;
-    cancelReview();
     gameIdRef.current += 1;
     setGameId(gameIdRef.current);
     setMode(saved.mode);
@@ -1307,7 +1295,6 @@ const App: React.FC = () => {
   };
 
   const startLesson = (index: number, which: 'tutorial' | 'puzzles' = 'tutorial') => {
-    cancelReview();
     gameIdRef.current += 1;
     setGameId(gameIdRef.current);
     setTrack(which);
@@ -1338,7 +1325,6 @@ const App: React.FC = () => {
   };
 
   const goToMenu = () => {
-    cancelReview();
     gameIdRef.current += 1;
     setGameId(gameIdRef.current);
     setHeadStartBusy(false);
@@ -1390,7 +1376,7 @@ const App: React.FC = () => {
   if (view === 'landing') {
     const fullBleed = homeTab === 'home';
     return (
-      <div className={`screen landing-screen flex flex-col items-center ${fullBleed ? 'p-0 sm:py-4 sm:px-4' : 'px-4 py-4 shorter:py-2 sm:p-6'}`}>
+      <div className={`screen landing-screen flex flex-col items-center ${fullBleed ? 'p-0 sm:py-4 sm:px-4' : 'landing-padded px-4 pb-4 sm:px-6 sm:pb-6'}`}>
         {background}
         <Landing
           prefs={prefs}
@@ -1903,7 +1889,6 @@ const App: React.FC = () => {
           localPlayer={localPlayer}
           record={record ? `${modeLabel(mode)}${rival ? ` · ${rival.name}` : ''} · ${record.replace('Your record: ', '')}` : null}
           outcome={outcome}
-          misses={misses}
           rewardLine={rewardLine}
           dailyKey={mode === 'Daily' ? dailyKey : null}
           share={shareDaily}
