@@ -1,7 +1,6 @@
 import React from 'react';
 import { Mode, Prefs, Progress, SavedGame, Stats } from '../utils/storage';
 import { DailyChallenge, currentStreak } from '../utils/daily';
-import { ACHIEVEMENTS, isAchieved } from '../utils/achievements';
 import { LEVEL_COUNT, WORLDS } from '../utils/levels';
 import LevelMap, { LevelUpAnim } from './LevelMap';
 import { WorldRibbon } from './MapScenery';
@@ -57,7 +56,6 @@ interface LandingProps {
   online: OnlineLobby;
   onStart: () => void;
   onResume: () => void;
-  onRules: () => void;
   onSettings: () => void;
   canSpin: boolean;
   onSpin: () => void;
@@ -228,6 +226,7 @@ const Setup: React.FC<{
 // ---- Daily tab ----
 
 const DailyCard: React.FC<{ daily: DailyChallenge; progress: Progress; onPlay: () => void }> = ({ daily, progress, onPlay }) => {
+  const streak = currentStreak(progress.dailyWins, daily.key);
   const today = progress.dailyTries[daily.key];
   const won = !!today?.won || progress.dailyWins.includes(daily.key);
   const p = daily.puzzle;
@@ -253,6 +252,13 @@ const DailyCard: React.FC<{ daily: DailyChallenge; progress: Progress; onPlay: (
               ? `${p.title} · ${p.moves} ${p.moves === 1 ? 'move' : 'moves'}`
               : `${daily.size}×${daily.size} board · ${daily.pieces.length} pieces · vs ${daily.rival.name}`}
           </span>
+        </span>
+        <span
+          className="flex items-center gap-1 pl-1.5 pr-2.5 py-1 rounded-full bg-[#1b1250]/30 font-display text-xl shrink-0"
+          aria-label={`${streak}-day daily streak`}
+        >
+          <Flame lit={streak > 0} className="w-6 h-6" />
+          <span>{streak}</span>
         </span>
       </div>
       <p className="text-[13px] font-bold text-white/90 mt-3">
@@ -356,15 +362,14 @@ const StarGlyph: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) 
 );
 
 const Landing: React.FC<LandingProps> = ({
-  prefs, onPrefs, stats, saved, online, onStart, onResume, onRules, onSettings, canSpin, onSpin, lives, onLives, progress, daily, onDaily, onLadderPlay,
+  prefs, onPrefs, stats, saved, online, onStart, onResume, onSettings, canSpin, onSpin, lives, onLives, progress, daily, onDaily, onLadderPlay,
   tab, onTab, levelUpAnim, onLevelUpDone, pages,
 }) => {
   const currentWorldInit = Math.floor(Math.min(progress.ladder, LEVEL_COUNT - 1) / 10);
   const [visibleWorld, setVisibleWorld] = React.useState<number>(currentWorldInit);
 
-  const streak = currentStreak(progress.dailyWins, daily.key);
   const wonToday = !!progress.dailyTries[daily.key]?.won || progress.dailyWins.includes(daily.key);
-  const achievedCount = ACHIEVEMENTS.filter(a => isAchieved(a, progress)).length;
+  const dailyBadge = !wonToday || canSpin ? '!' : null;
   const totalStars = React.useMemo(
     () => Object.values(progress.stars).reduce((acc, s) => acc + s, 0),
     [progress.stars]
@@ -399,19 +404,7 @@ const Landing: React.FC<LandingProps> = ({
         )}
       </button>
 
-      <button
-        onClick={() => onTab('daily')}
-        className="flex items-center gap-1 pl-1 pr-2 sm:pr-2.5 py-1 min-h-[38px] rounded-full font-display text-[14px] sm:text-[15px] text-[#3a248f] active:translate-y-0.5 transition-transform shrink-0"
-        style={pillStyle}
-        aria-label={`${streak}-day daily streak. Open the daily challenge`}
-      >
-        <span className="w-[22px] h-[22px] sm:w-6 sm:h-6 rounded-full bg-gradient-to-b from-[#ff9f43] to-[#ff5e3a] flex items-center justify-center shadow-[inset_0_1.5px_0_rgba(255,255,255,0.5)] shrink-0">
-          <Flame lit={streak > 0} className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-        </span>
-        <span>{streak}</span>
-      </button>
-
-      {totalStars > 0 ? (
+      {totalStars > 0 && (
         <span
           className="flex items-center gap-1 pl-1.5 pr-2 py-1 min-h-[38px] rounded-full font-display text-[13px] sm:text-[14px] text-[#7a4200] shrink-0"
           style={pillStyle}
@@ -420,30 +413,18 @@ const Landing: React.FC<LandingProps> = ({
           <StarGlyph className="w-[16px] h-[16px] sm:w-[17px] sm:h-[17px]" />
           <span>{totalStars}</span>
         </span>
-      ) : (
-        <button
-          onClick={() => onTab('awards')}
-          className="flex items-center gap-1 pl-1 pr-2 sm:pr-2.5 py-1 min-h-[38px] rounded-full font-display text-[13px] sm:text-[14px] text-[#3a248f] active:translate-y-0.5 transition-transform shrink-0"
-          style={pillStyle}
-          aria-label={`${achievedCount} of ${ACHIEVEMENTS.length} awards`}
-        >
-          <span className="w-[22px] h-[22px] sm:w-6 sm:h-6 rounded-full bg-gradient-to-b from-[#ffe066] to-[#f59f00] flex items-center justify-center shadow-[inset_0_1.5px_0_rgba(255,255,255,0.6)] shrink-0">
-            <Ico className="w-3.5 h-3.5 text-white">{I.medal}</Ico>
-          </span>
-          <span>{achievedCount}/{ACHIEVEMENTS.length}</span>
-        </button>
       )}
 
       <span className="flex-1 min-w-0" />
 
-      <button
-        onClick={onSpin}
-        className="relative btn3d btn-yellow !w-11 !h-11 !rounded-full inline-flex items-center justify-center text-[18px] shrink-0"
-        aria-label={canSpin ? 'Daily Bonus Wheel — free spin ready!' : 'Daily Bonus Wheel'}
-        title="Daily Bonus Wheel"
-      >
-        <span aria-hidden>🎡</span>
-        {canSpin && (
+      {canSpin && (
+        <button
+          onClick={onSpin}
+          className="relative btn3d btn-yellow !w-11 !h-11 !rounded-full inline-flex items-center justify-center text-[18px] shrink-0"
+          aria-label="Daily Bonus Wheel — free spin ready!"
+          title="Daily Bonus Wheel"
+        >
+          <span aria-hidden>🎡</span>
           <span
             className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-0.5 rounded-full bg-gradient-to-b from-[#ff5e78] to-[#e01e41] text-white font-display text-[10px] leading-[16px] text-center"
             style={{ boxShadow: '0 1.5px 0 #8f0b23, 0 0 0 2px #ffffff' }}
@@ -451,15 +432,8 @@ const Landing: React.FC<LandingProps> = ({
           >
             !
           </span>
-        )}
-      </button>
-      <button
-        onClick={onRules}
-        className="btn3d btn-white !w-11 !h-11 !rounded-full inline-flex items-center justify-center font-display text-xl !text-[#3b2fae] shrink-0"
-        aria-label="How to play"
-      >
-        ?
-      </button>
+        </button>
+      )}
       <button
         onClick={onSettings}
         className="btn3d btn-purple !w-11 !h-11 !rounded-full inline-flex items-center justify-center shrink-0"
@@ -522,7 +496,7 @@ const Landing: React.FC<LandingProps> = ({
           )}
         </div>
 
-        <TabBar tab={tab} onTab={onTab} badges={{ daily: wonToday ? null : '!' }} />
+        <TabBar tab={tab} onTab={onTab} badges={{ daily: dailyBadge }} />
       </div>
     );
   }
@@ -532,13 +506,30 @@ const Landing: React.FC<LandingProps> = ({
     <div className="w-full max-w-md flex flex-col flex-1 min-h-0 pb-[96px]">
       {topBar}
       <div className="w-full pt-3">
-        {tab === 'daily'
-          ? <DailyCard daily={daily} progress={progress} onPlay={onDaily} />
-          : tab === 'quick'
-            ? <Setup prefs={prefs} onPrefs={onPrefs} stats={stats} online={online} onStart={onStart} />
-            : pages[tab]}
+        {tab === 'daily' ? (
+          <div className="space-y-3">
+            <DailyCard daily={daily} progress={progress} onPlay={onDaily} />
+            <button
+              onClick={onSpin}
+              className={`btn3d ${canSpin ? 'btn-yellow shine' : 'btn-indigo'} w-full rounded-2xl px-4 py-3 flex items-center gap-3 text-left`}
+            >
+              <span className="w-10 h-10 rounded-xl bg-white/25 flex items-center justify-center text-2xl shrink-0" aria-hidden>🎡</span>
+              <span className="flex-1 min-w-0">
+                <span className="block font-display text-lg leading-tight">Daily Bonus Wheel</span>
+                <span className={`block text-[12px] font-bold ${canSpin ? 'text-[#8a4b00]' : 'text-white/80'}`} style={{ textShadow: 'none' }}>
+                  {canSpin ? 'Free daily spin ready — win a booster!' : 'Already spun today · Come back tomorrow'}
+                </span>
+              </span>
+              <span className="font-display text-base shrink-0">{canSpin ? 'SPIN!' : 'VIEW'}</span>
+            </button>
+          </div>
+        ) : tab === 'quick' ? (
+          <Setup prefs={prefs} onPrefs={onPrefs} stats={stats} online={online} onStart={onStart} />
+        ) : (
+          pages[tab]
+        )}
       </div>
-      <TabBar tab={tab} onTab={onTab} badges={{ daily: wonToday ? null : '!' }} />
+      <TabBar tab={tab} onTab={onTab} badges={{ daily: dailyBadge }} />
     </div>
   );
 };
