@@ -307,6 +307,54 @@
       .star-pop { animation: star-pop 0.5s cubic-bezier(.2,1.6,.4,1) both; }
       @keyframes star-pop { from { transform: scale(0) rotate(-40deg); opacity: 0; } to { opacity: 1; } }
       .map-ping { animation: ladder-ping 1.6s ease-out infinite; }
+      .level-unlock-pop { animation: level-unlock-pop 0.55s cubic-bezier(.22,1.55,.4,1) both; }
+      @keyframes level-unlock-pop {
+        0% { transform: scale(0.72); }
+        55% { transform: scale(1.16); }
+        80% { transform: scale(0.96); }
+        100% { transform: scale(1); }
+      }
+      .level-ring-burst { animation: level-ring-burst 0.65s cubic-bezier(.16,1,.3,1) both; }
+      @keyframes level-ring-burst {
+        0% { transform: scale(0.55); opacity: 0.95; }
+        100% { transform: scale(1.85); opacity: 0; }
+      }
+      .level-spark { animation: level-spark 0.6s cubic-bezier(.16,1,.3,1) both; }
+      @keyframes level-spark {
+        0% { transform: translate(-50%, -50%) rotate(var(--ang)) translateY(0) scale(0.4); opacity: 1; }
+        65% { opacity: 1; }
+        100% { transform: translate(-50%, -50%) rotate(var(--ang)) translateY(var(--dist)) scale(0); opacity: 0; }
+      }
+      .traveler-spin { animation: spin 1.6s linear infinite; }
+      .loader-stripes {
+        background-image: repeating-linear-gradient(
+          -45deg,
+          rgba(255, 255, 255, 0.24) 0px,
+          rgba(255, 255, 255, 0.24) 10px,
+          transparent 10px,
+          transparent 20px
+        );
+        background-size: 28px 28px;
+        animation: loader-stripes 0.75s linear infinite;
+      }
+      @keyframes loader-stripes {
+        from { background-position: 0 0; }
+        to { background-position: 28px 0; }
+      }
+      .loader-piece {
+        animation: loader-float var(--dur, 4.5s) ease-in-out var(--delay, 0s) infinite;
+      }
+      @keyframes loader-float {
+        0%, 100% { transform: translate3d(0, 0, 0) rotate(var(--rot, 0deg)); }
+        50% { transform: translate3d(0, var(--dy, -12px), 0) rotate(calc(var(--rot, 0deg) + var(--drot, 5deg))); }
+      }
+      .loader-sparkle {
+        animation: loader-twinkle var(--dur, 2.4s) ease-in-out var(--delay, 0s) infinite;
+      }
+      @keyframes loader-twinkle {
+        0%, 100% { opacity: 0.25; transform: scale(0.7) rotate(0deg); }
+        50% { opacity: 1; transform: scale(1.15) rotate(22deg); }
+      }
       .map-border-pulse { animation: map-border-pulse 1.45s ease-in-out infinite; }
       @keyframes map-border-pulse {
         0%, 100% {

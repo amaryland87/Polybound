@@ -127,14 +127,29 @@ interface LevelMapProps {
   onLevelUpDone?: () => void;
 }
 
+const BURST_SPARKS = Array.from({ length: 8 }, (_, i) => ({
+  angle: `${i * 45}deg`,
+  dist: `${i % 2 === 0 ? -52 : -40}px`,
+  delay: `${(i % 2) * 0.04}s`,
+  color: ['#fff59d', '#ffd23f', '#ffffff', '#7df9ff'][i % 4],
+  size: i % 2 === 0 ? 9 : 7,
+}));
+
 const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChange, levelUpAnim, onLevelUpDone }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const nodeRefs = useRef<(HTMLDivElement | null)[]>([]);
   const travelerRef = useRef<HTMLDivElement>(null);
+  const trail1Ref = useRef<HTMLDivElement>(null);
+  const trail2Ref = useRef<HTMLDivElement>(null);
   const animPathOuterRef = useRef<SVGPathElement>(null);
   const animPathInnerRef = useRef<SVGPathElement>(null);
+  const animPathSheenRef = useRef<SVGPathElement>(null);
   const skipAnimRef = useRef<(() => void) | null>(null);
   const applyDepthRef = useRef<() => void>(() => {});
+  const onLevelUpDoneRef = useRef(onLevelUpDone);
+  onLevelUpDoneRef.current = onLevelUpDone;
+  const onWorldChangeRef = useRef(onWorldChange);
+  onWorldChangeRef.current = onWorldChange;
   const [w, setW] = useState(390);
   const lastWorldRef = useRef<number>(-1);
   const [animPhase, setAnimPhase] = useState<'burst' | 'travel' | 'arrive' | null>(null);
@@ -193,9 +208,9 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
           break;
         }
       }
-      if (onWorldChange && active !== lastWorldRef.current) {
+      if (onWorldChangeRef.current && active !== lastWorldRef.current) {
         lastWorldRef.current = active;
-        onWorldChange(active);
+        onWorldChangeRef.current(active);
       }
 
       // Compute visible node range with generous ±12 node / ±1 world overscan for virtualization
@@ -272,7 +287,7 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
       el.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
     };
-  }, [height, w, onWorldChange]);
+  }, [height, w]);
 
   // Ensure newly mounted virtualized nodes immediately get their 3D depth transform
   useLayoutEffect(() => {
@@ -283,9 +298,12 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
     () => Array.from({ length: LEVEL_COUNT }, (_, i) => ({ x: xOf(i, w), y: yOf(i) })),
     [w]
   );
+  const pointsRef = useRef(points);
+  pointsRef.current = points;
   const path = useMemo(() => road(points), [points]);
 
-  // Run the celebratory level-up travel animation from `from` → `to`, driven via DOM refs at 60fps
+  // Run the celebratory level-up travel animation from `from` → `to`, driven via DOM refs at 60fps.
+  // Only depends on `levelUpAnim` so parent re-renders (e.g. timers, world HUD updates) never restart it.
   useEffect(() => {
     if (!levelUpAnim) {
       setAnimPhase(null);
@@ -293,12 +311,13 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
       return;
     }
     const reduced = prefersReducedMotion();
-    const burstMs = reduced ? 60 : 380;
-    const travelMs = reduced ? 120 : 1050;
-    const arriveMs = reduced ? 160 : 720;
+    const burstMs = reduced ? 40 : 320;
+    const travelMs = reduced ? 80 : 850;
+    const arriveMs = reduced ? 140 : 780;
     const totalMs = burstMs + travelMs + arriveMs;
     let startTime = performance.now();
     let currentPhase: 'burst' | 'travel' | 'arrive' | null = null;
+    let finished = false;
     let raf = 0;
 
     const setPhase = (next: 'burst' | 'travel' | 'arrive' | null) => {
@@ -308,60 +327,98 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
       }
     };
 
-    const applyTravelerPos = (pos: { x: number; y: number }) => {
+    const applyTravelerPos = (pos: { x: number; y: number }, scale = 1) => {
       if (travelerRef.current) {
-        travelerRef.current.style.transform = `translate3d(${pos.x}px, ${pos.y}px, 0)`;
+        travelerRef.current.style.transform = `translate3d(${pos.x}px, ${pos.y}px, 0) scale(${scale.toFixed(3)})`;
       }
+    };
+
+    const applyTrail = (
+      ref: React.RefObject<HTMLDivElement | null>,
+      pos: { x: number; y: number } | null,
+      opacity: number,
+      scale: number
+    ) => {
+      const node = ref.current;
+      if (!node) return;
+      if (!pos || opacity <= 0) {
+        node.style.opacity = '0';
+        return;
+      }
+      node.style.transform = `translate3d(${pos.x}px, ${pos.y}px, 0) scale(${scale.toFixed(3)})`;
+      node.style.opacity = opacity.toFixed(3);
+    };
+
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      cancelAnimationFrame(raf);
+      skipAnimRef.current = null;
+      setPhase(null);
+      onLevelUpDoneRef.current?.();
     };
 
     skipAnimRef.current = () => {
       const el = scrollRef.current;
+      const pts = pointsRef.current;
       if (currentPhase === 'arrive') {
-        cancelAnimationFrame(raf);
-        skipAnimRef.current = null;
-        setPhase(null);
-        onLevelUpDone?.();
+        finish();
         return;
       }
       // Skip straight to arrival at `levelUpAnim.to`
       startTime = performance.now() - (burstMs + travelMs);
-      const toPos = points[levelUpAnim.to];
+      const toPos = pts[levelUpAnim.to];
       if (toPos) applyTravelerPos(toPos);
-      if (el) el.scrollTop = yOf(levelUpAnim.to) - el.clientHeight * 0.62;
+      if (el) {
+        el.scrollTop = yOf(levelUpAnim.to) - el.clientHeight * 0.62;
+        applyDepthRef.current();
+      }
       setPhase('arrive');
     };
 
     const tick = (now: number) => {
       const elapsed = now - startTime;
       const el = scrollRef.current;
+      const pts = pointsRef.current;
 
       if (elapsed < burstMs) {
         setPhase('burst');
-        const fromPos = points[levelUpAnim.from];
+        const fromPos = pts[levelUpAnim.from];
         if (fromPos) applyTravelerPos(fromPos);
       } else if (elapsed < burstMs + travelMs) {
         setPhase('travel');
-        const raw = (elapsed - burstMs) / travelMs;
-        const p = easeInOutCubic(Math.min(1, Math.max(0, raw)));
-        const pos = pointOnSegment(points, levelUpAnim.from, p);
-        applyTravelerPos(pos);
+        const raw = Math.min(1, Math.max(0, (elapsed - burstMs) / travelMs));
+        const p = easeInOutCubic(raw);
+        const pos = pointOnSegment(pts, levelUpAnim.from, p);
+        const pulseScale = 1 + 0.22 * Math.sin(Math.PI * raw);
+        applyTravelerPos(pos, pulseScale);
+
+        const t1 = Math.max(0, p - 0.07);
+        const t2 = Math.max(0, p - 0.15);
+        const trailFade = Math.sin(Math.PI * raw);
+        applyTrail(trail1Ref, pointOnSegment(pts, levelUpAnim.from, t1), trailFade * 0.85, 0.72);
+        applyTrail(trail2Ref, pointOnSegment(pts, levelUpAnim.from, t2), trailFade * 0.5, 0.48);
+
         const offset = String(100 * (1 - p));
         if (animPathOuterRef.current) animPathOuterRef.current.style.strokeDashoffset = offset;
         if (animPathInnerRef.current) animPathInnerRef.current.style.strokeDashoffset = offset;
+        if (animPathSheenRef.current) animPathSheenRef.current.style.strokeDashoffset = offset;
         if (el) {
           el.scrollTop = pos.y - el.clientHeight * 0.62;
+          applyDepthRef.current();
         }
       } else if (elapsed < totalMs) {
         setPhase('arrive');
-        const toPos = points[levelUpAnim.to];
+        const toPos = pts[levelUpAnim.to];
         if (toPos) applyTravelerPos(toPos);
+        applyTrail(trail1Ref, null, 0, 0);
+        applyTrail(trail2Ref, null, 0, 0);
         if (el) {
           el.scrollTop = yOf(levelUpAnim.to) - el.clientHeight * 0.62;
+          applyDepthRef.current();
         }
       } else {
-        skipAnimRef.current = null;
-        setPhase(null);
-        onLevelUpDone?.();
+        finish();
         return;
       }
       raf = requestAnimationFrame(tick);
@@ -372,10 +429,10 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
       cancelAnimationFrame(raf);
       skipAnimRef.current = null;
     };
-  }, [levelUpAnim, points, onLevelUpDone]);
+  }, [levelUpAnim]);
 
   // While traveling from `from` → `to`, hold the static golden path at `from` and trace the new segment live
-  const staticDoneEnd = levelUpAnim && animPhase && animPhase !== 'arrive'
+  const staticDoneEnd = levelUpAnim && animPhase !== 'arrive'
     ? Math.max(0, levelUpAnim.from)
     : current;
   const donePath = useMemo(
@@ -570,9 +627,44 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
                 strokeDasharray="100"
                 strokeDashoffset={100}
               />
+              <path
+                ref={animPathSheenRef}
+                d={animSegment}
+                pathLength={100}
+                fill="none"
+                stroke="#ffffff"
+                strokeOpacity={0.75}
+                strokeWidth={4.5}
+                strokeLinecap="round"
+                strokeDasharray="100"
+                strokeDashoffset={100}
+                transform="translate(-2 -2)"
+              />
             </>
           )}
         </svg>
+
+        {/* Comet tail orbs trailing behind the gliding traveler */}
+        {initialTravelerPos && animPhase === 'travel' && levelUpAnim && (
+          <>
+            <div
+              ref={trail2Ref}
+              className="absolute z-[7] pointer-events-none"
+              style={{ left: 0, top: 0, opacity: 0 }}
+              aria-hidden
+            >
+              <span className="block -translate-x-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-[#ffd93d]/65 blur-[4px]" />
+            </div>
+            <div
+              ref={trail1Ref}
+              className="absolute z-[7] pointer-events-none"
+              style={{ left: 0, top: 0, opacity: 0 }}
+              aria-hidden
+            >
+              <span className="block -translate-x-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-[#fff59d]/85 blur-[2px] shadow-[0_0_16px_#ffd93d]" />
+            </div>
+          </>
+        )}
 
         {/* Glowing Player Traveler Token gliding up the curve during level-up animation */}
         {initialTravelerPos && animPhase && levelUpAnim && (
@@ -586,17 +678,37 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
             }}
             aria-live="polite"
           >
+            {animPhase === 'burst' && (
+              <div className="relative -translate-x-1/2 -translate-y-1/2">
+                <span className="level-ring-burst absolute -inset-9 rounded-full border-[4px] border-[#ffd93d]" />
+                {BURST_SPARKS.map((s, idx) => (
+                  <span
+                    key={idx}
+                    className="level-spark absolute left-1/2 top-1/2 rounded-full"
+                    style={{
+                      width: s.size,
+                      height: s.size,
+                      background: s.color,
+                      boxShadow: `0 0 8px ${s.color}`,
+                      animationDelay: s.delay,
+                      ['--ang' as string]: s.angle,
+                      ['--dist' as string]: s.dist,
+                    }}
+                  />
+                ))}
+              </div>
+            )}
             {animPhase === 'travel' && (
               <div className="relative -translate-x-1/2 -translate-y-1/2">
-                <span className="absolute -inset-4 rounded-full bg-[#ffd93d]/55 blur-[8px]" />
+                <span className="absolute -inset-5 rounded-full bg-[#ffd93d]/65 blur-[10px]" />
                 <span
                   className="relative w-12 h-12 rounded-full flex items-center justify-center border-[3.5px] border-white"
                   style={{
-                    background: 'linear-gradient(180deg, #fff6a8 0%, #ffb703 65%, #e67700 100%)',
-                    boxShadow: '0 6px 0 #a35200, 0 12px 24px rgba(30, 12, 80, 0.45)',
+                    background: 'linear-gradient(180deg, #fff9c4 0%, #ffca28 55%, #f57c00 100%)',
+                    boxShadow: '0 6px 0 #a35200, 0 0 24px rgba(255, 217, 61, 0.9), 0 12px 24px rgba(30, 12, 80, 0.45)',
                   }}
                 >
-                  <svg viewBox="0 0 24 24" className="w-6 h-6 text-white drop-shadow-[0_1.5px_0_rgba(140,60,0,0.6)]" aria-hidden>
+                  <svg viewBox="0 0 24 24" className="traveler-spin w-6 h-6 text-white drop-shadow-[0_1.5px_0_rgba(140,60,0,0.6)]" aria-hidden>
                     <path d="M12 2l2.7 6.3L21 11l-6.3 2.7L12 20l-2.7-6.3L3 11l6.3-2.7L12 2z" fill="currentColor" />
                   </svg>
                 </span>
@@ -604,7 +716,23 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
             )}
             {animPhase === 'arrive' && (
               <div className="relative -translate-x-1/2 -translate-y-1/2 flex flex-col items-center">
-                <span className="map-ping absolute -inset-10 rounded-full border-[5px] border-[#ffd93d]" />
+                <span className="level-ring-burst absolute -inset-10 rounded-full border-[5px] border-[#ffd93d]" />
+                <span className="level-ring-burst absolute -inset-7 rounded-full border-[3px] border-white/90" style={{ animationDelay: '0.1s' }} />
+                {BURST_SPARKS.map((s, idx) => (
+                  <span
+                    key={idx}
+                    className="level-spark absolute left-1/2 top-1/2 rounded-full"
+                    style={{
+                      width: s.size + 1,
+                      height: s.size + 1,
+                      background: s.color,
+                      boxShadow: `0 0 10px ${s.color}`,
+                      animationDelay: s.delay,
+                      ['--ang' as string]: s.angle,
+                      ['--dist' as string]: s.dist,
+                    }}
+                  />
+                ))}
                 <span
                   className="pop-in -translate-y-16 px-4 py-1.5 rounded-full font-display text-[15px] text-[#6b3800] whitespace-nowrap border-2 border-white"
                   style={{
@@ -622,9 +750,13 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
         {/* Virtualized 3D Perspective-Tilted Cylindrical Game-Token Level Stops (only visible ±12 nodes mounted) */}
         {points.map((p, i) => {
           if (i < minNode || i > maxNode) return null;
+          const holdingUnlock = Boolean(levelUpAnim && animPhase !== 'arrive');
+          const isHoldingDest = holdingUnlock && i === levelUpAnim!.to;
+          const justArrived = Boolean(levelUpAnim && animPhase === 'arrive' && i === levelUpAnim.to);
+          const justCleared = Boolean(levelUpAnim && animPhase === 'burst' && i === levelUpAnim.from);
           const done = i < cleared;
-          const next = i === current && cleared < LEVEL_COUNT;
-          const locked = i > cleared;
+          const next = i === current && cleared < LEVEL_COUNT && !isHoldingDest;
+          const locked = i > cleared || isHoldingDest;
           const level = getLevel(i);
           const pal = WORLD_PALETTES[level.world % WORLD_PALETTES.length];
           const got = stars[i] ?? 0;
@@ -724,7 +856,7 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
                 }`}
                 className={`map-node relative w-full h-full rounded-full transition-transform ${
                   locked ? 'cursor-default' : 'hover:scale-105 active:scale-95'
-                }`}
+                } ${justArrived || justCleared ? 'level-unlock-pop' : ''}`}
                 style={{
                   padding: next ? 5.5 : level.boss ? 5 : 4.5,
                   background: level.boss
