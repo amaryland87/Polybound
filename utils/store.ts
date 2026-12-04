@@ -1,15 +1,30 @@
-// Purchases. The shop UI and hint wallet are built on this module; it is the one place a real payment
-// provider plugs in (StoreKit in the iOS app, e.g. through a Capacitor in-app purchase plugin, and a
-// checkout such as Stripe on the web, which needs a server to confirm payment).
-//
-// Until a provider is set up, purchases are unavailable in production builds. Development builds
-// grant the hints straight away so the flow can be tested.
+// In-app purchases: Hints, Life Refills, and Booster Packs.
+// On iOS/Android, utils/revenuecat.ts plugs RevenueCat + StoreKit into setPurchaseProvider / setRestoreProvider.
+// Until a real provider is configured, production builds return 'unavailable' while dev builds grant items immediately for testing.
 import { addHints } from './hints';
+import { refillLives } from './lives';
+import { BoosterInventory, awardBoosters } from './boosters';
 
 export interface HintPack {
-  id: string;     // product id, to match the App Store / checkout product
+  id: string;     // App Store / RevenueCat product identifier
   hints: number;
-  price: string;  // display price; a real provider supplies the localised price
+  price: string;
+  tag?: string;
+}
+
+export interface LifePack {
+  id: string;
+  title: string;
+  detail: string;
+  price: string;
+}
+
+export interface BoosterPack {
+  id: string;
+  title: string;
+  detail: string;
+  grant: Partial<BoosterInventory>;
+  price: string;
   tag?: string;
 }
 
@@ -18,27 +33,79 @@ export const HINT_PACKS: HintPack[] = [
   { id: 'polybound.hints.20', hints: 20, price: '$2.99', tag: 'Best value' },
 ];
 
+export const LIFE_PACKS: LifePack[] = [
+  { id: 'polybound.lives.refill', title: 'Refill to 5 lives', detail: 'Instant full refill so you can keep playing', price: '$0.99' },
+];
+
+export const BOOSTER_PACKS: BoosterPack[] = [
+  {
+    id: 'polybound.boosters.starter',
+    title: 'Booster Pack',
+    detail: '+2 Undo · +2 Smash · +2 Pocket 1×1 · +2 Bridge',
+    grant: { undo: 2, hammer: 2, pocket: 2, bridge: 2 },
+    price: '$1.99',
+  },
+  {
+    id: 'polybound.boosters.mega',
+    title: 'Mega Booster Pack',
+    detail: '+6 Undo · +6 Smash · +6 Pocket 1×1 · +6 Bridge',
+    grant: { undo: 6, hammer: 6, pocket: 6, bridge: 6 },
+    price: '$4.99',
+    tag: 'Best value',
+  },
+];
+
+export const ALL_PRODUCT_IDS: string[] = [
+  ...HINT_PACKS.map(p => p.id),
+  ...LIFE_PACKS.map(p => p.id),
+  ...BOOSTER_PACKS.map(p => p.id),
+];
+
 export type PurchaseResult = 'purchased' | 'cancelled' | 'unavailable';
 
 // A payment provider: takes a product id and resolves once payment is confirmed or abandoned
 type Provider = (productId: string) => Promise<'purchased' | 'cancelled'>;
+type RestoreProvider = () => Promise<'restored' | 'none' | 'error'>;
 
 let provider: Provider | null = import.meta.env.DEV ? async () => 'purchased' : null;
+let restoreProvider: RestoreProvider | null = import.meta.env.DEV ? async () => 'restored' : null;
 
-// Called at startup by whichever platform code sets up real payments
+// Called at startup by RevenueCat (utils/revenuecat.ts) on native iOS/Android
 export function setPurchaseProvider(p: Provider | null) {
   provider = p;
 }
 
+export function setRestoreProvider(p: RestoreProvider | null) {
+  restoreProvider = p;
+}
+
 export const purchasesAvailable = () => provider !== null;
 
-export async function buyHintPack(pack: HintPack): Promise<PurchaseResult> {
+async function runPurchase(productId: string, onGrant: () => void): Promise<PurchaseResult> {
   if (!provider) return 'unavailable';
   try {
-    const result = await provider(pack.id);
-    if (result === 'purchased') addHints(pack.hints);
+    const result = await provider(productId);
+    if (result === 'purchased') onGrant();
     return result;
   } catch {
     return 'cancelled';
+  }
+}
+
+export const buyHintPack = (pack: HintPack): Promise<PurchaseResult> =>
+  runPurchase(pack.id, () => addHints(pack.hints));
+
+export const buyLifePack = (pack: LifePack): Promise<PurchaseResult> =>
+  runPurchase(pack.id, () => { refillLives(); });
+
+export const buyBoosterPack = (pack: BoosterPack): Promise<PurchaseResult> =>
+  runPurchase(pack.id, () => { awardBoosters(pack.grant); });
+
+export async function restorePurchases(): Promise<'restored' | 'none' | 'unavailable' | 'error'> {
+  if (!restoreProvider) return 'unavailable';
+  try {
+    return await restoreProvider();
+  } catch {
+    return 'error';
   }
 }
