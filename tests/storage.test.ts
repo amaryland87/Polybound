@@ -62,4 +62,67 @@ describe('storage', () => {
     expect(replay.ladderUp).toBe(false);
     expect(replay.progress.ladder).toBe(1);
   });
+
+  it('writes schemaVersion 1 and compacts undo snapshots in localStorage', () => {
+    const s0 = createInitialState(360);
+    const s1 = applyMove(s0, piece('5-1'), { x: 0, y: 13 });
+    const s2 = applyMove(s1, piece('5-1'), { x: 0, y: 0 });
+    const undo = Array.from({ length: 30 }, (_, i) => (i % 2 === 0 ? s0 : s1));
+
+    expect(saveGame({ mode: 'Hard', state: s2, undo })).toBe(true);
+    const raw = localStorage.getItem('polybound-game-v1')!;
+    const parsed = JSON.parse(raw);
+    expect(parsed.schemaVersion).toBe(1);
+    // Compact undo entries keep 30 snapshots well under 30 KB (vs ~300 KB uncompacted)
+    expect(raw.length).toBeLessThan(30_000);
+
+    const loaded = loadGame()!;
+    expect(loaded.schemaVersion).toBe(1);
+    expect(loaded.undo).toHaveLength(30);
+    expect(loaded.undo[0].placedHistory).toHaveLength(0);
+    expect(loaded.undo[1].placedHistory).toHaveLength(1);
+    expect(loaded.undo[0].timers).toEqual({ 1: 360, 2: 360 });
+  });
+
+  it('rejects corrupted or outdated saved game schemas safely', () => {
+    const validState = applyMove(createInitialState(360), piece('1-1'), { x: 0, y: 13 });
+    const setRaw = (obj: unknown) => localStorage.setItem('polybound-game-v1', JSON.stringify(obj));
+
+    // Outdated / future schemaVersion
+    setRaw({ schemaVersion: 99, mode: 'Hard', state: validState, undo: [] });
+    expect(loadGame()).toBeNull();
+
+    setRaw({ schemaVersion: 0, mode: 'Hard', state: validState, undo: [] });
+    expect(loadGame()).toBeNull();
+
+    // Invalid mode
+    setRaw({ schemaVersion: 1, mode: 'Online', state: validState, undo: [] });
+    expect(loadGame()).toBeNull();
+
+    // Corrupted board (non-square / invalid cell)
+    setRaw({ schemaVersion: 1, mode: 'Hard', state: { ...validState, board: [[1, 2]] }, undo: [] });
+    expect(loadGame()).toBeNull();
+
+    setRaw({
+      schemaVersion: 1,
+      mode: 'Hard',
+      state: { ...validState, board: validState.board.map((r, y) => (y === 0 ? r.map(() => 99) : r)) },
+      undo: [],
+    });
+    expect(loadGame()).toBeNull();
+
+    // Missing / invalid timers or pieces or surrounded
+    setRaw({ schemaVersion: 1, mode: 'Hard', state: { ...validState, timers: null }, undo: [] });
+    expect(loadGame()).toBeNull();
+
+    setRaw({ schemaVersion: 1, mode: 'Hard', state: { ...validState, player1Pieces: 'bad' }, undo: [] });
+    expect(loadGame()).toBeNull();
+
+    setRaw({ schemaVersion: 1, mode: 'Hard', state: { ...validState, surrounded: [123] }, undo: [] });
+    expect(loadGame()).toBeNull();
+
+    // Corrupted undo entry
+    setRaw({ schemaVersion: 1, mode: 'Hard', state: validState, undo: [{ broken: true }] });
+    expect(loadGame()).toBeNull();
+  });
 });

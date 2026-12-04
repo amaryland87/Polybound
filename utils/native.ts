@@ -82,3 +82,47 @@ export function initNative() {
     SplashScreen.hide({ fadeOutDuration: 250 }).catch(() => {});
   }));
 }
+
+// Notifies when the app moves between foreground (active = true) and background (active = false).
+// Combines Capacitor's App.appStateChange on native with document visibilitychange on web.
+export function onAppStateChange(cb: (active: boolean) => void): () => void {
+  let disposed = false;
+  let lastActive: boolean | null = null;
+  const emit = (active: boolean) => {
+    if (disposed || lastActive === active) return;
+    lastActive = active;
+    cb(active);
+  };
+
+  const onVisibility = () => {
+    if (typeof document !== 'undefined') emit(!document.hidden);
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibility);
+  }
+
+  let removeNative: (() => void) | null = null;
+  if (isNative) {
+    void import('@capacitor/app')
+      .then(({ App }) => App.addListener('appStateChange', ({ isActive }) => emit(isActive)))
+      .then(handle => {
+        if (disposed) {
+          void handle.remove();
+        } else {
+          removeNative = () => { void handle.remove(); };
+        }
+      })
+      .catch(() => {
+        // @capacitor/app unavailable
+      });
+  }
+
+  return () => {
+    disposed = true;
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibility);
+    }
+    removeNative?.();
+    removeNative = null;
+  };
+}

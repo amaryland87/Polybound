@@ -29,8 +29,14 @@ export function normalizeShape(shape: Cell[]): Cell[] {
 
 export const shapeKey = (shape: Cell[]) => shape.map(p => `${p.x},${p.y}${p.bridge ? 'b' : ''}`).join('|');
 
+const orientationCache = new Map<string, Cell[][]>();
+
 // All distinct orientations (rotations and mirror images) of a shape.
-export function getOrientations(shape: Cell[]): Cell[][] {
+// Memoized by pieceId when provided (or by shapeKey otherwise); callers must treat the returned array as read-only.
+export function getOrientations(shape: Cell[], pieceId?: string): Cell[][] {
+  const cacheKey = pieceId ?? shapeKey(shape);
+  const cached = orientationCache.get(cacheKey);
+  if (cached) return cached;
   const seen = new Set<string>();
   const result: Cell[][] = [];
   let current = shape;
@@ -44,6 +50,7 @@ export function getOrientations(shape: Cell[]): Cell[][] {
     }
     current = rotatePiece(current);
   }
+  orientationCache.set(cacheKey, result);
   return result;
 }
 
@@ -152,12 +159,16 @@ export function findAllValidMoves(player: Player, pieces: Piece[], board: Board,
   const isFirstMove = !hasPlaced(history, player);
   const bridged = bridgedSquares(history, board);
   const moves: Move[] = [];
+  const n = board.length;
   for (const piece of pieces) {
-    for (const shape of getOrientations(piece.shape)) {
-      const w = Math.max(...shape.map(p => p.x));
-      const h = Math.max(...shape.map(p => p.y));
-      for (let y = 0; y + h < board.length; y++) {
-        for (let x = 0; x + w < board.length; x++) {
+    for (const shape of getOrientations(piece.shape, piece.id)) {
+      let w = 0, h = 0;
+      for (const p of shape) {
+        if (p.x > w) w = p.x;
+        if (p.y > h) h = p.y;
+      }
+      for (let y = 0; y + h < n; y++) {
+        for (let x = 0; x + w < n; x++) {
           if (isValidMove(shape, { x, y }, player, board, isFirstMove, bridged)) {
             moves.push({ piece: { ...piece, shape }, origin: { x, y } });
           }
@@ -171,9 +182,15 @@ export function findAllValidMoves(player: Player, pieces: Piece[], board: Board,
 export function canPlacePiece(player: Player, piece: Piece, board: Board, history: PlacedPiece[]): boolean {
   const isFirstMove = !hasPlaced(history, player);
   const bridged = bridgedSquares(history, board);
-  for (const shape of getOrientations(piece.shape)) {
-    for (let y = 0; y < board.length; y++) {
-      for (let x = 0; x < board.length; x++) {
+  const n = board.length;
+  for (const shape of getOrientations(piece.shape, piece.id)) {
+    let w = 0, h = 0;
+    for (const p of shape) {
+      if (p.x > w) w = p.x;
+      if (p.y > h) h = p.y;
+    }
+    for (let y = 0; y + h < n; y++) {
+      for (let x = 0; x + w < n; x++) {
         if (isValidMove(shape, { x, y }, player, board, isFirstMove, bridged)) return true;
       }
     }
@@ -183,6 +200,56 @@ export function canPlacePiece(player: Player, piece: Piece, board: Board, histor
 
 export function canPlayerMove(player: Player, pieces: Piece[], board: Board, history: PlacedPiece[]): boolean {
   return pieces.some(piece => canPlacePiece(player, piece, board, history));
+}
+
+export interface TurnMoveAnalysis {
+  playableIds: Set<string>;
+  movesLeft: number; // exact when <= 3, early-exited and capped at 4 otherwise
+}
+
+const MOVES_LEFT_CAP = 4;
+
+// Single-pass turn analysis: finds which pieces in hand have at least one legal placement and
+// counts legal moves up to 4 (the UI only distinguishes <= 3), avoiding redundant board scans.
+export function analyzeTurnMoves(
+  board: Board,
+  pieces: Piece[],
+  player: Player,
+  history: PlacedPiece[],
+  _rocks?: Point[],
+): TurnMoveAnalysis {
+  const isFirstMove = !hasPlaced(history, player);
+  const bridged = bridgedSquares(history, board);
+  const playableIds = new Set<string>();
+  let movesLeft = 0;
+  const n = board.length;
+
+  for (const piece of pieces) {
+    let piecePlayable = false;
+    for (const shape of getOrientations(piece.shape, piece.id)) {
+      let w = 0, h = 0;
+      for (const p of shape) {
+        if (p.x > w) w = p.x;
+        if (p.y > h) h = p.y;
+      }
+      for (let y = 0; y + h < n; y++) {
+        for (let x = 0; x + w < n; x++) {
+          if (isValidMove(shape, { x, y }, player, board, isFirstMove, bridged)) {
+            if (!piecePlayable) {
+              piecePlayable = true;
+              playableIds.add(piece.id);
+            }
+            if (movesLeft < MOVES_LEFT_CAP) movesLeft++;
+            if (movesLeft >= MOVES_LEFT_CAP) break;
+          }
+        }
+        if (piecePlayable && movesLeft >= MOVES_LEFT_CAP) break;
+      }
+      if (piecePlayable && movesLeft >= MOVES_LEFT_CAP) break;
+    }
+  }
+
+  return { playableIds, movesLeft };
 }
 
 // Empty squares where a player could start a new piece (diagonal to own, not edge-adjacent outside the Core).

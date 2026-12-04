@@ -5,18 +5,28 @@ import { haptic, hapticSequence, Feel } from './native';
 let ctx: AudioContext | null = null;
 let muted = false;
 let musicMuted = false;
+let hapticsEnabled = true;
+let backgrounded = false;
+
+const HAPTICS_KEY = 'polybound:haptics';
 
 try {
   muted = localStorage.getItem('polybound-muted') === '1';
   musicMuted = localStorage.getItem('polybound-music-muted') === '1';
+  const storedHaptics = localStorage.getItem(HAPTICS_KEY);
+  if (storedHaptics !== null) hapticsEnabled = storedHaptics !== '0' && storedHaptics !== 'false';
 } catch {
-  // storage unavailable; default to audio on
+  // storage unavailable; default to audio & haptics on
+}
+
+function isHidden(): boolean {
+  return backgrounded || (typeof document !== 'undefined' && document.hidden);
 }
 
 function getCtx(): AudioContext | null {
   try {
     if (!ctx) ctx = new AudioContext();
-    if (ctx.state === 'suspended') {
+    if (ctx.state === 'suspended' && !muted && !isHidden()) {
       void ctx.resume().catch(() => {});
     }
     return ctx;
@@ -27,6 +37,16 @@ function getCtx(): AudioContext | null {
 
 export const isMuted = () => muted;
 export const isMusicMuted = () => musicMuted;
+export const isHapticsEnabled = () => hapticsEnabled;
+
+export function setHapticsEnabled(value: boolean) {
+  hapticsEnabled = value;
+  try {
+    localStorage.setItem(HAPTICS_KEY, value ? '1' : '0');
+  } catch {
+    // ignore
+  }
+}
 
 export function setMuted(value: boolean) {
   muted = value;
@@ -35,7 +55,24 @@ export function setMuted(value: boolean) {
   } catch {
     // ignore
   }
-  updateMusicGain();
+  if (value) {
+    clearMusicTimer();
+    updateMusicGain();
+    if (ctx && ctx.state === 'running') {
+      void ctx.suspend().catch(() => {});
+    }
+  } else {
+    if (!isHidden()) {
+      if (ctx && ctx.state === 'suspended') {
+        void ctx.resume().then(() => {
+          updateMusicGain();
+          if (!muted && !musicMuted && musicRunning && musicTimer === null) scheduleNextStep();
+        }).catch(() => {});
+      }
+      if (!musicMuted) startMusic();
+    }
+    updateMusicGain();
+  }
 }
 
 export function setMusicMuted(value: boolean) {
@@ -45,7 +82,11 @@ export function setMusicMuted(value: boolean) {
   } catch {
     // ignore
   }
-  if (!value && !muted) startMusic();
+  if (value) {
+    clearMusicTimer();
+  } else if (!muted && !isHidden()) {
+    startMusic();
+  }
   updateMusicGain();
 }
 
@@ -218,8 +259,7 @@ function ensureMusicBus(audio: AudioContext): GainNode {
 
 function updateMusicGain() {
   if (!ctx || !musicMaster) return;
-  const hidden = typeof document !== 'undefined' && document.hidden;
-  const on = !muted && !musicMuted && !hidden && musicRunning;
+  const on = !muted && !musicMuted && !isHidden() && musicRunning;
   const now = ctx.currentTime;
   musicMaster.gain.cancelScheduledValues(now);
   musicMaster.gain.setTargetAtTime(on ? MUSIC_GAIN : 0, now, 0.25);
@@ -363,12 +403,20 @@ function playHat(audio: AudioContext, bus: GainNode, time: number, accent: boole
   src.stop(time + 0.055);
 }
 
+function clearMusicTimer() {
+  if (musicTimer !== null) {
+    clearTimeout(musicTimer);
+    musicTimer = null;
+  }
+}
+
 function scheduleNextStep() {
-  if (!musicRunning) return;
+  musicTimer = null;
+  if (!musicRunning || muted || musicMuted || isHidden()) return;
   const tr = LOFI_TRACKS[trackIndex % LOFI_TRACKS.length];
   const stepSec = 60 / tr.bpm / 4;
 
-  if (ctx && !muted && !musicMuted && ctx.state === 'running' && !(typeof document !== 'undefined' && document.hidden)) {
+  if (ctx && ctx.state === 'running') {
     const bus = ensureMusicBus(ctx);
     const bar = Math.floor(stepIndex / 16) % tr.chords.length;
     const s = stepIndex % 16;
@@ -396,32 +444,57 @@ function scheduleNextStep() {
   }
 
   // Schedule next 16th note using the active track's BPM so tempo transitions stay tight
+  if (!musicRunning || muted || musicMuted || isHidden()) return;
   const nextTrack = LOFI_TRACKS[trackIndex % LOFI_TRACKS.length];
   const nextStepMs = (60 / nextTrack.bpm / 4) * 1000;
   musicTimer = window.setTimeout(scheduleNextStep, nextStepMs);
 }
 
 export function startMusic() {
-  if (muted || musicMuted) return;
+  if (muted || musicMuted || isHidden()) return;
   const audio = getCtx();
   if (!audio) return;
   ensureMusicBus(audio);
-  if (musicRunning) {
-    updateMusicGain();
-    return;
-  }
   musicRunning = true;
   updateMusicGain();
-  scheduleNextStep();
+  if (musicTimer === null) {
+    scheduleNextStep();
+  }
 }
 
 export function stopMusic() {
   musicRunning = false;
-  if (musicTimer !== null) {
-    clearTimeout(musicTimer);
-    musicTimer = null;
-  }
+  clearMusicTimer();
   updateMusicGain();
+}
+
+export function suspendAudioForBackground() {
+  backgrounded = true;
+  clearMusicTimer();
+  updateMusicGain();
+  if (ctx && ctx.state === 'running') {
+    void ctx.suspend().catch(() => {});
+  }
+}
+
+export function resumeAudioFromBackground() {
+  backgrounded = false;
+  if (muted) return;
+  if (ctx && ctx.state === 'suspended') {
+    void ctx.resume().then(() => {
+      updateMusicGain();
+      if (!muted && !musicMuted && !isHidden()) {
+        if (musicRunning && musicTimer === null) scheduleNextStep();
+        else if (!musicRunning) startMusic();
+      }
+    }).catch(() => {});
+  } else {
+    updateMusicGain();
+    if (!muted && !musicMuted && !isHidden()) {
+      if (ctx && !musicRunning) startMusic();
+      else if (musicRunning && musicTimer === null) scheduleNextStep();
+    }
+  }
 }
 
 // Start the Lo-Fi playlist automatically on the user's first tap/keypress
@@ -431,17 +504,15 @@ export function initAudioOnGesture() {
   gestureHooked = true;
   const unlock = () => {
     getCtx();
-    if (!muted && !musicMuted) startMusic();
+    if (!muted && !musicMuted && !isHidden()) startMusic();
     window.removeEventListener('pointerdown', unlock);
     window.removeEventListener('keydown', unlock);
   };
   window.addEventListener('pointerdown', unlock, { passive: true });
   window.addEventListener('keydown', unlock, { passive: true });
   document.addEventListener('visibilitychange', () => {
-    updateMusicGain();
-    if (!document.hidden && !muted && !musicMuted && ctx && !musicRunning) {
-      startMusic();
-    }
+    if (document.hidden) suspendAudioForBackground();
+    else resumeAudioFromBackground();
   });
 }
 
@@ -473,7 +544,7 @@ function tone(freq: number, duration: number, type: OscillatorType = 'sine', gai
 
 // Short buzz: the Taptic Engine in the iOS app, navigator.vibrate on Android browsers
 export function buzz(feel: Feel, pattern: number | number[]) {
-  if (muted) return;
+  if (!hapticsEnabled) return;
   haptic(feel, pattern);
 }
 
@@ -481,7 +552,7 @@ export function buzz(feel: Feel, pattern: number | number[]) {
 // place = one light tap, Core = a rising run of taps (one per square), enclose = a thump then a success
 // buzz, illegal move = warning, win = success, loss = error.
 function buzzSequence(steps: [Feel, number][], pattern: number | number[]) {
-  if (muted) return;
+  if (!hapticsEnabled) return;
   hapticSequence(steps, pattern);
 }
 
@@ -489,20 +560,51 @@ export const sfx = {
   // Soft bubbly UI tap for buttons & map stops
   tap: () => {
     tone(520, 0.06, 'sine', 0.045, 0, 680);
+    buzz('light', 8);
   },
   // Crisp marimba pop when picking up a piece
   select: () => {
     tone(587, 0.09, 'sine', 0.06, 0, 740);
     tone(1174, 0.06, 'triangle', 0.025, 0.01);
+    buzz('light', 10);
   },
   // Light tactile click for rotating or flipping a piece
   rotate: () => {
     tone(480, 0.065, 'triangle', 0.045, 0, 620);
+    buzz('light', 8);
   },
   // Gentle rewind chime when undoing a move
   undo: () => {
     tone(520, 0.09, 'sine', 0.045, 0);
     tone(392, 0.12, 'sine', 0.045, 0.055);
+    buzz('light', 10);
+  },
+  // Light haptic detent when snapping onto a new grid cell during drag
+  snap: () => {
+    tone(660, 0.02, 'sine', 0.015);
+    buzz('light', 6);
+  },
+  // Quiet peg-click + light haptic for the SpinWheel
+  tick: () => {
+    tone(880, 0.025, 'triangle', 0.028, 0, 520);
+    buzz('light', 6);
+  },
+  // Subtle distinct placement cue for AI moves
+  aiMove: () => {
+    tone(311.13, 0.12, 'sine', 0.045, 0, 277.18);
+    tone(466.16, 0.14, 'triangle', 0.025, 0.02);
+  },
+  // Soft warning chime + haptic when the turn timer is running low
+  timerWarn: () => {
+    tone(740, 0.14, 'sine', 0.05, 0);
+    tone(587.33, 0.18, 'sine', 0.045, 0.09);
+    buzz('warning', [18, 35, 18]);
+  },
+  // Immediate medium haptic + crystalline activation chime for boosters
+  booster: () => {
+    tone(523.25, 0.12, 'triangle', 0.06, 0, 783.99);
+    tone(1046.5, 0.22, 'sine', 0.055, 0.05);
+    buzz('medium', 20);
   },
   // Satisfying wooden/crystal tile snap when confirming a placement
   place: (player: 1 | 2) => {
@@ -564,8 +666,9 @@ export const sfx = {
     [783.99, 1046.5, 1567.98].forEach((f, i) => tone(f, 0.5, 'triangle', 0.055, 1.32 + i * 0.04));
     buzzSequence([['light', 350], ['success', 1320]], [0, 350, 20, 950, 50]);
   },
-  unlock: () => {
-    [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.32, 'sine', 0.06, 0.55 + i * 0.09));
-    buzzSequence([['success', 550]], [0, 550, 40]);
+  unlock: (delaySec = 0.55) => {
+    [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.32, 'sine', 0.06, delaySec + i * 0.09));
+    const delayMs = Math.max(0, Math.round(delaySec * 1000));
+    buzzSequence([['success', delayMs]], delayMs > 0 ? [0, delayMs, 40] : 40);
   },
 };

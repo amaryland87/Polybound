@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LEVEL_COUNT, WORLDS, getLevel, homesConnected, levelStars } from '../utils/levels';
+import { LEVEL_COUNT, WORLDS, costsLifeOnFinish, getLevel, homesConnected, levelStars } from '../utils/levels';
 import { applyMove, canPlayerMove, createInitialState, isInCore } from '../utils/gameLogic';
 import { getAIMove } from '../utils/aiLogic';
 
@@ -29,7 +29,12 @@ describe('levels', () => {
     expect(new Set(l.hand.map(p => p.id)).size).toBe(l.hand.length);
     expect(l.rivalHand.length).toBeGreaterThanOrEqual(l.hand.length);
     expect(l.hand.length).toBe(n === 10 ? 9 : n === 12 ? 11 : 13);
+    // Fair handicaps & clocks: never stack rivalFirst on a headStart; min clock 90s
+    if (l.headStart > 0) expect(l.rivalFirst).toBe(false);
+    if (l.timeLimit !== null) expect(l.timeLimit).toBeGreaterThanOrEqual(90);
+    // Goals stay achievable within star thresholds
     if (l.goal?.kind === 'core') expect(l.goal.n).toBeLessThanOrEqual(10);
+    if (l.goal?.kind === 'margin') expect(l.goal.n).toBeLessThanOrEqual(l.stars[0]);
     const s = createInitialState(l.timeLimit, l.rivalFirst ? 2 : 1, l.rocks, { size: n, pieces: l.hand, pieces2: l.rivalHand });
     expect(canPlayerMove(1, s.player1Pieces, s.board, s.placedHistory)).toBe(true);
     expect(canPlayerMove(2, s.player2Pieces, s.board, s.placedHistory)).toBe(true);
@@ -49,6 +54,9 @@ describe('levels', () => {
     expect(all.some(l => l.headStart > 0)).toBe(true);
     expect(all.some(l => l.timeLimit)).toBe(true);
     expect(all.some(l => l.rivalHand.length > l.hand.length)).toBe(true);
+    // Smooth Level 3->4 AI ramp: Level 4 eases in with higher noise and lower center weight than Level 10
+    expect(all[3].profile.noise).toBeGreaterThan(all[9].profile.noise);
+    expect(all[3].profile.center).toBeLessThan(all[9].profile.center);
   });
 
   it('awards stars by margin, and none for a loss or a missed goal', () => {
@@ -58,6 +66,8 @@ describe('levels', () => {
     expect(levelStars(l, true, true, 1)).toBe(1);
     expect(levelStars(l, true, true, l.stars[0])).toBe(2);
     expect(levelStars(l, true, true, l.stars[1])).toBe(3);
+    expect(costsLifeOnFinish(true)).toBe(false);
+    expect(costsLifeOnFinish(false)).toBe(true);
   });
 
   it('plays through to the end on a few levels', () => {

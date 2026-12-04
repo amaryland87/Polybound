@@ -19,6 +19,8 @@ const linkBtn = 'btn3d btn-indigo w-full p-3 rounded-2xl text-left font-display 
 const SettingsModal: React.FC<{
   sound: boolean;
   onSound: (on: boolean) => void;
+  hapticsOn?: boolean;
+  onToggleHaptics?: () => void;
   music: boolean;
   onMusic: (on: boolean) => void;
   hints: boolean;
@@ -29,10 +31,17 @@ const SettingsModal: React.FC<{
   onRules: () => void;
   onLocker: () => void;
   onClose: () => void;
-}> = ({ sound, onSound, music, onMusic, hints, onHints, calm, onCalm, onTutorial, onRules, onLocker, onClose }) => (
+}> = ({ sound, onSound, hapticsOn, onToggleHaptics, music, onMusic, hints, onHints, calm, onCalm, onTutorial, onRules, onLocker, onClose }) => (
   <Modal title="Settings" onClose={onClose}>
     <div className="space-y-3">
-      <Toggle label="Sound & vibration" detail="Effects, chimes and phone buzzes" on={sound} onChange={onSound} />
+      {onToggleHaptics ? (
+        <>
+          <Toggle label="Sound" detail="Effects and chimes" on={sound} onChange={onSound} />
+          <Toggle label="Haptics" detail="Phone buzzes and tactile feedback" on={hapticsOn ?? true} onChange={() => onToggleHaptics()} />
+        </>
+      ) : (
+        <Toggle label="Sound & vibration" detail="Effects, chimes and phone buzzes" on={sound} onChange={onSound} />
+      )}
       <Toggle label="Calming music" detail="Soft ambient melody in the background" on={music} onChange={onMusic} />
       <Toggle label="Move hints" detail="Diamonds where you can connect, and +2 on a piece's last open side" on={hints} onChange={onHints} />
       <Toggle label="Reduce motion" detail="No shaking, pulsing or confetti. Always on when your device asks for reduced motion" on={calm} onChange={onCalm} />

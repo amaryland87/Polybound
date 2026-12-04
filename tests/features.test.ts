@@ -7,7 +7,9 @@ import {
 } from '../utils/gameLogic';
 import { getAIMove } from '../utils/aiLogic';
 import { LADDER } from '../utils/ladder';
-import { dailyChallenge, currentStreak, bestStreak, shiftKey, challengeNumber, DAILY_SIZE } from '../utils/daily';
+import { dailyChallenge, dailyFirstPlayer, currentStreak, bestStreak, shiftKey, challengeNumber, DAILY_SIZE } from '../utils/daily';
+import { ACHIEVEMENTS, achievementReward } from '../utils/achievements';
+import { BOOSTER_IDS } from '../utils/boosters';
 import { replay, turningPoint, findMisses, startingBoard } from '../utils/review';
 import { loadProgress, recordGame } from '../utils/storage';
 import { THEMES, SKINS, isUnlocked } from '../utils/cosmetics';
@@ -223,5 +225,34 @@ describe('progress', () => {
     const p = loadProgress();
     expect(isUnlocked(SKINS.find(s => s.item.id === 'glass')!, p)).toBe(true);
     expect(isUnlocked(THEMES.find(t => t.item.id === 'gold')!, p)).toBe(false);
+  });
+});
+
+describe('dailyFirstPlayer', () => {
+  it('is deterministic and gives the player the first move for fair daily comparison', () => {
+    for (let i = 0; i < 14; i++) {
+      const key = shiftKey('2026-12-01', i);
+      const first = dailyFirstPlayer(key);
+      expect(first).toBe(1);
+      expect(dailyFirstPlayer(key)).toBe(first);
+    }
+  });
+});
+
+describe('achievement rewards', () => {
+  it('assigns valid tangible hint or booster rewards to milestones', () => {
+    expect(ACHIEVEMENTS.length).toBeGreaterThan(0);
+    for (const a of ACHIEVEMENTS) {
+      expect(a.reward).toBeDefined();
+      const r = a.reward!;
+      expect(['hint', 'booster']).toContain(r.kind);
+      expect(r.amount).toBeGreaterThan(0);
+      expect(r.label.length).toBeGreaterThan(0);
+      if (r.kind === 'booster') {
+        expect(BOOSTER_IDS).toContain(r.booster);
+      }
+      expect(achievementReward(a.id)).toEqual(r);
+    }
+    expect(achievementReward('nonexistent')).toBeUndefined();
   });
 });

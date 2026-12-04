@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  LIFE_REGEN_MS, MAX_LIVES, addLives, formatLifeTimer, livesState, refillLives, spendLife,
+  LIFE_REGEN_MS, MAX_LIVES, addLives, formatLifeTimer, grantLife, livesState, refillLives, spendLife,
 } from '../utils/lives';
 
 beforeEach(() => localStorage.clear());
@@ -54,11 +54,13 @@ describe('lives', () => {
     expect(at2h.msToNext).toBe(0);
   });
 
-  it('never drops below 0 and supports addLives and refillLives', () => {
+  it('never drops below 0 and supports addLives, grantLife and refillLives', () => {
     for (let i = 0; i < 8; i++) spendLife(T0);
     expect(livesState(T0).count).toBe(0);
-    expect(addLives(2, T0).count).toBe(2);
-    expect(addLives(10, T0)).toMatchObject({ count: MAX_LIVES, full: true, nextAt: null });
+    expect(grantLife(1, T0).count).toBe(1);
+    expect(grantLife(undefined, T0).count).toBe(2);
+    expect(addLives(2, T0).count).toBe(4);
+    expect(grantLife(5, T0)).toMatchObject({ count: MAX_LIVES, full: true, nextAt: null });
 
     spendLife(T0);
     expect(refillLives(T0)).toMatchObject({ count: MAX_LIVES, full: true, nextAt: null });

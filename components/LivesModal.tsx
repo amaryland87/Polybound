@@ -47,20 +47,22 @@ const LivesModal: React.FC<{
       </div>
 
       <p className="text-[12.5px] font-bold text-slate-200 leading-snug mb-4">
-        You regenerate <span className="text-white">1 life every 15 minutes</span> up to 5. Winning a Saga level keeps your life — you only lose one if you are defeated or miss the goal.
+        You regenerate <span className="text-white">1 life every 15 minutes</span> up to 5. Beating your rival keeps your life — you only lose one if you are defeated or resign.
       </p>
 
-      {/* Future IAP refill card (matching HintShop pattern) */}
-      <div className="w-full p-3 rounded-2xl well mb-4 text-left flex items-center gap-3 opacity-80">
+      {/* Active life recovery guidance */}
+      <div className="w-full p-3 rounded-2xl well mb-4 text-left flex items-center gap-3">
         <span className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-b from-[#ff7a98] to-[#e01e41] shadow-[0_3px_0_#8f0b23]">
           <HeartIcon on className="w-6 h-6" />
         </span>
         <span className="flex-1 min-w-0">
-          <span className="block font-display text-[16px] text-white leading-tight">Refill to 5 lives</span>
-          <span className="block text-[11.5px] font-bold text-slate-300">Extra life packs coming soon</span>
+          <span className="block font-display text-[16px] text-white leading-tight">Earn a free life</span>
+          <span className="block text-[11.5px] font-bold text-slate-200 leading-snug">
+            Win today&apos;s Daily Challenge or spin the Bonus Wheel for +1 life!
+          </span>
         </span>
-        <span className="shrink-0 px-2.5 py-1 rounded-full bg-white/15 font-display text-[12px] text-white/85">
-          Soon
+        <span className="shrink-0 px-2.5 py-1 rounded-full bg-[#ff3d68]/30 border border-[#ff7a98]/40 font-display text-[12px] text-[#fff071]">
+          +1 ♥
         </span>
       </div>
 

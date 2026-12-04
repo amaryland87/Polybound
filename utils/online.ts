@@ -45,30 +45,89 @@ function describe(err: { type?: string; message?: string }): string {
   }
 }
 
+const RECONNECT_GRACE_MS = 4000;
+
 // Opens a connection as host (code omitted) or guest. Returns a function that closes everything.
 export function connect(events: LinkEvents, joinCode?: string): () => void {
   let peer: Peer | null = null;
   let conn: DataConnection | null = null;
   let closed = false;
   let opened = false;
+  let closeNotified = false;
 
   let helloTimer = 0;
+  let graceTimer = 0;
   const stopHello = () => window.clearInterval(helloTimer);
+  const clearGrace = () => {
+    if (graceTimer) {
+      window.clearTimeout(graceTimer);
+      graceTimer = 0;
+    }
+  };
+  const notifyClose = () => {
+    if (closed || closeNotified) return;
+    closeNotified = true;
+    clearGrace();
+    stopHello();
+    events.onClose();
+  };
+
+  const link: Link = {
+    send: msg => { if (conn?.open) conn.send(msg); },
+  };
+
+  const startGrace = (attemptReconnect: boolean) => {
+    if (closed || closeNotified) return;
+    if (!graceTimer) {
+      graceTimer = window.setTimeout(() => {
+        graceTimer = 0;
+        if (!closed && !conn?.open) notifyClose();
+      }, RECONNECT_GRACE_MS);
+    }
+    if (attemptReconnect && peer && !peer.destroyed) {
+      try {
+        if (peer.disconnected) peer.reconnect();
+        if (joinCode && !conn) {
+          wire(peer.connect(ID_PREFIX + normalizeCode(joinCode), { reliable: true }));
+        }
+      } catch {
+        // peer reconnect failed; grace timer will fire onClose
+      }
+    }
+  };
 
   const wire = (c: DataConnection) => {
     conn = c;
     const hello = () => { if (c.open) c.send({ t: 'hello', v: PROTOCOL_VERSION }); };
+
+    // Monitor ICE state for transient mobile/network drops
+    const pc = (c as unknown as { peerConnection?: RTCPeerConnection }).peerConnection;
+    const onIceStateChange = () => {
+      if (closed || c !== conn || !pc) return;
+      if (pc.iceConnectionState === 'disconnected') {
+        if (opened) startGrace(false);
+      } else if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+        clearGrace();
+      }
+    };
+    pc?.addEventListener('iceconnectionstatechange', onIceStateChange);
+
     c.on('open', () => {
-      if (closed) return;
+      if (closed || c !== conn) return;
+      clearGrace();
+      const firstOpen = !opened;
       opened = true;
-      events.onOpen({ send: msg => { if (c.open) c.send(msg); } });
-      hello();
-      // Messages sent the instant a channel opens can be lost, so the guest repeats its hello until the host answers
-      if (joinCode) helloTimer = window.setInterval(hello, 700);
+      if (firstOpen) {
+        events.onOpen(link);
+        hello();
+        // Messages sent the instant a channel opens can be lost, so the guest repeats its hello until the host answers
+        if (joinCode) helloTimer = window.setInterval(hello, 700);
+      }
     });
     c.on('data', data => {
       const msg = parseMessage(data);
       if (!msg || closed) return;
+      clearGrace();
       if (msg.t !== 'hello') stopHello();
       if (msg.t === 'hello' && msg.v !== PROTOCOL_VERSION) {
         events.onError('Your opponent is running a different version of the game. Both of you should reload the page.');
@@ -77,10 +136,23 @@ export function connect(events: LinkEvents, joinCode?: string): () => void {
       events.onMessage(msg);
     });
     c.on('close', () => {
+      pc?.removeEventListener('iceconnectionstatechange', onIceStateChange);
+      if (c !== conn) return;
       stopHello();
-      if (!closed) events.onClose();
+      conn = null;
+      if (closed) return;
+      if (!opened) {
+        notifyClose();
+      } else {
+        // Brief grace window for transient drops before tearing down the match
+        startGrace(true);
+      }
     });
-    c.on('error', err => { if (!closed) events.onError(describe(err)); });
+    c.on('error', err => {
+      if (closed || c !== conn) return;
+      if (opened && graceTimer) return;
+      events.onError(describe(err));
+    });
   };
 
   const start = async (attempt: number) => {
@@ -101,7 +173,7 @@ export function connect(events: LinkEvents, joinCode?: string): () => void {
       else wire(p.connect(ID_PREFIX + normalizeCode(joinCode!), { reliable: true }));
     });
     p.on('connection', c => {
-      // One opponent per room
+      // One opponent per room (allow incoming reconnect during grace window when conn is null)
       if (conn || closed) { c.close(); return; }
       wire(c);
     });
@@ -121,8 +193,11 @@ export function connect(events: LinkEvents, joinCode?: string): () => void {
 
   return () => {
     closed = true;
+    clearGrace();
     stopHello();
     conn?.close();
+    conn = null;
     peer?.destroy();
+    peer = null;
   };
 }

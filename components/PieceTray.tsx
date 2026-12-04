@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { Piece, Player } from '../types';
 import { PLAYER_COLORS } from '../constants';
 import { SkinBlock, SkinDefs } from './Board';
@@ -17,9 +17,11 @@ interface PieceTrayProps {
   skin?: SkinId;
 }
 
-export const PieceGlyph: React.FC<{ piece: Piece; player: Player; size?: number; highlight?: boolean; skin?: SkinId }> = ({
+export const PieceGlyph = React.memo<{ piece: Piece; player: Player; size?: number; highlight?: boolean; skin?: SkinId }>(({
   piece, player, size = 44, skin = 'classic',
 }) => {
+  const rawId = useId();
+  const prefix = `g${rawId.replace(/[^a-zA-Z0-9]/g, '')}-`;
   const colors = PLAYER_COLORS[player];
   const w = Math.max(...piece.shape.map(p => p.x)) + 1;
   const h = Math.max(...piece.shape.map(p => p.y)) + 1;
@@ -29,18 +31,18 @@ export const PieceGlyph: React.FC<{ piece: Piece; player: Player; size?: number;
   const offY = ((span - h) * unit) / 2;
   return (
     <svg viewBox={`-0.5 -0.5 ${span * unit + 1} ${span * unit + 1}`} width={size} height={size} aria-hidden className="overflow-visible">
-      <defs><SkinDefs prefix="g" unit={unit} /></defs>
+      <defs><SkinDefs prefix={prefix} unit={unit} /></defs>
       {piece.shape.map((c, i) => (
         c.bridge ? (
           <rect key={i} x={offX + c.x * unit + 0.8} y={offY + c.y * unit + 0.8} width={unit - 1.6} height={unit - 1.6} rx={2.2}
             fill={colors.light} fillOpacity={0.35} stroke={colors.dark} strokeWidth={1.1} strokeDasharray="2 1.3" />
         ) : (
-          <SkinBlock key={i} x={offX + c.x * unit + 0.3} y={offY + c.y * unit + 0.3} s={unit - 0.6} player={player} skin={skin} prefix="g" />
+          <SkinBlock key={i} x={offX + c.x * unit + 0.3} y={offY + c.y * unit + 0.3} s={unit - 0.6} player={player} skin={skin} prefix={prefix} />
         )
       ))}
     </svg>
   );
-};
+});
 
 const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selectedPieceId, onSelectPiece, onPiecePointerDown, disabled, label, statusText, skin }) => {
   const colors = PLAYER_COLORS[player];
@@ -49,9 +51,9 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
     <div className={`tray w-full flex flex-col gap-0 px-2 pt-1.5 pb-1 rounded-[18px] transition-all duration-300 ${disabled ? 'opacity-60 pointer-events-none saturate-[.4]' : ''}`}
       style={{ ['--accent' as string]: colors.glow }}>
       <div className="flex justify-between items-center gap-2 px-1">
-        <span className="font-display text-[13px] leading-none flex items-center gap-1.5 text-[#3b2fae] min-w-0 truncate" aria-live="polite">
+        <span className="font-display text-[13px] leading-tight flex items-center gap-1.5 text-[#3b2fae] min-w-0" aria-live="polite">
           <span className="w-2.5 h-2.5 shrink-0 rounded-[3px]" style={{ background: colors.primary, boxShadow: `inset 0 -1.5px 0 ${colors.dark}, inset 0 1px 0 ${colors.light}` }} />
-          <span className="truncate">{statusText || label}</span>
+          <span className="line-clamp-2 leading-tight">{statusText || label}</span>
         </span>
         <span className="text-[11px] font-extrabold text-[#7369c6] shrink-0">
           <span className="text-[#3b2fae]">{pieces.length}</span> left
@@ -80,7 +82,7 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
               <PieceGlyph piece={piece} player={player} highlight={isSelected} size={42} skin={skin} />
               <span className="absolute -bottom-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full font-display text-[10px] leading-[17px] text-white bg-[#4a3fd0] shadow-[0_2px_0_#2a1f8f,inset_0_1px_0_rgba(255,255,255,0.35)]">{piece.size}</span>
               {isBridge && (
-                <span className="absolute -top-1.5 -left-1 font-display text-[8px] px-1 leading-[13px] rounded-full text-white bg-gradient-to-b from-[#c29cff] to-[#8152ff] shadow-[0_2px_0_#4c24b8]">BRIDGE</span>
+                <span className="absolute -top-1.5 -left-1 font-display text-[10px] px-1.5 leading-[14px] rounded-full text-white bg-gradient-to-b from-[#c29cff] to-[#8152ff] shadow-[0_2px_0_#4c24b8]">BRIDGE</span>
               )}
             </button>
           );
@@ -95,4 +97,4 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
   );
 };
 
-export default PieceTray;
+export default React.memo(PieceTray);

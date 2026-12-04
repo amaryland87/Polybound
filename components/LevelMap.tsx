@@ -130,14 +130,27 @@ interface LevelMapProps {
 const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChange, levelUpAnim, onLevelUpDone }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const nodeRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const travelerRef = useRef<HTMLDivElement>(null);
+  const animPathOuterRef = useRef<SVGPathElement>(null);
+  const animPathInnerRef = useRef<SVGPathElement>(null);
+  const skipAnimRef = useRef<(() => void) | null>(null);
+  const applyDepthRef = useRef<() => void>(() => {});
   const [w, setW] = useState(390);
   const lastWorldRef = useRef<number>(-1);
-  const [animState, setAnimState] = useState<{
-    phase: 'burst' | 'travel' | 'arrive';
-    progress: number;
-  } | null>(null);
+  const [animPhase, setAnimPhase] = useState<'burst' | 'travel' | 'arrive' | null>(null);
   const current = Math.min(cleared, LEVEL_COUNT - 1);
   const height = PAD_TOP + (LEVEL_COUNT - 1) * GAP + (WORLD_COUNT - 1) * WORLD_GAP + PAD_BOTTOM;
+
+  const [visibleRange, setVisibleRange] = useState(() => {
+    const initIdx = levelUpAnim ? levelUpAnim.from : current;
+    const initW = Math.floor(initIdx / 10);
+    return {
+      minWorld: Math.max(0, initW - 1),
+      maxWorld: Math.min(WORLD_COUNT - 1, initW + 1),
+      minNode: Math.max(0, initIdx - 12),
+      maxNode: Math.min(LEVEL_COUNT - 1, initIdx + 12),
+    };
+  });
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
@@ -154,9 +167,10 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
     if (!el) return;
     const targetIdx = levelUpAnim ? levelUpAnim.from : current;
     el.scrollTop = yOf(targetIdx) - el.clientHeight * 0.62;
+    applyDepthRef.current();
   }, [current, levelUpAnim]);
 
-  // 60fps scroll-driven 3D horizon foreshortening + parallax + active world tracking
+  // 60fps scroll-driven 3D horizon foreshortening + parallax + virtualization + active world tracking
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -170,23 +184,59 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
       // Drive background parallax cloud layer smoothly via CSS custom property
       el.style.setProperty('--map-scroll', `${scrollTop}px`);
 
-      // Update active world ribbon based on viewport center
-      if (onWorldChange) {
-        const midY = scrollTop + viewH * 0.5;
-        let active = 0;
-        for (let wi = 0; wi < WORLD_COUNT; wi++) {
-          if (midY >= bandTop(wi) && midY <= bandBottom(wi, height)) {
-            active = wi;
-            break;
-          }
-        }
-        if (active !== lastWorldRef.current) {
-          lastWorldRef.current = active;
-          onWorldChange(active);
+      // Compute active world based on viewport center
+      const midY = scrollTop + viewH * 0.5;
+      let active = 0;
+      for (let wi = 0; wi < WORLD_COUNT; wi++) {
+        if (midY >= bandTop(wi) && midY <= bandBottom(wi, height)) {
+          active = wi;
+          break;
         }
       }
+      if (onWorldChange && active !== lastWorldRef.current) {
+        lastWorldRef.current = active;
+        onWorldChange(active);
+      }
 
-      // Apply 3D camera perspective foreshortening to nodes near/inside the viewport:
+      // Compute visible node range with generous ±12 node / ±1 world overscan for virtualization
+      let firstVis = LEVEL_COUNT - 1;
+      let lastVis = 0;
+      for (let i = 0; i < LEVEL_COUNT; i++) {
+        const py = yOf(i);
+        if (py >= scrollTop && py <= scrollTop + viewH) {
+          if (i < firstVis) firstVis = i;
+          if (i > lastVis) lastVis = i;
+        }
+      }
+      if (firstVis > lastVis) {
+        firstVis = Math.max(0, active * 10);
+        lastVis = Math.min(LEVEL_COUNT - 1, active * 10 + 9);
+      }
+      const nextMinWorld = Math.max(0, active - 1);
+      const nextMaxWorld = Math.min(WORLD_COUNT - 1, active + 1);
+      const nextMinNode = Math.max(0, firstVis - 12);
+      const nextMaxNode = Math.min(LEVEL_COUNT - 1, lastVis + 12);
+
+      setVisibleRange(prev => {
+        if (
+          prev.minWorld === nextMinWorld &&
+          prev.maxWorld === nextMaxWorld &&
+          Math.abs(prev.minNode - nextMinNode) < 4 &&
+          Math.abs(prev.maxNode - nextMaxNode) < 4 &&
+          (nextMinNode !== 0 || prev.minNode === 0) &&
+          (nextMaxNode !== LEVEL_COUNT - 1 || prev.maxNode === LEVEL_COUNT - 1)
+        ) {
+          return prev;
+        }
+        return {
+          minWorld: nextMinWorld,
+          maxWorld: nextMaxWorld,
+          minNode: nextMinNode,
+          maxNode: nextMaxNode,
+        };
+      });
+
+      // Apply 3D camera perspective foreshortening to mounted nodes near/inside the viewport:
       // Nodes near the top horizon shrink & tilt back into the distance; foreground nodes pop forward!
       for (let i = 0; i < LEVEL_COUNT; i++) {
         const node = nodeRefs.current[i];
@@ -208,6 +258,8 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
       }
     };
 
+    applyDepthRef.current = applyDepth;
+
     const onScroll = () => {
       if (!raf) raf = requestAnimationFrame(applyDepth);
     };
@@ -222,16 +274,22 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
     };
   }, [height, w, onWorldChange]);
 
+  // Ensure newly mounted virtualized nodes immediately get their 3D depth transform
+  useLayoutEffect(() => {
+    applyDepthRef.current();
+  }, [visibleRange]);
+
   const points = useMemo(
     () => Array.from({ length: LEVEL_COUNT }, (_, i) => ({ x: xOf(i, w), y: yOf(i) })),
     [w]
   );
   const path = useMemo(() => road(points), [points]);
 
-  // Run the celebratory level-up travel animation from `from` → `to`
+  // Run the celebratory level-up travel animation from `from` → `to`, driven via DOM refs at 60fps
   useEffect(() => {
     if (!levelUpAnim) {
-      setAnimState(null);
+      setAnimPhase(null);
+      skipAnimRef.current = null;
       return;
     }
     const reduced = prefersReducedMotion();
@@ -239,30 +297,70 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
     const travelMs = reduced ? 120 : 1050;
     const arriveMs = reduced ? 160 : 720;
     const totalMs = burstMs + travelMs + arriveMs;
-    const startTime = performance.now();
+    let startTime = performance.now();
+    let currentPhase: 'burst' | 'travel' | 'arrive' | null = null;
     let raf = 0;
+
+    const setPhase = (next: 'burst' | 'travel' | 'arrive' | null) => {
+      if (currentPhase !== next) {
+        currentPhase = next;
+        setAnimPhase(next);
+      }
+    };
+
+    const applyTravelerPos = (pos: { x: number; y: number }) => {
+      if (travelerRef.current) {
+        travelerRef.current.style.transform = `translate3d(${pos.x}px, ${pos.y}px, 0)`;
+      }
+    };
+
+    skipAnimRef.current = () => {
+      const el = scrollRef.current;
+      if (currentPhase === 'arrive') {
+        cancelAnimationFrame(raf);
+        skipAnimRef.current = null;
+        setPhase(null);
+        onLevelUpDone?.();
+        return;
+      }
+      // Skip straight to arrival at `levelUpAnim.to`
+      startTime = performance.now() - (burstMs + travelMs);
+      const toPos = points[levelUpAnim.to];
+      if (toPos) applyTravelerPos(toPos);
+      if (el) el.scrollTop = yOf(levelUpAnim.to) - el.clientHeight * 0.62;
+      setPhase('arrive');
+    };
 
     const tick = (now: number) => {
       const elapsed = now - startTime;
       const el = scrollRef.current;
 
       if (elapsed < burstMs) {
-        setAnimState({ phase: 'burst', progress: 0 });
+        setPhase('burst');
+        const fromPos = points[levelUpAnim.from];
+        if (fromPos) applyTravelerPos(fromPos);
       } else if (elapsed < burstMs + travelMs) {
+        setPhase('travel');
         const raw = (elapsed - burstMs) / travelMs;
         const p = easeInOutCubic(Math.min(1, Math.max(0, raw)));
-        setAnimState({ phase: 'travel', progress: p });
+        const pos = pointOnSegment(points, levelUpAnim.from, p);
+        applyTravelerPos(pos);
+        const offset = String(100 * (1 - p));
+        if (animPathOuterRef.current) animPathOuterRef.current.style.strokeDashoffset = offset;
+        if (animPathInnerRef.current) animPathInnerRef.current.style.strokeDashoffset = offset;
         if (el) {
-          const pos = pointOnSegment(points, levelUpAnim.from, p);
           el.scrollTop = pos.y - el.clientHeight * 0.62;
         }
       } else if (elapsed < totalMs) {
-        setAnimState({ phase: 'arrive', progress: 1 });
+        setPhase('arrive');
+        const toPos = points[levelUpAnim.to];
+        if (toPos) applyTravelerPos(toPos);
         if (el) {
           el.scrollTop = yOf(levelUpAnim.to) - el.clientHeight * 0.62;
         }
       } else {
-        setAnimState(null);
+        skipAnimRef.current = null;
+        setPhase(null);
         onLevelUpDone?.();
         return;
       }
@@ -270,11 +368,14 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
     };
 
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      skipAnimRef.current = null;
+    };
   }, [levelUpAnim, points, onLevelUpDone]);
 
   // While traveling from `from` → `to`, hold the static golden path at `from` and trace the new segment live
-  const staticDoneEnd = levelUpAnim && animState && animState.phase !== 'arrive'
+  const staticDoneEnd = levelUpAnim && animPhase && animPhase !== 'arrive'
     ? Math.max(0, levelUpAnim.from)
     : current;
   const donePath = useMemo(
@@ -285,10 +386,24 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
     () => (levelUpAnim ? segmentPath(points, levelUpAnim.from) : ''),
     [points, levelUpAnim]
   );
-  const travelerPos = useMemo(() => {
-    if (!levelUpAnim || !animState) return null;
-    return pointOnSegment(points, levelUpAnim.from, animState.progress);
-  }, [points, levelUpAnim, animState]);
+
+  // Ensure level-up endpoints stay mounted during the animation
+  const minWorld = levelUpAnim
+    ? Math.min(visibleRange.minWorld, Math.floor(levelUpAnim.from / 10), Math.floor(levelUpAnim.to / 10))
+    : visibleRange.minWorld;
+  const maxWorld = levelUpAnim
+    ? Math.max(visibleRange.maxWorld, Math.floor(levelUpAnim.from / 10), Math.floor(levelUpAnim.to / 10))
+    : visibleRange.maxWorld;
+  const minNode = levelUpAnim
+    ? Math.min(visibleRange.minNode, levelUpAnim.from, levelUpAnim.to)
+    : visibleRange.minNode;
+  const maxNode = levelUpAnim
+    ? Math.max(visibleRange.maxNode, levelUpAnim.from, levelUpAnim.to)
+    : visibleRange.maxNode;
+
+  const initialTravelerPos = levelUpAnim
+    ? points[animPhase === 'arrive' ? levelUpAnim.to : levelUpAnim.from]
+    : null;
 
   return (
     <div
@@ -296,10 +411,16 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
       className="level-map relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden"
       role="list"
       aria-label="Levels"
+      onPointerDown={() => {
+        if (levelUpAnim && skipAnimRef.current) {
+          skipAnimRef.current();
+        }
+      }}
     >
       <div className="relative" style={{ height }}>
-        {/* Illustrated themed world backdrops (each with its own unique SVG landmarks & parallax clouds) */}
+        {/* Virtualized illustrated themed world backdrops (only visible ±1 worlds mounted) */}
         {WORLDS.map((world, wi) => {
+          if (wi < minWorld || wi > maxWorld) return null;
           const top = bandTop(wi);
           const bottom = bandBottom(wi, height);
           return <WorldBackdrop key={world.name} worldIndex={wi} top={top} height={bottom - top} />;
@@ -425,9 +546,10 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
             </>
           )}
           {/* 9. Animated newly-unlocked golden path segment during level-up travel */}
-          {animSegment && animState && animState.phase === 'travel' && (
+          {animSegment && animPhase === 'travel' && (
             <>
               <path
+                ref={animPathOuterRef}
                 d={animSegment}
                 pathLength={100}
                 fill="none"
@@ -435,9 +557,10 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
                 strokeWidth={22}
                 strokeLinecap="round"
                 strokeDasharray="100"
-                strokeDashoffset={100 * (1 - animState.progress)}
+                strokeDashoffset={100}
               />
               <path
+                ref={animPathInnerRef}
                 d={animSegment}
                 pathLength={100}
                 fill="none"
@@ -445,20 +568,25 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
                 strokeWidth={15}
                 strokeLinecap="round"
                 strokeDasharray="100"
-                strokeDashoffset={100 * (1 - animState.progress)}
+                strokeDashoffset={100}
               />
             </>
           )}
         </svg>
 
         {/* Glowing Player Traveler Token gliding up the curve during level-up animation */}
-        {travelerPos && animState && levelUpAnim && (
+        {initialTravelerPos && animPhase && levelUpAnim && (
           <div
+            ref={travelerRef}
             className="absolute z-[8] pointer-events-none"
-            style={{ left: travelerPos.x, top: travelerPos.y }}
+            style={{
+              left: 0,
+              top: 0,
+              transform: `translate3d(${initialTravelerPos.x}px, ${initialTravelerPos.y}px, 0)`,
+            }}
             aria-live="polite"
           >
-            {animState.phase === 'travel' && (
+            {animPhase === 'travel' && (
               <div className="relative -translate-x-1/2 -translate-y-1/2">
                 <span className="absolute -inset-4 rounded-full bg-[#ffd93d]/55 blur-[8px]" />
                 <span
@@ -474,7 +602,7 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
                 </span>
               </div>
             )}
-            {animState.phase === 'arrive' && (
+            {animPhase === 'arrive' && (
               <div className="relative -translate-x-1/2 -translate-y-1/2 flex flex-col items-center">
                 <span className="map-ping absolute -inset-10 rounded-full border-[5px] border-[#ffd93d]" />
                 <span
@@ -491,8 +619,9 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
           </div>
         )}
 
-        {/* 3D Perspective-Tilted Cylindrical Game-Token Level Stops */}
+        {/* Virtualized 3D Perspective-Tilted Cylindrical Game-Token Level Stops (only visible ±12 nodes mounted) */}
         {points.map((p, i) => {
+          if (i < minNode || i > maxNode) return null;
           const done = i < cleared;
           const next = i === current && cleared < LEVEL_COUNT;
           const locked = i > cleared;
@@ -539,7 +668,7 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
               key={i}
               ref={el => { nodeRefs.current[i] = el; }}
               role="listitem"
-              className="absolute z-[3] will-change-transform"
+              className="absolute z-[3]"
               style={{
                 left: p.x,
                 top: p.y,
@@ -685,7 +814,7 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
                           </svg>
                         </span>
                         <span className="relative z-[1] flex flex-col leading-tight">
-                          <span className="text-[9px] font-extrabold uppercase tracking-wider text-[#7265c9]">
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#7265c9]">
                             How to Play
                           </span>
                           <span className="font-display text-[14px] text-[#2f2385]">
@@ -706,7 +835,7 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
                           {level.rival.name[0]}
                         </span>
                         <span className="relative z-[1] flex flex-col leading-tight">
-                          <span className="text-[9px] font-extrabold uppercase tracking-wider text-[#7265c9]">
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#7265c9]">
                             {level.boss ? 'Boss Fight' : 'Up Next'}
                           </span>
                           <span className="font-display text-[14px] text-[#2f2385]">

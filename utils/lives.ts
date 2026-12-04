@@ -1,6 +1,6 @@
 // Lives system for Saga levels: start with 5 lives, regenerate 1 every 15 minutes up to 5 (Full).
-// Winning a level keeps your life; losing, resigning, or missing the level goal costs 1 life.
-// Ready for future in-app purchases (refillLives / addLives).
+// Beating your rival keeps your life; losing or resigning costs 1 life.
+// Ready for future in-app purchases (refillLives / addLives) and active recovery (grantLife).
 
 export const MAX_LIVES = 5;
 export const LIFE_REGEN_MS = 15 * 60 * 1000; // 15 minutes
@@ -19,6 +19,8 @@ export interface LivesSnapshot {
   nextAt: number | null;
   msToNext: number;
 }
+
+export type LivesState = LivesSnapshot;
 
 function read(): StoredLives {
   try {
@@ -95,6 +97,11 @@ export function addLives(amount: number, now: number = Date.now()): LivesSnapsho
   const updated: StoredLives = { count, nextAt };
   write(updated);
   return toSnapshot(updated, now);
+}
+
+// Grant 1+ free lives (e.g. from winning the Daily Challenge or spinning the Wheel), capped at MAX_LIVES
+export function grantLife(amount: number = 1, now: number = Date.now()): LivesState {
+  return addLives(amount, now);
 }
 
 export function refillLives(now: number = Date.now()): LivesSnapshot {

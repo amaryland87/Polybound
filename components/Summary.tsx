@@ -66,8 +66,8 @@ const LeadChart: React.FC<{ steps: ReplayStep[]; name: (p: Player) => string; tu
           <clipPath id="lead-top"><rect x="0" y="0" width={W} height={H / 2} /></clipPath>
           <clipPath id="lead-bottom"><rect x="0" y={H / 2} width={W} height={H / 2} /></clipPath>
         </defs>
-        <text x={PAD} y={11} fontSize={8} fontWeight={800} fill="#cbc5fa">{name(1)} ahead</text>
-        <text x={PAD} y={H - 4} fontSize={8} fontWeight={800} fill="#cbc5fa">{name(2)} ahead</text>
+        <text x={PAD} y={12} fontSize={10} fontWeight={800} fill="#cbc5fa">{name(1)} ahead</text>
+        <text x={PAD} y={H - 4} fontSize={10} fontWeight={800} fill="#cbc5fa">{name(2)} ahead</text>
         <line x1={0} x2={W} y1={H / 2} y2={H / 2} stroke="rgba(148,163,184,0.3)" strokeWidth={1} />
         <path d={area} fill={PLAYER_COLORS[1].primary} fillOpacity={0.35} clipPath="url(#lead-top)" />
         <path d={area} fill={PLAYER_COLORS[2].primary} fillOpacity={0.35} clipPath="url(#lead-bottom)" />
@@ -130,7 +130,13 @@ const Summary: React.FC<SummaryProps> = props => {
   const streak = outcome && props.dailyKey ? currentStreak(outcome.progress.dailyWins, props.dailyKey) : 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto overflow-x-hidden p-4 bg-[#1c1552]/75 backdrop-blur-sm fade-in">
+    <div
+      className="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto overflow-x-hidden px-4 bg-[#1c1552]/75 backdrop-blur-sm fade-in"
+      style={{
+        paddingTop: 'calc(env(safe-area-inset-top, 0px) + 28px)',
+        paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)',
+      }}
+    >
       {won && (
         <div className="fixed inset-0 pointer-events-none overflow-hidden" aria-hidden>
           {CONFETTI.map((c, i) => (

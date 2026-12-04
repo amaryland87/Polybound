@@ -43,13 +43,20 @@ const Modal: React.FC<{ title: string; onClose?: () => void; children: React.Rea
   }
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 pt-8 bg-[#1c1552]/70 backdrop-blur-sm fade-in" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center px-4 bg-[#1c1552]/70 backdrop-blur-sm fade-in"
+      style={{
+        paddingTop: 'calc(env(safe-area-inset-top, 0px) + 28px)',
+        paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)',
+      }}
+      onClick={onClose}
+    >
       <div role="dialog" aria-modal="true" aria-labelledby={id}
         className="relative w-full max-w-lg panel rounded-[28px] max-h-[88vh] flex flex-col pop-in text-left" onClick={e => e.stopPropagation()}>
         <div className="absolute -top-5 left-1/2 -translate-x-1/2 z-10">
           <h2 id={id} className="ribbon font-display text-2xl text-white txt-pop whitespace-nowrap">{title}</h2>
         </div>
-        <button ref={closeRef} onClick={onClose} className="btn3d btn-red btn-icon !w-10 !h-10 !rounded-full absolute -top-3 -right-2 z-10" aria-label="Close">
+        <button ref={closeRef} onClick={onClose} className="btn3d btn-red btn-icon !w-11 !h-11 !rounded-full absolute -top-3 -right-2 z-10" aria-label="Close">
           <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden>
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={4} d="M6 18L18 6M6 6l12 12" />
           </svg>
