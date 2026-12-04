@@ -79,7 +79,7 @@ export function initNative() {
   if (!isNative) return;
   StatusBar.setStyle({ style: Style.Dark }).catch(() => {});
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    SplashScreen.hide({ fadeOutDuration: 250 }).catch(() => {});
+    SplashScreen.hide({ fadeOutDuration: 150 }).catch(() => {});
   }));
 }
 

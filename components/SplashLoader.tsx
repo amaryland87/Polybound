@@ -145,20 +145,11 @@ const FloatingPolyomino: React.FC<{ spec: FloatingPieceSpec }> = ({ spec }) => {
 
 const PolyboundEmblem: React.FC = () => (
   <svg
-    viewBox="80 80 864 864"
-    className="w-28 h-28 sm:w-32 sm:h-32 drop-shadow-[0_14px_24px_rgba(20,8,75,0.45)]"
+    viewBox="170 80 684 864"
+    className="w-24 h-28 sm:w-28 sm:h-32 drop-shadow-[0_14px_24px_rgba(20,8,75,0.45)]"
     aria-hidden
   >
     <defs>
-      <linearGradient id="sl-gold" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stopColor="#fff3a0" />
-        <stop offset="50%" stopColor="#ffc928" />
-        <stop offset="100%" stopColor="#f08c00" />
-      </linearGradient>
-      <radialGradient id="sl-core" cx="0.5" cy="0.5" r="0.7">
-        <stop offset="0%" stopColor="#4332b0" />
-        <stop offset="100%" stopColor="#241a78" />
-      </radialGradient>
       <linearGradient id="sl-rimr" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stopColor="#ff9aa8" />
         <stop offset="45%" stopColor="#ff3d5a" />
@@ -169,37 +160,22 @@ const PolyboundEmblem: React.FC = () => (
         <stop offset="45%" stopColor="#1f9bff" />
         <stop offset="100%" stopColor="#0b4fc4" />
       </linearGradient>
+      <linearGradient id="sl-star" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor="#fff8b8" />
+        <stop offset="55%" stopColor="#ffd23f" />
+        <stop offset="100%" stopColor="#f59e0b" />
+      </linearGradient>
     </defs>
 
-    {/* Golden 2x2 Core */}
-    <rect x="314" y="318" width="396" height="396" rx="44" fill="#1b1250" opacity="0.4" />
-    <rect x="318" y="314" width="388" height="388" rx="40" fill="url(#sl-core)" stroke="url(#sl-gold)" strokeWidth="20" />
-    <rect x="336" y="332" width="158" height="158" rx="24" fill="#ffd23f" opacity="0.16" />
-    <rect x="336" y="526" width="158" height="158" rx="24" fill="#ffd23f" opacity="0.16" />
-    <rect x="530" y="332" width="158" height="158" rx="24" fill="#ffd23f" opacity="0.16" />
-    <rect x="530" y="526" width="158" height="158" rx="24" fill="#ffd23f" opacity="0.16" />
-    <text
-      x="512"
-      y="550"
-      textAnchor="middle"
-      fontFamily="'Lilita One', 'Nunito', sans-serif"
-      fontSize="156"
-      fill="#ffd23f"
-      stroke="#1b1250"
-      strokeWidth="22"
-      paintOrder="stroke"
-    >
-      ×2
-    </text>
-
-    {/* Crimson L-piece */}
+    {/* Crimson stem */}
     {[
-      [128, 516],
-      [128, 712],
-      [324, 712],
+      [218, 116],
+      [218, 320],
+      [218, 524],
+      [218, 728],
     ].map(([x, y], i) => (
       <g key={`r-${i}`}>
-        <rect x={x} y={y + 12} width="180" height="180" rx="36" fill="#1b1250" opacity="0.35" />
+        <rect x={x} y={y + 14} width="180" height="180" rx="36" fill="#1b1250" opacity="0.38" />
         <rect x={x} y={y} width="180" height="180" rx="36" fill="url(#sl-rimr)" />
         <rect x={x + 23} y={y + 23} width="134" height="124" rx="22" fill="#ff3d5a" />
         <rect x={x + 35} y={y + 30} width="76" height="22" rx="11" fill="#ffffff" opacity="0.62" />
@@ -207,32 +183,40 @@ const PolyboundEmblem: React.FC = () => (
       </g>
     ))}
 
-    {/* Cobalt L-piece */}
+    {/* Cobalt bowl */}
     {[
-      [520, 124],
-      [716, 124],
-      [716, 320],
+      [422, 116],
+      [626, 116],
+      [626, 320],
+      [626, 524],
+      [422, 524],
     ].map(([x, y], i) => (
       <g key={`b-${i}`}>
-        <rect x={x} y={y + 12} width="180" height="180" rx="36" fill="#1b1250" opacity="0.35" />
+        <rect x={x} y={y + 14} width="180" height="180" rx="36" fill="#1b1250" opacity="0.38" />
         <rect x={x} y={y} width="180" height="180" rx="36" fill="url(#sl-rimb)" />
         <rect x={x + 23} y={y + 23} width="134" height="124" rx="22" fill="#1f9bff" />
         <rect x={x + 35} y={y + 30} width="76" height="22" rx="11" fill="#ffffff" opacity="0.62" />
         <rect x={x + 35} y={y + 59} width="22" height="22" rx="11" fill="#ffffff" opacity="0.45" />
       </g>
     ))}
+
+    {/* Glowing golden 4-point star inside the P counter */}
+    <path d="M512 312 L542 384 L614 414 L542 444 L512 516 L482 444 L410 414 L482 384 Z" fill="#1b1250" opacity="0.35" />
+    <path d="M512 304 L542 376 L614 406 L542 436 L512 508 L482 436 L410 406 L482 376 Z" fill="url(#sl-star)" />
+    <path d="M512 340 L530 388 L578 406 L530 424 L512 472 L494 424 L446 406 L494 388 Z" fill="#fffdf0" />
   </svg>
 );
 
 const SplashLoader: React.FC<SplashLoaderProps> = ({ onDone }) => {
-  const [progress, setProgress] = useState(12);
+  const [progress, setProgress] = useState(16);
   const [exiting, setExiting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     const reduced = prefersReducedMotion();
-    const durationMs = reduced ? 160 : 1050;
-    const start = performance.now();
+    const delayMs = reduced ? 80 : 120;
+    const durationMs = reduced ? 600 : 1550;
+    const start = performance.now() + delayMs;
     let fontsReady = false;
     let raf = 0;
     let exitTimer = 0;
@@ -247,10 +231,11 @@ const SplashLoader: React.FC<SplashLoaderProps> = ({ onDone }) => {
 
     const tick = (now: number) => {
       if (cancelled) return;
-      const t = Math.min(1, (now - start) / durationMs);
-      // Smooth ease-out curve, capped at 92% until fonts finish loading
-      const eased = 1 - Math.pow(1 - t, 2.4);
-      const rawPct = 12 + eased * 88;
+      const elapsed = Math.max(0, now - start);
+      const t = Math.min(1, elapsed / durationMs);
+      // Smooth ease-out curve starting at 16% (matching the native splash), capped at 92% until fonts finish loading
+      const eased = 1 - Math.pow(1 - t, 2.2);
+      const rawPct = 16 + eased * 84;
       const pct = fontsReady ? rawPct : Math.min(92, rawPct);
       setProgress(pct);
 
@@ -259,7 +244,7 @@ const SplashLoader: React.FC<SplashLoaderProps> = ({ onDone }) => {
         setExiting(true);
         exitTimer = window.setTimeout(() => {
           if (!cancelled) onDone();
-        }, reduced ? 80 : 280);
+        }, reduced ? 100 : 280);
         return;
       }
       raf = requestAnimationFrame(tick);
@@ -285,8 +270,6 @@ const SplashLoader: React.FC<SplashLoaderProps> = ({ onDone }) => {
       style={{
         background:
           'radial-gradient(110% 55% at 50% 6%, rgba(122, 214, 255, 0.58), transparent 58%), radial-gradient(85% 50% at 50% 100%, rgba(255, 76, 178, 0.45), transparent 62%), linear-gradient(180deg, #4b6bff 0%, #6344ee 44%, #361999 100%)',
-        paddingTop: 'env(safe-area-inset-top, 0px)',
-        paddingBottom: 'env(safe-area-inset-bottom, 0px)',
       }}
       role="status"
       aria-live="polite"
@@ -361,8 +344,8 @@ const SplashLoader: React.FC<SplashLoaderProps> = ({ onDone }) => {
       ))}
 
       {/* Centerpiece: Emblem + Wordmark + 3D Candy Loading Bar */}
-      <div className="relative z-10 flex flex-col items-center px-6 w-full max-w-xs">
-        <div className="relative float-slow mb-2">
+      <div className="relative z-10 flex flex-col items-center justify-center w-full px-4 text-center">
+        <div className="relative float-slow mb-3 flex items-center justify-center">
           <span
             className="absolute -inset-6 rounded-full blur-2xl pointer-events-none"
             style={{ background: 'radial-gradient(circle, rgba(255,220,90,0.42), transparent 70%)' }}
@@ -371,14 +354,18 @@ const SplashLoader: React.FC<SplashLoaderProps> = ({ onDone }) => {
           <PolyboundEmblem />
         </div>
 
-        <h1 className="wordmark mb-7" aria-label="Polybound">
+        <h1
+          className="wordmark mb-7"
+          style={{ fontSize: 'clamp(42px, 12.5vw, 68px)' }}
+          aria-label="Polybound"
+        >
           <span className="wm-shadow" aria-hidden>POLYBOUND</span>
           <span className="wm-outline" aria-hidden>POLYBOUND</span>
           <span className="wm-fill">POLYBOUND</span>
         </h1>
 
         {/* 3D Candy Progress Bar */}
-        <div className="w-full max-w-[260px]">
+        <div className="w-full max-w-[260px] mx-auto">
           <div
             role="progressbar"
             aria-label="Loading Polybound"
