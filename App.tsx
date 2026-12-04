@@ -52,6 +52,7 @@ import Summary from './components/Summary';
 import Locker from './components/Locker';
 import SettingsModal from './components/SettingsModal';
 import PauseModal from './components/PauseModal';
+import SplashLoader from './components/SplashLoader';
 
 // On touch screens the finger hides whatever is under it, so a dragged piece is held this far above it
 // The AI waits at least this long so its move doesn't appear instantly
@@ -156,6 +157,8 @@ const App: React.FC = () => {
   const [stats, setStats] = useState(loadStats);
   const [saved, setSaved] = useState<SavedGame | null>(loadGame);
   const [view, setView] = useState<'landing' | 'game'>('landing');
+  const [showSplash, setShowSplash] = useState(true);
+  const handleSplashDone = useCallback(() => setShowSplash(false), []);
   const [showRules, setShowRules] = useState(false);
   const [showPause, setShowPause] = useState(false);
   // Which menu tab is showing (invite links open straight to Quick Match)
@@ -1477,6 +1480,7 @@ const App: React.FC = () => {
             onClose={() => setIntroLevel(null)} />
         )}
         {liveRegion}
+        {showSplash && <SplashLoader onDone={handleSplashDone} />}
       </div>
     );
   }
