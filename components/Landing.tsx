@@ -7,6 +7,7 @@ import LevelMap, { LevelUpAnim } from './LevelMap';
 import { WorldRibbon } from './MapScenery';
 import { CODE_LENGTH, normalizeCode } from '../utils/online';
 import { publicUrl, shareOrCopy } from '../utils/native';
+import { LivesSnapshot, formatLifeTimer } from '../utils/lives';
 
 const MODES: { id: Mode; label: string; blurb: string }[] = [
   { id: 'PvP', label: 'Local 1v1', blurb: 'Pass and play' },
@@ -60,6 +61,8 @@ interface LandingProps {
   onSettings: () => void;
   canSpin: boolean;
   onSpin: () => void;
+  lives: LivesSnapshot;
+  onLives: () => void;
   progress: Progress;
   daily: DailyChallenge;
   onDaily: () => void;
@@ -357,7 +360,7 @@ const StarGlyph: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) 
 );
 
 const Landing: React.FC<LandingProps> = ({
-  prefs, onPrefs, stats, saved, online, onStart, onResume, onRules, onSettings, canSpin, onSpin, progress, daily, onDaily, onLadderPlay,
+  prefs, onPrefs, stats, saved, online, onStart, onResume, onRules, onSettings, canSpin, onSpin, lives, onLives, progress, daily, onDaily, onLadderPlay,
   tab, onTab, levelUpAnim, onLevelUpDone, pages,
 }) => {
   const currentWorldInit = Math.floor(Math.min(progress.ladder, LEVEL_COUNT - 1) / 10);
@@ -382,8 +385,27 @@ const Landing: React.FC<LandingProps> = ({
   const topBar = (
     <div className="flex items-center justify-between gap-1.5 shrink-0 w-full">
       <button
+        onClick={onLives}
+        className="flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full font-display text-[15px] text-[#a3112a] active:translate-y-0.5 transition-transform shrink-0"
+        style={pillStyle}
+        aria-label={lives.full ? `${lives.count} of ${lives.max} lives, full` : `${lives.count} of ${lives.max} lives, next life in ${formatLifeTimer(lives.msToNext)}`}
+      >
+        <span className="w-6 h-6 rounded-full bg-gradient-to-b from-[#ff7a98] to-[#e01e41] flex items-center justify-center shadow-[inset_0_1.5px_0_rgba(255,255,255,0.5)]">
+          <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 text-white" fill="currentColor" aria-hidden>
+            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+          </svg>
+        </span>
+        <span className="leading-none">{lives.count}</span>
+        {!lives.full && (
+          <span className="text-[11px] font-sans font-extrabold text-[#6b4fa8] leading-none">
+            {formatLifeTimer(lives.msToNext)}
+          </span>
+        )}
+      </button>
+
+      <button
         onClick={() => onTab('daily')}
-        className="flex items-center gap-1.5 pl-1.5 pr-3 py-1 rounded-full font-display text-[17px] text-[#3a248f] active:translate-y-0.5 transition-transform"
+        className="flex items-center gap-1 pl-1 pr-2.5 py-1 rounded-full font-display text-[15px] text-[#3a248f] active:translate-y-0.5 transition-transform shrink-0"
         style={pillStyle}
         aria-label={`${streak}-day daily streak. Open the daily challenge`}
       >
@@ -393,27 +415,27 @@ const Landing: React.FC<LandingProps> = ({
         <span>{streak}</span>
       </button>
 
-      <button
-        onClick={() => onTab('awards')}
-        className="flex items-center gap-1.5 pl-1.5 pr-3 py-1 rounded-full font-display text-[15px] text-[#3a248f] active:translate-y-0.5 transition-transform"
-        style={pillStyle}
-        aria-label={`${achievedCount} of ${ACHIEVEMENTS.length} awards`}
-      >
-        <span className="w-6 h-6 rounded-full bg-gradient-to-b from-[#ffe066] to-[#f59f00] flex items-center justify-center shadow-[inset_0_1.5px_0_rgba(255,255,255,0.6)]">
-          <Ico className="w-3.5 h-3.5 text-white">{I.medal}</Ico>
-        </span>
-        <span>{achievedCount}/{ACHIEVEMENTS.length}</span>
-      </button>
-
-      {totalStars > 0 && (
+      {totalStars > 0 ? (
         <span
-          className="flex items-center gap-1 pl-1.5 pr-2.5 py-1 rounded-full font-display text-[15px] text-[#7a4200]"
+          className="flex items-center gap-1 pl-1 pr-2 py-1 rounded-full font-display text-[14px] text-[#7a4200] shrink-0"
           style={pillStyle}
           aria-label={`${totalStars} stars earned`}
         >
-          <StarGlyph className="w-[18px] h-[18px]" />
+          <StarGlyph className="w-[17px] h-[17px]" />
           <span>{totalStars}</span>
         </span>
+      ) : (
+        <button
+          onClick={() => onTab('awards')}
+          className="flex items-center gap-1 pl-1 pr-2.5 py-1 rounded-full font-display text-[14px] text-[#3a248f] active:translate-y-0.5 transition-transform shrink-0"
+          style={pillStyle}
+          aria-label={`${achievedCount} of ${ACHIEVEMENTS.length} awards`}
+        >
+          <span className="w-6 h-6 rounded-full bg-gradient-to-b from-[#ffe066] to-[#f59f00] flex items-center justify-center shadow-[inset_0_1.5px_0_rgba(255,255,255,0.6)]">
+            <Ico className="w-3.5 h-3.5 text-white">{I.medal}</Ico>
+          </span>
+          <span>{achievedCount}/{ACHIEVEMENTS.length}</span>
+        </button>
       )}
 
       <span className="flex-1" />
