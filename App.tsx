@@ -24,8 +24,9 @@ import HintShop from './components/HintShop';
 import { hintBalance, spendHint } from './utils/hints';
 import {
   BOOSTERS, BoosterId, BoosterInventory, loadBoosters, spendBooster, awardBoosters,
-  leastHeldBooster, formatBoosterGrant, makePocketPiece, makeBridgePiece,
+  leastHeldBooster, formatBoosterGrant, makePocketPiece, makeBridgePiece, canSpinToday,
 } from './utils/boosters';
+import SpinWheelModal from './components/SpinWheelModal';
 import { myWeek, weekLine } from './utils/weekly';
 import { achievementTitle } from './utils/achievements';
 import { getLevel, goalMet, goalProgress, goalText, GoalStatus, levelStars, LEVEL_COUNT, WORLDS } from './utils/levels';
@@ -180,6 +181,8 @@ const App: React.FC = () => {
   const [usedBoosters, setUsedBoosters] = useState<BoosterId[]>([]);
   const [hammerMode, setHammerMode] = useState(false);
   const [boosterReward, setBoosterReward] = useState<string | null>(null);
+  const [showSpin, setShowSpin] = useState(false);
+  const [canSpin, setCanSpin] = useState(() => canSpinToday());
   const [showShop, setShowShop] = useState(false);
   const [showWeekly, setShowWeekly] = useState(false);
   // The in-app "Reduce motion" setting works through a class on <html>; the CSS also follows the device setting
@@ -648,6 +651,7 @@ const App: React.FC = () => {
         const grant: Partial<BoosterInventory> = {};
         if (mode === 'Ladder' && level) {
           if (level.boss && rec.ladderUp) {
+            grant.undo = 1;
             grant.hammer = 1;
             grant.pocket = 1;
             grant.bridge = 1;
@@ -825,7 +829,25 @@ const App: React.FC = () => {
       return;
     }
     if (boosters[id] <= 0) {
-      showToast('Earn more from Daily wins, 3-star clears & Bosses');
+      showToast('Spin the Daily Wheel or earn 3★ for more boosters');
+      return;
+    }
+    if (id === 'undo') {
+      if (undoStack.length === 0) {
+        showToast('No move to undo yet');
+        return;
+      }
+      const nextInv = spendBooster('undo');
+      if (!nextInv) return;
+      const snapshot = undoStack[undoStack.length - 1];
+      setUndoStack(undoStack.slice(0, -1));
+      setBoosters(nextInv);
+      setUsedBoosters(u => [...u, 'undo']);
+      setHammerMode(false);
+      // Keep clocks running as they are; undo shouldn't refund time
+      setGameState(prev => ({ ...snapshot, timers: prev.timers }));
+      sfx.undo();
+      showToast('Last move undone!');
       return;
     }
     if (id === 'hammer') {
@@ -992,23 +1014,8 @@ const App: React.FC = () => {
     setPlacement(pivotOf(selectedPiece.shape, origin));
   }, [selectedPiece, previewOrigin, humanCanAct, anchors, gameState.currentPlayer, gameState.board, isFirstMove, bridged]);
 
-  const canUndo = !inLesson && !isOnline && humanCanAct && undoStack.length > 0;
-  const handleUndo = useCallback(() => {
-    if (!canUndo) return;
-    const snapshot = undoStack[undoStack.length - 1];
-    setUndoStack(undoStack.slice(0, -1));
-    // Keep clocks running as they are; undo shouldn't refund time
-    setGameState(prev => ({ ...snapshot, timers: prev.timers }));
-    sfx.undo();
-  }, [canUndo, undoStack]);
-
-  const handleResign = () => {
+  const resignNow = () => {
     if (gameState.gameOver || inLesson) return;
-    if (!confirmResign) {
-      setConfirmResign(true);
-      window.setTimeout(() => setConfirmResign(false), 3000);
-      return;
-    }
     const loser = localPlayer ?? gameState.currentPlayer;
     if (isOnline) linkRef.current?.send({ t: 'resign' });
     setGameState(prev => finishGame(prev, 'resign', loser));
@@ -1034,12 +1041,11 @@ const App: React.FC = () => {
         e.preventDefault();
         nudge(key === 'arrowleft' ? -1 : key === 'arrowright' ? 1 : 0, key === 'arrowup' ? -1 : key === 'arrowdown' ? 1 : 0);
       }
-      else if (key === 'u' || (key === 'z' && (e.ctrlKey || e.metaKey))) { e.preventDefault(); handleUndo(); }
       else if (key === 'h') toggleHints();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [view, showRules, showPause, handleRotate, handleFlip, handleUndo, placement, selectedPiece, deselect, confirmPlacement, nudge, toggleHints, hammerMode]);
+  }, [view, showRules, showPause, handleRotate, handleFlip, placement, selectedPiece, deselect, confirmPlacement, nudge, toggleHints, hammerMode]);
 
   // ---- Starting and leaving games ----
 
@@ -1125,6 +1131,8 @@ const App: React.FC = () => {
     setLessonDone(false);
     setSaved(loadGame());
     setDaily(dailyChallenge());
+    setCanSpin(canSpinToday());
+    setBoosters(loadBoosters());
     setProgress(loadProgress());
     setHomeTab('home');
     setView('landing');
@@ -1163,6 +1171,8 @@ const App: React.FC = () => {
           onStart={() => startGame(prefs.mode, prefs.timeLimit)}
           onResume={resumeGame}
           onRules={() => { sfx.tap(); setShowRules(true); }}
+          canSpin={canSpin}
+          onSpin={() => { sfx.tap(); setShowSpin(true); }}
           tab={homeTab}
           onTab={t => {
             sfx.tap();
@@ -1199,6 +1209,17 @@ const App: React.FC = () => {
           onLadderPlay={rung => { sfx.tap(); setIntroLevel(rung); }}
           onSettings={() => { sfx.tap(); setShowSettings(true); }}
         />
+        {showSpin && (
+          <SpinWheelModal
+            boosters={boosters}
+            onClaimed={inv => {
+              setBoosters(inv);
+              setHints(hintBalance());
+              setCanSpin(false);
+            }}
+            onClose={() => setShowSpin(false)}
+          />
+        )}
         {showSettings && (
           <SettingsModal
             sound={!muted} onSound={on => { setMuted(!on); setMutedState(!on); }}
@@ -1493,50 +1514,7 @@ const App: React.FC = () => {
 
       <div className="game-sheet w-[calc(100%+12px)] -mx-1.5 px-2.5 pt-2 flex flex-col items-center shrink-0 rounded-t-[22px] z-40">
       <div className="w-full max-w-[560px] flex flex-col gap-2 shrink-0">
-        {boostersAllowed && !selectedPiece && (
-          <div className="flex items-center justify-center gap-1.5 w-full" role="group" aria-label="Level boosters">
-            {BOOSTERS.map(b => {
-              const used = usedBoosters.includes(b.id);
-              const count = boosters[b.id];
-              const active = b.id === 'hammer' && hammerMode;
-              const disabled = !humanCanAct || used || count <= 0 || (b.id === 'hammer' && !hasRocks);
-              return (
-                <button
-                  key={b.id}
-                  onClick={() => useBooster(b.id)}
-                  disabled={disabled && !active}
-                  title={`${b.name}: ${b.detail}`}
-                  aria-pressed={active}
-                  className="group relative flex-1 min-w-0 disabled:opacity-45"
-                >
-                  <span
-                    className={`relative w-full h-[32px] px-2 rounded-full flex items-center justify-center gap-1.5 transition-transform group-active:translate-y-[2px] ${active ? 'ring-2 ring-white' : ''}`}
-                    style={{
-                      background: `linear-gradient(180deg, ${b.colors[0]}, ${b.colors[1]})`,
-                      boxShadow: `0 3px 0 ${b.colors[2]}, inset 0 1.5px 0 rgba(255,255,255,0.55)`,
-                      color: 'white',
-                    }}
-                  >
-                    <span className="text-[13px] leading-none" aria-hidden>{b.icon}</span>
-                    <span className="font-display text-[11.5px] leading-none whitespace-nowrap" style={{ textShadow: '0 1.5px 0 rgba(0,0,0,0.22)' }}>
-                      {active ? 'Cancel' : b.short}
-                    </span>
-                    <span
-                      className={`ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full font-display text-[10.5px] leading-[18px] text-center ${
-                        used ? 'bg-[#2fbf3a] text-white' : 'bg-[#1b1250]/45 text-white'
-                      }`}
-                      aria-hidden
-                    >
-                      {used ? '✓' : count}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        <div className="flex justify-center gap-1.5 w-full">
+        <div className="flex justify-center items-center gap-1.5 w-full h-[38px]">
           {selectedPiece && humanCanAct ? (
             <>
               <CtrlTile onClick={handleRotate} color="blue" icon={<Svg className="h-5 w-5">{Icon.rotate}</Svg>} label="Rotate" title="Rotate (R / right-click / tap the piece)" />
@@ -1545,31 +1523,96 @@ const App: React.FC = () => {
               <CtrlTile onClick={confirmPlacement} disabled={!placement || !currentMoveIsValid} color="green" wide pulse={!!placement && currentMoveIsValid}
                 icon={<Svg className="h-5 w-5">{Icon.check}</Svg>} label={placement ? 'Confirm' : 'Place'} title="Confirm placement (Enter)" />
             </>
-          ) : (
+          ) : inLesson ? (
+            <CtrlTile onClick={() => lesson !== null && startLesson(lesson, track)} color="blue" icon={<Svg className="h-5 w-5">{Icon.undo}</Svg>} label="Reset"
+              title={puzzle ? 'Start this puzzle again' : 'Start this lesson again'} />
+          ) : boostersAllowed ? (
             <>
-              {inLesson ? (
-                <CtrlTile onClick={() => lesson !== null && startLesson(lesson, track)} color="blue" icon={<Svg className="h-5 w-5">{Icon.undo}</Svg>} label="Reset"
-                  title={puzzle ? 'Start this puzzle again' : 'Start this lesson again'} />
-              ) : !isOnline && (
-                <CtrlTile onClick={handleUndo} disabled={!canUndo} color="blue" icon={<Svg className="h-5 w-5">{Icon.undo}</Svg>} label="Undo" title="Undo (U)" />
-              )}
-              {hintsAllowed && (
-                <CtrlTile onClick={askHint} disabled={!humanCanAct || hintBusy || gameState.gameOver} color="purple"
-                  icon={<Svg className="h-5 w-5">{Icon.spark}</Svg>} label={hintBusy ? 'Thinking' : 'Ask AI'}
-                  title="Ask the AI for its best move (one free a day)" ariaLabel={`Ask AI for a hint, ${hints.total} left`}
-                  badge={
-                    <span className={`absolute -top-1.5 -right-1 min-w-[18px] h-[18px] px-1 rounded-full font-display text-[11px] leading-[18px] text-center ${hints.total ? 'bg-[#ffbe0b] text-[#6e3b00]' : 'bg-white text-[#5b4fd6]'}`} aria-hidden>
-                      {hints.total || '+'}
+              {BOOSTERS.map(b => {
+                const used = usedBoosters.includes(b.id);
+                const count = boosters[b.id];
+                const active = b.id === 'hammer' && hammerMode;
+                const unavailable =
+                  (b.id === 'hammer' && !hasRocks) ||
+                  (b.id === 'undo' && undoStack.length === 0);
+                const disabled = !humanCanAct || used || count <= 0 || unavailable;
+                return (
+                  <button
+                    key={b.id}
+                    onClick={() => useBooster(b.id)}
+                    disabled={disabled && !active}
+                    title={`${b.name}: ${b.detail}`}
+                    aria-label={`${b.name}, ${used ? 'used on this level' : `${count} left`}`}
+                    aria-pressed={active}
+                    className="ctrl-tile group relative flex-1 min-w-0 disabled:opacity-40"
+                  >
+                    <span
+                      className={`relative w-full h-[38px] px-1.5 rounded-2xl flex items-center justify-center gap-1 transition-transform group-active:translate-y-[3px] ${active ? 'ring-2 ring-white' : ''}`}
+                      style={{
+                        background: `linear-gradient(180deg, ${b.colors[0]}, ${b.colors[1]})`,
+                        boxShadow: `0 3.5px 0 ${b.colors[2]}, inset 0 2px 0 rgba(255,255,255,0.55)`,
+                        color: 'white',
+                      }}
+                    >
+                      <span className="text-[15px] leading-none shrink-0" aria-hidden>{b.icon}</span>
+                      <span className="hidden sm:inline font-display text-[11.5px] leading-none whitespace-nowrap" style={{ textShadow: '0 1.5px 0 rgba(0,0,0,0.22)' }}>
+                        {active ? 'Cancel' : b.short}
+                      </span>
+                      <span
+                        className={`absolute -top-1.5 -right-1 min-w-[18px] h-[18px] px-1 rounded-full font-display text-[10.5px] leading-[18px] text-center ${
+                          used ? 'bg-[#2fbf3a] text-white' : 'bg-[#ffbe0b] text-[#6e3b00]'
+                        }`}
+                        style={{ boxShadow: '0 1.5px 0 rgba(0,0,0,0.25)' }}
+                        aria-hidden
+                      >
+                        {used ? '✓' : count}
+                      </span>
                     </span>
-                  } />
-              )}
-              <CtrlTile onClick={toggleHints} pressed={showHints} color={showHints ? 'yellow' : 'white'} icon={<Svg className="h-5 w-5">{Icon.hint}</Svg>}
-                label={showHints ? 'Hints' : 'Hints'} title="Toggle move hints (H)" />
-              {!inLesson && (
-                <CtrlTile onClick={handleResign} disabled={gameState.gameOver || (!isOnline && !humanCanAct)} color="red" pulse={confirmResign}
-                  icon={<Svg className="h-5 w-5">{Icon.flag}</Svg>} label={confirmResign ? 'Sure?' : 'Resign'} />
-              )}
+                  </button>
+                );
+              })}
+              <button
+                onClick={askHint}
+                disabled={!humanCanAct || hintBusy || gameState.gameOver}
+                title="Ask the AI for its best move (one free a day)"
+                aria-label={`Ask AI for a hint, ${hints.total} left`}
+                className="ctrl-tile group relative flex-1 min-w-0 disabled:opacity-40"
+              >
+                <span
+                  className="relative w-full h-[38px] px-1.5 rounded-2xl flex items-center justify-center gap-1 transition-transform group-active:translate-y-[3px]"
+                  style={{
+                    background: 'linear-gradient(180deg, #a6f07a, #36b04f)',
+                    boxShadow: '0 3.5px 0 #1c6e30, inset 0 2px 0 rgba(255,255,255,0.55)',
+                    color: 'white',
+                  }}
+                >
+                  <Svg className="h-4 w-4 shrink-0">{Icon.spark}</Svg>
+                  <span className="hidden sm:inline font-display text-[11.5px] leading-none whitespace-nowrap" style={{ textShadow: '0 1.5px 0 rgba(0,0,0,0.22)' }}>
+                    {hintBusy ? '…' : 'Ask AI'}
+                  </span>
+                  <span
+                    className={`absolute -top-1.5 -right-1 min-w-[18px] h-[18px] px-1 rounded-full font-display text-[10.5px] leading-[18px] text-center ${hints.total ? 'bg-[#ffbe0b] text-[#6e3b00]' : 'bg-white text-[#5b4fd6]'}`}
+                    style={{ boxShadow: '0 1.5px 0 rgba(0,0,0,0.25)' }}
+                    aria-hidden
+                  >
+                    {hints.total || '+'}
+                  </span>
+                </span>
+              </button>
             </>
+          ) : hintsAllowed ? (
+            <CtrlTile onClick={askHint} disabled={!humanCanAct || hintBusy || gameState.gameOver} color="purple"
+              icon={<Svg className="h-5 w-5">{Icon.spark}</Svg>} label={hintBusy ? 'Thinking' : 'Ask AI'}
+              title="Ask the AI for its best move (one free a day)" ariaLabel={`Ask AI for a hint, ${hints.total} left`}
+              badge={
+                <span className={`absolute -top-1.5 -right-1 min-w-[18px] h-[18px] px-1 rounded-full font-display text-[11px] leading-[18px] text-center ${hints.total ? 'bg-[#ffbe0b] text-[#6e3b00]' : 'bg-white text-[#5b4fd6]'}`} aria-hidden>
+                  {hints.total || '+'}
+                </span>
+              } />
+          ) : (
+            <span className="text-[12px] font-extrabold text-white/75 tracking-wide">
+              {isRemoteTurn ? (opponentLeft ? 'Opponent disconnected' : 'Waiting for opponent…') : 'Pick or drag a piece below'}
+            </span>
           )}
         </div>
 
@@ -1682,6 +1725,7 @@ const App: React.FC = () => {
           music={!musicMuted} onMusic={on => { setMusicMuted(!on); setMusicMutedState(!on); }}
           hints={showHints} onHints={on => { if (on !== showHints) toggleHints(); }}
           onRules={() => { setShowPause(false); setShowRules(true); }}
+          onResign={!inLesson && !gameState.gameOver ? () => { setShowPause(false); resignNow(); } : undefined}
           onMenu={() => { setShowPause(false); goToMenu(); }}
           onClose={() => setShowPause(false)} />
       )}

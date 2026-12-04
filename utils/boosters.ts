@@ -1,8 +1,11 @@
-// Saga-level boosters: optional extras usable on the 100-level campaign map (never in Online, 1v1, or Daily).
-// Players start with a small stash and earn more from Daily wins, 3-star clears, and Boss chests.
+// Saga-level boosters & Daily Spin Wheel.
+// Boosters are usable on the 100-level campaign map (never in Online, 1v1, or Daily).
+// Players start with a small stash and earn more from the Daily Spin Wheel, Daily wins, 3-star clears, and Boss chests.
 import { Piece } from '../types';
+import { dateKey } from './daily';
+import { addHints } from './hints';
 
-export type BoosterId = 'hammer' | 'pocket' | 'bridge';
+export type BoosterId = 'undo' | 'hammer' | 'pocket' | 'bridge';
 export type BoosterInventory = Record<BoosterId, number>;
 
 export interface BoosterMeta {
@@ -15,6 +18,14 @@ export interface BoosterMeta {
 }
 
 export const BOOSTERS: BoosterMeta[] = [
+  {
+    id: 'undo',
+    name: 'Undo',
+    short: 'Undo',
+    detail: 'Take back your last move',
+    icon: '↩',
+    colors: ['#c9a4ff', '#8152ff', '#4c24b8'],
+  },
   {
     id: 'hammer',
     name: 'Rock Breaker',
@@ -41,15 +52,17 @@ export const BOOSTERS: BoosterMeta[] = [
   },
 ];
 
-export const BOOSTER_IDS: BoosterId[] = ['hammer', 'pocket', 'bridge'];
+export const BOOSTER_IDS: BoosterId[] = ['undo', 'hammer', 'pocket', 'bridge'];
 
 export const STARTER_BOOSTERS: BoosterInventory = {
+  undo: 3,
   hammer: 3,
   pocket: 3,
   bridge: 2,
 };
 
 const KEY = 'polybound-boosters-v1';
+const SPIN_KEY = 'polybound-spin-v1';
 
 export function loadBoosters(): BoosterInventory {
   try {
@@ -57,6 +70,7 @@ export function loadBoosters(): BoosterInventory {
     if (!raw) return { ...STARTER_BOOSTERS };
     const parsed = JSON.parse(raw) as Partial<BoosterInventory>;
     return {
+      undo: typeof parsed.undo === 'number' && parsed.undo >= 0 ? Math.floor(parsed.undo) : STARTER_BOOSTERS.undo,
       hammer: typeof parsed.hammer === 'number' && parsed.hammer >= 0 ? Math.floor(parsed.hammer) : STARTER_BOOSTERS.hammer,
       pocket: typeof parsed.pocket === 'number' && parsed.pocket >= 0 ? Math.floor(parsed.pocket) : STARTER_BOOSTERS.pocket,
       bridge: typeof parsed.bridge === 'number' && parsed.bridge >= 0 ? Math.floor(parsed.bridge) : STARTER_BOOSTERS.bridge,
@@ -85,6 +99,7 @@ export function spendBooster(id: BoosterId): BoosterInventory | null {
 export function awardBoosters(grant: Partial<BoosterInventory>): BoosterInventory {
   const inv = loadBoosters();
   const next: BoosterInventory = {
+    undo: inv.undo + Math.max(0, grant.undo ?? 0),
     hammer: inv.hammer + Math.max(0, grant.hammer ?? 0),
     pocket: inv.pocket + Math.max(0, grant.pocket ?? 0),
     bridge: inv.bridge + Math.max(0, grant.bridge ?? 0),
@@ -128,4 +143,58 @@ export function makeBridgePiece(): Piece {
       { x: 3, y: 0 },
     ],
   };
+}
+
+// ---- Daily Spin Wheel ----
+
+export interface SpinPrize {
+  id: string;
+  label: string;
+  short: string;
+  icon: string;
+  color: string;
+  grant?: Partial<BoosterInventory>;
+  hints?: number;
+}
+
+export const SPIN_PRIZES: SpinPrize[] = [
+  { id: 'hammer', label: '+1 Rock Breaker', short: 'Smash', icon: '🔨', color: '#ff7416', grant: { hammer: 1 } },
+  { id: 'undo', label: '+1 Undo', short: 'Undo', icon: '↩', color: '#8152ff', grant: { undo: 1 } },
+  { id: 'pocket', label: '+1 Pocket 1×1', short: '+1×1', icon: '◆', color: '#f23d9b', grant: { pocket: 1 } },
+  { id: 'bridge', label: '+1 Bonus Bridge', short: 'Bridge', icon: '🌉', color: '#2f9ff0', grant: { bridge: 1 } },
+  { id: 'hint', label: '+1 Ask AI Hint', short: 'Ask AI', icon: '✨', color: '#2eb844', hints: 1 },
+  { id: 'pack', label: '+1 Undo & +1 Rock Breaker', short: '×2 Pack', icon: '🎁', color: '#f59f00', grant: { undo: 1, hammer: 1 } },
+];
+
+export function lastSpinDate(): string | null {
+  try {
+    return localStorage.getItem(SPIN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function canSpinToday(today: string = dateKey()): boolean {
+  return lastSpinDate() !== today;
+}
+
+export function claimDailySpin(
+  prizeIndex?: number,
+  today: string = dateKey(),
+): { index: number; prize: SpinPrize; inventory: BoosterInventory; alreadySpun: boolean } {
+  const idx = prizeIndex !== undefined
+    ? ((prizeIndex % SPIN_PRIZES.length) + SPIN_PRIZES.length) % SPIN_PRIZES.length
+    : Math.floor(Math.random() * SPIN_PRIZES.length);
+  const prize = SPIN_PRIZES[idx];
+  if (!canSpinToday(today)) {
+    return { index: idx, prize, inventory: loadBoosters(), alreadySpun: true };
+  }
+  try {
+    localStorage.setItem(SPIN_KEY, today);
+  } catch {
+    // storage unavailable
+  }
+  const inventory = prize.grant ? awardBoosters(prize.grant) : loadBoosters();
+  if (prize.hints) addHints(prize.hints);
+  return { index: idx, prize, inventory, alreadySpun: false };
 }

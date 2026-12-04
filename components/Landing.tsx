@@ -58,6 +58,8 @@ interface LandingProps {
   onResume: () => void;
   onRules: () => void;
   onSettings: () => void;
+  canSpin: boolean;
+  onSpin: () => void;
   progress: Progress;
   daily: DailyChallenge;
   onDaily: () => void;
@@ -355,7 +357,7 @@ const StarGlyph: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) 
 );
 
 const Landing: React.FC<LandingProps> = ({
-  prefs, onPrefs, stats, saved, online, onStart, onResume, onRules, onSettings, progress, daily, onDaily, onLadderPlay,
+  prefs, onPrefs, stats, saved, online, onStart, onResume, onRules, onSettings, canSpin, onSpin, progress, daily, onDaily, onLadderPlay,
   tab, onTab, levelUpAnim, onLevelUpDone, pages,
 }) => {
   const currentWorldInit = Math.floor(Math.min(progress.ladder, LEVEL_COUNT - 1) / 10);
@@ -416,6 +418,23 @@ const Landing: React.FC<LandingProps> = ({
 
       <span className="flex-1" />
 
+      <button
+        onClick={onSpin}
+        className="relative btn3d btn-yellow !w-10 !h-10 !rounded-full inline-flex items-center justify-center text-[18px] shrink-0"
+        aria-label={canSpin ? 'Daily Bonus Wheel — free spin ready!' : 'Daily Bonus Wheel'}
+        title="Daily Bonus Wheel"
+      >
+        <span aria-hidden>🎡</span>
+        {canSpin && (
+          <span
+            className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-0.5 rounded-full bg-gradient-to-b from-[#ff5e78] to-[#e01e41] text-white font-display text-[10px] leading-[16px] text-center"
+            style={{ boxShadow: '0 1.5px 0 #8f0b23, 0 0 0 2px #ffffff' }}
+            aria-hidden
+          >
+            !
+          </span>
+        )}
+      </button>
       <button
         onClick={onRules}
         className="btn3d btn-white !w-10 !h-10 !rounded-full inline-flex items-center justify-center font-display text-xl !text-[#3b2fae] shrink-0"
@@ -495,7 +514,24 @@ const Landing: React.FC<LandingProps> = ({
     <div className="w-full max-w-md flex flex-col flex-1 min-h-0 pb-[96px]">
       {topBar}
       <div className="w-full pt-3">
-        {tab === 'daily' && <div className="mb-6"><DailyCard daily={daily} progress={progress} onPlay={onDaily} /></div>}
+        {tab === 'daily' && (
+          <div className="space-y-3 mb-6">
+            <DailyCard daily={daily} progress={progress} onPlay={onDaily} />
+            <button
+              onClick={onSpin}
+              className={`btn3d ${canSpin ? 'btn-yellow shine' : 'btn-indigo'} w-full rounded-2xl px-4 py-3 flex items-center gap-3 text-left`}
+            >
+              <span className="w-10 h-10 rounded-xl bg-white/25 flex items-center justify-center text-2xl shrink-0" aria-hidden>🎡</span>
+              <span className="flex-1 min-w-0">
+                <span className="block font-display text-lg leading-tight">Daily Bonus Wheel</span>
+                <span className={`block text-[12px] font-bold ${canSpin ? 'text-[#8a4b00]' : 'text-white/80'}`} style={{ textShadow: 'none' }}>
+                  {canSpin ? 'Free daily spin ready — win a booster!' : 'Already spun today · Come back tomorrow'}
+                </span>
+              </span>
+              <span className="font-display text-base shrink-0">{canSpin ? 'SPIN!' : 'VIEW'}</span>
+            </button>
+          </div>
+        )}
         {tab === 'quick'
           ? <Setup prefs={prefs} onPrefs={onPrefs} stats={stats} online={online} onStart={onStart} />
           : pages[tab]}
