@@ -1389,7 +1389,6 @@ const App: React.FC = () => {
           online={lobby}
           onStart={() => startGame(prefs.mode, prefs.timeLimit)}
           onResume={resumeGame}
-          onRules={() => { sfx.tap(); setShowRules(true); }}
           canSpin={canSpin}
           onSpin={() => { sfx.tap(); setShowSpin(true); }}
           lives={lives}
