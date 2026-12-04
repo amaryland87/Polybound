@@ -27,6 +27,8 @@ import {
   leastHeldBooster, formatBoosterGrant, makePocketPiece, makeBridgePiece, canSpinToday,
 } from './utils/boosters';
 import SpinWheelModal from './components/SpinWheelModal';
+import { LivesSnapshot, livesState, spendLife } from './utils/lives';
+import LivesModal from './components/LivesModal';
 import { myWeek, weekLine } from './utils/weekly';
 import { achievementTitle } from './utils/achievements';
 import { getLevel, goalMet, goalProgress, goalText, GoalStatus, levelStars, LEVEL_COUNT, WORLDS } from './utils/levels';
@@ -183,8 +185,23 @@ const App: React.FC = () => {
   const [boosterReward, setBoosterReward] = useState<string | null>(null);
   const [showSpin, setShowSpin] = useState(false);
   const [canSpin, setCanSpin] = useState(() => canSpinToday());
+  const [lives, setLives] = useState<LivesSnapshot>(() => livesState());
+  const [showLives, setShowLives] = useState(false);
   const [showShop, setShowShop] = useState(false);
   const [showWeekly, setShowWeekly] = useState(false);
+  // Keep the 15-minute life regen countdown ticking while below 5 lives
+  useEffect(() => {
+    if (lives.full) return;
+    const id = window.setInterval(() => setLives(livesState()), 1000);
+    return () => clearInterval(id);
+  }, [lives.full]);
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'visible') setLives(livesState());
+    };
+    document.addEventListener('visibilitychange', refresh);
+    return () => document.removeEventListener('visibilitychange', refresh);
+  }, []);
   // The in-app "Reduce motion" setting works through a class on <html>; the CSS also follows the device setting
   useEffect(() => {
     document.documentElement.classList.toggle('reduce-motion', prefs.reduceMotion);
@@ -647,6 +664,10 @@ const App: React.FC = () => {
         });
         setOutcome(rec);
         setProgress(rec.progress);
+        // Losing or missing the goal on a Saga level (2–100) costs 1 life
+        if (mode === 'Ladder' && level && level.index > 0 && (levelResult?.stars ?? 0) === 0) {
+          setLives(spendLife());
+        }
         // Earn boosters from Boss clears, first-time 3-star clears, and Daily first wins
         const grant: Partial<BoosterInventory> = {};
         if (mode === 'Ladder' && level) {
@@ -1050,6 +1071,14 @@ const App: React.FC = () => {
   // ---- Starting and leaving games ----
 
   const startGame = (gameMode: Mode, timeLimit: number | null, opts: { rung?: number; day?: string } = {}) => {
+    if (gameMode === 'Ladder' && (opts.rung ?? 0) > 0) {
+      const curLives = livesState();
+      setLives(curLives);
+      if (curLives.count <= 0) {
+        setShowLives(true);
+        return;
+      }
+    }
     const challenge = gameMode === 'Daily' ? dailyChallenge(opts.day ?? dateKey()) : null;
     // The ladder and the daily challenge are untimed
     const first = coinFlip();
@@ -1133,6 +1162,7 @@ const App: React.FC = () => {
     setDaily(dailyChallenge());
     setCanSpin(canSpinToday());
     setBoosters(loadBoosters());
+    setLives(livesState());
     setProgress(loadProgress());
     setHomeTab('home');
     setView('landing');
@@ -1173,6 +1203,8 @@ const App: React.FC = () => {
           onRules={() => { sfx.tap(); setShowRules(true); }}
           canSpin={canSpin}
           onSpin={() => { sfx.tap(); setShowSpin(true); }}
+          lives={lives}
+          onLives={() => { sfx.tap(); setShowLives(true); }}
           tab={homeTab}
           onTab={t => {
             sfx.tap();
@@ -1220,6 +1252,7 @@ const App: React.FC = () => {
             onClose={() => setShowSpin(false)}
           />
         )}
+        {showLives && <LivesModal lives={lives} onClose={() => setShowLives(false)} />}
         {showSettings && (
           <SettingsModal
             sound={!muted} onSound={on => { setMuted(!on); setMutedState(!on); }}
@@ -1236,6 +1269,8 @@ const App: React.FC = () => {
           <LevelIntro level={getLevel(introLevel)} best={progress.stars[introLevel] ?? 0}
             resume={introLevel !== 0 && saved?.mode === 'Ladder' && saved.ladder === introLevel}
             boosters={boosters}
+            lives={lives}
+            onLives={() => { setIntroLevel(null); setShowLives(true); }}
             onPlay={() => {
               const rung = introLevel;
               setIntroLevel(null);
@@ -1739,6 +1774,8 @@ const App: React.FC = () => {
         <LevelIntro level={getLevel(introLevel)} best={progress.stars[introLevel] ?? 0}
           resume={introLevel !== 0 && saved?.mode === 'Ladder' && saved.ladder === introLevel}
           boosters={boosters}
+          lives={lives}
+          onLives={() => { setIntroLevel(null); setShowLives(true); }}
           onPlay={() => {
             const rung = introLevel;
             setIntroLevel(null);
@@ -1748,6 +1785,7 @@ const App: React.FC = () => {
           }}
           onClose={() => setIntroLevel(null)} />
       )}
+      {showLives && <LivesModal lives={lives} onClose={() => setShowLives(false)} />}
       {showShop && <HintShop balance={hints} onBought={() => setHints(hintBalance())} onClose={() => setShowShop(false)} />}
       {liveRegion}
     </div>

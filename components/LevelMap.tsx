@@ -569,15 +569,19 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
                 </span>
               )}
 
-              {/* Animated glowing spotlight halo behind the active level */}
+              {/* Animated pulsing white border + glowing spotlight halo behind the active level */}
               {next && (
                 <>
                   <span
-                    className="map-ping absolute -inset-2 rounded-full border-[4px] border-white/90 pointer-events-none"
+                    className="map-ping absolute -inset-2.5 rounded-full border-[4px] border-white/90 pointer-events-none"
                     aria-hidden
                   />
                   <span
-                    className="absolute -inset-3 rounded-full bg-white/45 blur-[5px] pointer-events-none"
+                    className="map-border-pulse absolute -inset-[5px] rounded-full border-[4.5px] border-white pointer-events-none z-[2]"
+                    aria-hidden
+                  />
+                  <span
+                    className="absolute -inset-3 rounded-full bg-white/40 blur-[6px] pointer-events-none"
                     aria-hidden
                   />
                 </>

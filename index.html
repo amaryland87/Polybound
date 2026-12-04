@@ -295,6 +295,19 @@
       .star-pop { animation: star-pop 0.5s cubic-bezier(.2,1.6,.4,1) both; }
       @keyframes star-pop { from { transform: scale(0) rotate(-40deg); opacity: 0; } to { opacity: 1; } }
       .map-ping { animation: ladder-ping 1.6s ease-out infinite; }
+      .map-border-pulse { animation: map-border-pulse 1.45s ease-in-out infinite; }
+      @keyframes map-border-pulse {
+        0%, 100% {
+          opacity: 0.72;
+          transform: scale(1);
+          box-shadow: 0 0 6px rgba(255, 255, 255, 0.65), inset 0 0 4px rgba(255, 255, 255, 0.5);
+        }
+        50% {
+          opacity: 1;
+          transform: scale(1.07);
+          box-shadow: 0 0 18px rgba(255, 255, 255, 1), 0 0 30px rgba(255, 255, 255, 0.75), inset 0 0 8px rgba(255, 255, 255, 0.85);
+        }
+      }
       .map-bob { animation: map-bob 1.4s ease-in-out infinite; }
       @keyframes map-bob { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, -4px); } }
       .level-map { scrollbar-width: none; }

@@ -3,6 +3,7 @@ import Modal from './Modal';
 import { Level, WORLDS, goalText, levelModifiers } from '../utils/levels';
 import { LESSONS } from '../utils/lessons';
 import { BOOSTERS, BoosterInventory } from '../utils/boosters';
+import { LivesSnapshot, formatLifeTimer } from '../utils/lives';
 
 const Star: React.FC<{ on: boolean; size?: number }> = ({ on, size = 18 }) => (
   <svg viewBox="0 0 20 20" width={size} height={size} aria-hidden>
@@ -23,9 +24,11 @@ const LevelIntro: React.FC<{
   best: number;
   resume: boolean;
   boosters?: BoosterInventory;
+  lives?: LivesSnapshot;
+  onLives?: () => void;
   onPlay: () => void;
   onClose: () => void;
-}> = ({ level, best, resume, boosters, onPlay, onClose }) => {
+}> = ({ level, best, resume, boosters, lives, onLives, onPlay, onClose }) => {
   const world = WORLDS[level.world];
   const r = level.rival;
 
@@ -137,7 +140,20 @@ const LevelIntro: React.FC<{
         </div>
       )}
 
-      <button onClick={onPlay} className="btn3d btn-green shine w-full py-3.5 rounded-2xl font-display text-3xl">{resume ? 'RESUME' : 'PLAY!'}</button>
+      {lives && !resume && lives.count <= 0 ? (
+        <div className="space-y-2">
+          <div className="px-3 py-2 rounded-2xl bg-[#ff3d68]/25 border border-[#ff7a98]/50 text-center text-[12.5px] font-extrabold text-white">
+            ❤️ Out of lives · Next life in {formatLifeTimer(lives.msToNext)}
+          </div>
+          <button onClick={onLives ?? onClose} className="btn3d btn-red w-full py-3.5 rounded-2xl font-display text-2xl">
+            OUT OF LIVES
+          </button>
+        </div>
+      ) : (
+        <button onClick={onPlay} className="btn3d btn-green shine w-full py-3.5 rounded-2xl font-display text-3xl">
+          {resume ? 'RESUME' : 'PLAY!'}
+        </button>
+      )}
     </Modal>
   );
 };
