@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  STARTER_BOOSTERS, awardBoosters, formatBoosterGrant, leastHeldBooster,
-  loadBoosters, makeBridgePiece, makePocketPiece, spendBooster,
+  STARTER_BOOSTERS, SPIN_PRIZES, awardBoosters, canSpinToday, claimDailySpin,
+  formatBoosterGrant, leastHeldBooster, loadBoosters, makeBridgePiece, makePocketPiece, spendBooster,
 } from '../utils/boosters';
 import { applyMove, createInitialState, isValidMove } from '../utils/gameLogic';
+import { hintBalance } from '../utils/hints';
 import { replay, startingHand } from '../utils/review';
 import { recordGame } from '../utils/storage';
 
@@ -17,13 +18,14 @@ describe('boosters', () => {
     expect(spendBooster('bridge')).toEqual({ ...STARTER_BOOSTERS, bridge: 0 });
     expect(spendBooster('bridge')).toBeNull();
     expect(loadBoosters().bridge).toBe(0);
+    expect(spendBooster('undo')?.undo).toBe(STARTER_BOOSTERS.undo - 1);
   });
 
   it('awards boosters, picks the least-held one, and formats rewards', () => {
     expect(leastHeldBooster(loadBoosters())).toBe('bridge');
-    const updated = awardBoosters({ hammer: 1, pocket: 1, bridge: 1 });
-    expect(updated).toEqual({ hammer: 4, pocket: 4, bridge: 3 });
-    expect(formatBoosterGrant({ hammer: 1, pocket: 1, bridge: 1 })).toBe('+1 of every booster');
+    const updated = awardBoosters({ undo: 1, hammer: 1, pocket: 1, bridge: 1 });
+    expect(updated).toEqual({ undo: 4, hammer: 4, pocket: 4, bridge: 3 });
+    expect(formatBoosterGrant({ undo: 1, hammer: 1, pocket: 1, bridge: 1 })).toBe('+1 of every booster');
     expect(formatBoosterGrant({ hammer: 1 })).toBe('+1 Rock Breaker');
     expect(formatBoosterGrant({})).toBe('');
   });
@@ -48,5 +50,26 @@ describe('boosters', () => {
     expect(firstThree.firstThreeStar).toBe(true);
     const repeatThree = recordGame({ won: true, score: 50, enclosures: 0, core: 0, ladder: 1, levelStars: 3 });
     expect(repeatThree.firstThreeStar).toBe(false);
+  });
+
+  it('enforces one Daily Spin Wheel claim per day and awards boosters or AI hints', () => {
+    expect(canSpinToday('2026-12-03')).toBe(true);
+    const first = claimDailySpin(0, '2026-12-03'); // hammer
+    expect(first.alreadySpun).toBe(false);
+    expect(first.inventory.hammer).toBe(STARTER_BOOSTERS.hammer + 1);
+    expect(canSpinToday('2026-12-03')).toBe(false);
+
+    // Second spin same day does nothing
+    const again = claimDailySpin(1, '2026-12-03');
+    expect(again.alreadySpun).toBe(true);
+    expect(loadBoosters().undo).toBe(STARTER_BOOSTERS.undo);
+
+    // Next day can spin again; hint slice awards an AI hint
+    const hintIdx = SPIN_PRIZES.findIndex(p => p.hints);
+    expect(canSpinToday('2026-12-04')).toBe(true);
+    const beforeHints = hintBalance('2026-12-04').total;
+    const nextDay = claimDailySpin(hintIdx, '2026-12-04');
+    expect(nextDay.alreadySpun).toBe(false);
+    expect(hintBalance('2026-12-04').total).toBe(beforeHints + 1);
   });
 });
