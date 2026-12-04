@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BOARD_SIZE, PLAYER_COLORS } from '../constants';
 import { Player, Point, Piece, PlacedPiece, ROCK } from '../types';
 import {
@@ -6,6 +6,7 @@ import {
 } from '../utils/gameLogic';
 import { Theme, SkinId, THEMES } from '../utils/cosmetics';
 import { prefersReducedMotion } from '../utils/native';
+import { sfx } from '../utils/sound';
 
 // A short-lived highlight with an optional floating label, e.g. "+2" over an enclosed piece
 export interface BoardEffect {
@@ -35,6 +36,7 @@ interface BoardProps {
   threats: { gap: Point; owner: Player }[] | null;
   effects: BoardEffect[];
   shakeKey: number;
+  invalidShake?: number;
   theme?: Theme;
   skin?: SkinId;
   interactive: boolean;
@@ -290,13 +292,13 @@ export const BoardDefs: React.FC = () => (
   </defs>
 );
 
-export const PieceShape: React.FC<{
+export const PieceShape = React.memo<{
   piece: PlacedPiece;
   board: BoardGrid;
   isLast: boolean;
   isSurrounded: boolean;
   skin?: SkinId;
-}> = ({ piece, board, isLast, isSurrounded, skin = 'classic' }) => {
+}>(({ piece, board, isLast, isSurrounded, skin = 'classic' }) => {
   const p = piece.playerId;
   const colors = PLAYER_COLORS[p];
   const cells = ownedCells(piece, board);
@@ -354,7 +356,21 @@ export const PieceShape: React.FC<{
       ))}
     </g>
   );
-};
+});
+
+const StaticGrid = React.memo<{ n: number; cell: string; cellStroke: string }>(({ n, cell, cellStroke }) => (
+  <g>
+    {Array.from({ length: n }, (_, y) =>
+      Array.from({ length: n }, (_, x) => (
+        <g key={`c-${x}-${y}`}>
+          <rect x={x * C + G} y={y * C + G} width={C - 2 * G} height={C - 2 * G} rx={R}
+            fill={cell} stroke={cellStroke} />
+          <rect x={x * C + G + 3} y={(y + 1) * C - G - 4} width={C - 2 * G - 6} height={2} rx={1} fill="white" opacity={0.07} />
+        </g>
+      ))
+    )}
+  </g>
+));
 
 const Rock: React.FC<{ x: number; y: number }> = ({ x, y }) => (
   <g pointerEvents="none">
@@ -403,6 +419,7 @@ const Board: React.FC<BoardProps> = ({
   threats,
   effects,
   shakeKey,
+  invalidShake,
   theme = THEMES[0].item,
   skin = 'classic',
   interactive,
@@ -414,8 +431,19 @@ const Board: React.FC<BoardProps> = ({
   onSmashRock,
 }) => {
   // Active drag of the piece on the board. `fresh` means this press just set the piece down.
-  const dragRef = useRef<{ pointerId: number; startCell: Point; startOrigin: Point; moved: boolean; fresh: boolean; lift: number } | null>(null);
+  const dragRef = useRef<{
+    pointerId: number;
+    startCell: Point;
+    startOrigin: Point;
+    lastOrigin: Point;
+    moved: boolean;
+    fresh: boolean;
+    onPiece: boolean;
+    lift: number;
+  } | null>(null);
+  const lastHoverRef = useRef<Point | null>(null);
   const frameRef = useRef<HTMLDivElement>(null);
+  const [pieceShakeKey, setPieceShakeKey] = useState(0);
   const colors = PLAYER_COLORS[currentPlayer];
   const n = board.length;
   const SIZE = n * C;
@@ -430,20 +458,57 @@ const Board: React.FC<BoardProps> = ({
     ], { duration: 380, easing: 'ease-out' });
   }, [shakeKey]);
 
+  // Horizontal shake on the staged preview piece when an invalid confirm is attempted
+  useEffect(() => {
+    if (!invalidShake) return;
+    setPieceShakeKey(invalidShake);
+    const id = window.setTimeout(() => setPieceShakeKey(0), 360);
+    return () => clearTimeout(id);
+  }, [invalidShake]);
+
   const handleDown = (e: React.PointerEvent) => {
     if (e.button !== 0 || !interactive || !selectedPiece) return;
     const cell = cellFromPoint(svgRef.current, e.clientX, e.clientY);
     if (!cell) return;
-    const onPiece = staged && previewOrigin &&
-      selectedPiece.shape.some(c => c.x + previewOrigin.x === cell.x && c.y + previewOrigin.y === cell.y);
+    const onPiece = Boolean(
+      staged && previewOrigin &&
+      selectedPiece.shape.some(c => c.x + previewOrigin.x === cell.x && c.y + previewOrigin.y === cell.y)
+    );
+    // On touch, when a piece is already staged, allow dragging anywhere on the board to pan
+    // the piece by relative cell delta so the player's thumb never occludes the target cells.
+    const touchPanStaged = staged && Boolean(previewOrigin) && e.pointerType !== 'mouse';
+    if (onPiece || touchPanStaged) {
+      const startOrigin = previewOrigin!;
+      dragRef.current = {
+        pointerId: e.pointerId,
+        startCell: cell,
+        startOrigin,
+        lastOrigin: startOrigin,
+        moved: false,
+        fresh: false,
+        onPiece,
+        lift: 0,
+      };
+      svgRef.current?.setPointerCapture(e.pointerId);
+      return;
+    }
     // A fresh touch lifts the piece above the finger, tapering smoothly near the bottom rows
-    const lift = !onPiece && e.pointerType !== 'mouse' ? TOUCH_LIFT : 0;
+    const lift = e.pointerType !== 'mouse' ? TOUCH_LIFT : 0;
     const target = lift
       ? cellFromPoint(svgRef.current, e.clientX, applyTouchLift(svgRef.current, e.clientY, lift), true)!
       : cell;
-    const startOrigin = onPiece ? previewOrigin : originAround(selectedPiece.shape, target, n);
-    if (!onPiece) onStage(pivotOf(selectedPiece.shape, startOrigin));
-    dragRef.current = { pointerId: e.pointerId, startCell: cell, startOrigin, moved: false, fresh: !onPiece, lift };
+    const startOrigin = originAround(selectedPiece.shape, target, n);
+    onStage(pivotOf(selectedPiece.shape, startOrigin));
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startCell: cell,
+      startOrigin,
+      lastOrigin: startOrigin,
+      moved: false,
+      fresh: true,
+      onPiece: false,
+      lift,
+    };
     svgRef.current?.setPointerCapture(e.pointerId);
   };
 
@@ -455,8 +520,10 @@ const Board: React.FC<BoardProps> = ({
         // Track the tapered lifted position directly so even 1×1 pieces glide smoothly down to row n-1
         const target = cellFromPoint(svgRef.current, e.clientX, applyTouchLift(svgRef.current, e.clientY, drag.lift), true)!;
         const origin = originAround(selectedPiece.shape, target, n);
-        if (!drag.moved && origin.x === drag.startOrigin.x && origin.y === drag.startOrigin.y) return;
+        if (origin.x === drag.lastOrigin.x && origin.y === drag.lastOrigin.y) return;
         drag.moved = true;
+        drag.lastOrigin = origin;
+        (sfx as any).snap?.();
         onStage(pivotOf(selectedPiece.shape, origin));
       } else {
         // Use unclamped pointer deltas so dragging an already-staged piece can always reach any edge
@@ -464,13 +531,19 @@ const Board: React.FC<BoardProps> = ({
         if (!cell) return;
         const dx = cell.x - drag.startCell.x, dy = cell.y - drag.startCell.y;
         if (!drag.moved && !dx && !dy) return;
-        drag.moved = true;
         const origin = clampOrigin(selectedPiece.shape, { x: drag.startOrigin.x + dx, y: drag.startOrigin.y + dy }, n);
+        if (origin.x === drag.lastOrigin.x && origin.y === drag.lastOrigin.y) return;
+        drag.moved = true;
+        drag.lastOrigin = origin;
+        (sfx as any).snap?.();
         onStage(pivotOf(selectedPiece.shape, origin));
       }
     } else if (e.pointerType === 'mouse' && !staged) {
       const cell = cellFromPoint(svgRef.current, e.clientX, e.clientY);
-      if (cell) onHover(cell);
+      if (cell && (lastHoverRef.current?.x !== cell.x || lastHoverRef.current?.y !== cell.y)) {
+        lastHoverRef.current = cell;
+        onHover(cell);
+      }
     }
   };
 
@@ -478,8 +551,16 @@ const Board: React.FC<BoardProps> = ({
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== e.pointerId) return;
     dragRef.current = null;
-    // Tapping the piece without moving it rotates it
-    if (!drag.moved && !drag.fresh) onRotate();
+    if (!drag.moved && !drag.fresh) {
+      if (drag.onPiece) {
+        // Tapping the staged piece without moving rotates it
+        onRotate();
+      } else if (selectedPiece) {
+        // Tapping another square on the board without dragging jumps the staged piece there
+        const origin = originAround(selectedPiece.shape, drag.startCell, n);
+        onStage(pivotOf(selectedPiece.shape, origin));
+      }
+    }
   };
 
   const previewCells = selectedPiece && previewOrigin
@@ -507,7 +588,7 @@ const Board: React.FC<BoardProps> = ({
     const sub = parts.join(' · ');
     const warn = gain.gift > 0 ? `${PLAYER_COLORS[opponentOf(currentPlayer)].name} +${gain.gift}` : '';
     const label = [main, sub, warn].filter(Boolean).join('  ');
-    const width = 18 + main.length * 13 + (sub ? 8 + sub.length * 7.2 : 0) + (warn ? 8 + warn.length * 7.2 : 0);
+    const width = 20 + main.length * 13 + (sub ? 8 + sub.length * 8.6 : 0) + (warn ? 8 + warn.length * 8.6 : 0);
     const below = minY < 2;
     const y = below ? (Math.max(...previewCells.map(c => c.y)) + 1) * C + 6 : minY * C - 34;
     const x = Math.max(4, Math.min(SIZE - width - 4, cx - width / 2));
@@ -518,8 +599,8 @@ const Board: React.FC<BoardProps> = ({
         <rect x={x + 8} y={y + 4} width={width - 16} height={6} rx={3} fill="white" opacity={0.45} />
         <text x={x + 10} y={y + 21} fontFamily="'Lilita One', sans-serif" fontSize={19} fill="white" stroke="#1b1250" strokeWidth={4} paintOrder="stroke">
           {main}
-          {sub && <tspan dx={8} fontSize={12} fontFamily="Nunito, sans-serif" fontWeight={900} fill="#6e3b00" stroke="none">{sub}</tspan>}
-          {warn && <tspan dx={8} fontSize={12} fontFamily="Nunito, sans-serif" fontWeight={900} fill="#c4102e" stroke="none">{warn}</tspan>}
+          {sub && <tspan dx={8} fontSize={15} fontFamily="Nunito, sans-serif" fontWeight={900} fill="#6e3b00" stroke="none">{sub}</tspan>}
+          {warn && <tspan dx={8} fontSize={15} fontFamily="Nunito, sans-serif" fontWeight={900} fill="#c4102e" stroke="none">{warn}</tspan>}
         </text>
       </g>
     );
@@ -544,7 +625,12 @@ const Board: React.FC<BoardProps> = ({
         onPointerMove={handleMove}
         onPointerUp={handleUp}
         onPointerCancel={() => { dragRef.current = null; }}
-        onPointerLeave={e => e.pointerType === 'mouse' && onHover(null)}
+        onPointerLeave={e => {
+          if (e.pointerType === 'mouse') {
+            lastHoverRef.current = null;
+            onHover(null);
+          }
+        }}
         onContextMenu={e => {
           e.preventDefault();
           if (interactive && selectedPiece) onRotate();
@@ -554,15 +640,7 @@ const Board: React.FC<BoardProps> = ({
 
 
         {/* Empty squares */}
-        {board.map((row, y) =>
-          row.map((_, x) => (
-            <g key={`c-${x}-${y}`}>
-              <rect x={x * C + G} y={y * C + G} width={C - 2 * G} height={C - 2 * G} rx={R}
-                fill={theme.cell} stroke={theme.cellStroke} />
-              <rect x={x * C + G + 3} y={(y + 1) * C - G - 4} width={C - 2 * G - 6} height={2} rx={1} fill="white" opacity={0.07} />
-            </g>
-          ))
-        )}
+        <StaticGrid n={n} cell={theme.cell} cellStroke={theme.cellStroke} />
 
         {/* Home rows */}
         <g pointerEvents="none">
@@ -631,9 +709,9 @@ const Board: React.FC<BoardProps> = ({
                     <rect key={`${x}-${y}`} x={x * C + 1} y={y * C + 1} width={C - 2} height={C - 2} rx={R + 1}
                       fill="none" stroke="white" strokeWidth={2.5} strokeDasharray={age ? '4 3' : undefined} />
                   ))}
-                  <circle cx={first.x * C + 6} cy={first.y * C + 6} r={8} fill={owner.dark} stroke="white" strokeWidth={1.5} />
-                  <text x={first.x * C + 6} y={first.y * C + 10} textAnchor="middle" fontFamily="'Lilita One', sans-serif"
-                    fontSize={11} fill="white">{age + 1}</text>
+                  <circle cx={first.x * C + 8} cy={first.y * C + 8} r={11} fill={owner.dark} stroke="white" strokeWidth={1.8} />
+                  <text x={first.x * C + 8} y={first.y * C + 13} textAnchor="middle" fontFamily="'Lilita One', sans-serif"
+                    fontSize={14} fill="white">{age + 1}</text>
                 </g>
               );
             })}
@@ -679,7 +757,12 @@ const Board: React.FC<BoardProps> = ({
 
         {/* Placement preview */}
         {previewCells.length > 0 && (
-          <g pointerEvents={staged ? 'auto' : 'none'} style={{ cursor: staged ? 'grab' : undefined }}>
+          <g
+            key={pieceShakeKey ? `shake-${pieceShakeKey}` : 'preview'}
+            className={pieceShakeKey ? 'animate-piece-shake' : undefined}
+            pointerEvents={staged ? 'auto' : 'none'}
+            style={{ cursor: staged ? 'grab' : undefined }}
+          >
             {previewCells.map(({ x, y, bridge }, i) => {
               const inside = x >= 0 && x < n && y >= 0 && y < n;
               if (!inside) return null;
@@ -765,4 +848,4 @@ const Board: React.FC<BoardProps> = ({
   );
 };
 
-export default Board;
+export default React.memo(Board);

@@ -11,7 +11,13 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k.startsWith('polybound-') && k !== CACHE).map(k => caches.delete(k))))
+      .then(keys => {
+        // Keep the active cache and the immediately previous version so mid-session
+        // lazy chunks (e.g. peerjs) continue loading if an update activates mid-game.
+        const old = keys.filter(k => k.startsWith('polybound-') && k !== CACHE);
+        const toDelete = old.slice(0, Math.max(0, old.length - 1));
+        return Promise.all(toDelete.map(k => caches.delete(k)));
+      })
       .then(() => self.clients.claim())
   );
 });
@@ -45,10 +51,12 @@ self.addEventListener('fetch', event => {
   if (FONT_HOSTS.includes(url.hostname)) {
     event.respondWith(
       caches.open(CACHE).then(cache => cache.match(request).then(cached => {
-        const fresh = fetch(request).then(response => {
-          if (response.ok || response.type === 'opaque') cache.put(request, response.clone());
-          return response;
-        });
+        const fresh = fetch(request)
+          .then(response => {
+            if (response.ok || response.type === 'opaque') cache.put(request, response.clone());
+            return response;
+          })
+          .catch(() => cached);
         return cached || fresh;
       }))
     );

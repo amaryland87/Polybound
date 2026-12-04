@@ -2,10 +2,54 @@ import React, { useEffect, useRef, useState } from 'react';
 import Modal from './Modal';
 import { BOOSTERS, BoosterInventory, SPIN_PRIZES, SpinPrize, canSpinToday, claimDailySpin } from '../utils/boosters';
 import { prefersReducedMotion } from '../utils/native';
-import { sfx } from '../utils/sound';
+import { buzz, sfx } from '../utils/sound';
 
 const SLICE_COUNT = SPIN_PRIZES.length;
 const SLICE_DEG = 360 / SLICE_COUNT;
+const SPIN_DURATION_MS = 3250;
+
+// Matches CSS transition: cubic-bezier(0.14, 0.85, 0.2, 1)
+function bezier(u: number, p1: number, p2: number): number {
+  const inv = 1 - u;
+  return 3 * inv * inv * u * p1 + 3 * inv * u * u * p2 + u * u * u;
+}
+
+// Compute timestamps (ms) at which each wedge boundary passes under the top pointer
+function spinTickTimes(finalAngle: number): number[] {
+  const crossings = Math.floor(finalAngle / SLICE_DEG);
+  const times: number[] = [];
+  let lastMs = -Infinity;
+  for (let k = 1; k <= crossings; k++) {
+    const targetY = (k * SLICE_DEG) / finalAngle;
+    let lo = 0;
+    let hi = 1;
+    for (let iter = 0; iter < 18; iter++) {
+      const mid = (lo + hi) * 0.5;
+      if (bezier(mid, 0.85, 1) < targetY) lo = mid;
+      else hi = mid;
+    }
+    const ms = Math.round(bezier((lo + hi) * 0.5, 0.14, 0.2) * SPIN_DURATION_MS);
+    if (ms - lastMs >= 38 && ms < SPIN_DURATION_MS - 30) {
+      times.push(ms);
+      lastMs = ms;
+    }
+  }
+  return times;
+}
+
+function playPegTick() {
+  const tick = (sfx as { tick?: () => void }).tick;
+  if (tick) {
+    tick();
+  } else {
+    sfx.tap();
+    buzz('light', 8);
+  }
+}
+
+function playUnlockImmediate() {
+  (sfx.unlock as (delaySec?: number) => void)(0);
+}
 
 function wedgePath(cx: number, cy: number, r: number, startDeg: number, endDeg: number): string {
   const rad = (d: number) => ((d - 90) * Math.PI) / 180;
@@ -26,10 +70,18 @@ const SpinWheelModal: React.FC<{
   const [angle, setAngle] = useState(0);
   const [won, setWon] = useState<SpinPrize | null>(null);
   const timerRef = useRef<number | null>(null);
+  const tickTimersRef = useRef<number[]>([]);
 
-  useEffect(() => () => {
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-  }, []);
+  const clearTimers = () => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    for (const id of tickTimersRef.current) window.clearTimeout(id);
+    tickTimersRef.current = [];
+  };
+
+  useEffect(() => clearTimers, []);
 
   const spin = () => {
     if (!available || spinning) return;
@@ -51,18 +103,22 @@ const SpinWheelModal: React.FC<{
       setAngle(finalAngle);
       setWon(result.prize);
       onClaimed(result.inventory);
-      sfx.unlock();
+      playUnlockImmediate();
       return;
     }
 
+    clearTimers();
     setSpinning(true);
     setAngle(finalAngle);
+    tickTimersRef.current = spinTickTimes(finalAngle).map(ms => window.setTimeout(playPegTick, ms));
     timerRef.current = window.setTimeout(() => {
+      tickTimersRef.current = [];
+      timerRef.current = null;
       setSpinning(false);
       setWon(result.prize);
       onClaimed(result.inventory);
-      sfx.unlock();
-    }, 3300);
+      playUnlockImmediate();
+    }, SPIN_DURATION_MS + 50);
   };
 
   return (

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PIECES_TEMPLATE } from '../constants';
 import {
   applyMove, calculateScores, checkSurroundings, clampOrigin, createInitialState, finishGame, findAllValidMoves,
-  bridgedSquares, getAnchors, getOrientations, isValidMove, originAround, pivotOf, canPlayerMove,
+  bridgedSquares, getAnchors, getOrientations, isValidMove, originAround, pivotOf, canPlayerMove, analyzeTurnMoves,
 } from '../utils/gameLogic';
 import { emptyBoard, piece, stateWith } from './helpers';
 
@@ -19,6 +19,18 @@ describe('getOrientations', () => {
     for (const shape of getOrientations(piece('B-2').shape)) {
       expect(shape.filter(c => c.bridge)).toHaveLength(2);
     }
+  });
+
+  it('memoizes orientations by piece id and by shape key', () => {
+    const p = piece('4-2');
+    const byId1 = getOrientations(p.shape, p.id);
+    const byId2 = getOrientations(p.shape, p.id);
+    expect(byId2).toBe(byId1);
+    expect(byId1).toHaveLength(8);
+
+    const byShape1 = getOrientations(p.shape);
+    const byShape2 = getOrientations(p.shape);
+    expect(byShape2).toBe(byShape1);
   });
 });
 
@@ -221,5 +233,37 @@ describe('turn flow', () => {
     const moves = findAllValidMoves(1, PIECES_TEMPLATE, emptyBoard(), []);
     expect(new Set(moves.map(m => m.piece.id)).size).toBe(PIECES_TEMPLATE.length);
     expect(canPlayerMove(1, [], emptyBoard(), [])).toBe(false);
+  });
+});
+
+describe('analyzeTurnMoves', () => {
+  it('returns all playable piece ids and caps movesLeft at 4 on an open board', () => {
+    const { playableIds, movesLeft } = analyzeTurnMoves(emptyBoard(), PIECES_TEMPLATE, 1, []);
+    expect(playableIds.size).toBe(PIECES_TEMPLATE.length);
+    expect(movesLeft).toBe(4);
+  });
+
+  it('reports exact movesLeft when <= 3 and accurate playableIds', () => {
+    // Player 1 has a single square at (0, 13); only diagonal anchor is (1, 12)
+    const s = stateWith([{ player: 1, cells: [[0, 13]] }]);
+    // Block (2, 12) and (1, 11) with opponent pieces so only the monomino fits at (1, 12)
+    s.board[12][2] = 2;
+    s.board[11][1] = 2;
+    s.board[13][1] = 2;
+    s.board[12][0] = 2;
+    const hand = [piece('1-1'), piece('2-1'), piece('5-1')];
+    const all = findAllValidMoves(1, hand, s.board, s.placedHistory);
+    const analysis = analyzeTurnMoves(s.board, hand, 1, s.placedHistory);
+    expect(all).toHaveLength(1);
+    expect(analysis.movesLeft).toBe(1);
+    expect([...analysis.playableIds]).toEqual(['1-1']);
+  });
+
+  it('returns empty playableIds and 0 movesLeft when blocked', () => {
+    const s = stateWith([{ player: 1, cells: [[0, 13]] }]);
+    s.board[12][1] = 2;
+    const analysis = analyzeTurnMoves(s.board, [piece('1-1'), piece('2-1')], 1, s.placedHistory);
+    expect(analysis.playableIds.size).toBe(0);
+    expect(analysis.movesLeft).toBe(0);
   });
 });

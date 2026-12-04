@@ -232,12 +232,12 @@ export const WORLD_PALETTES: WorldPalette[] = [
 const SculptedCloud: React.FC<{ top: string; bot: string; scale?: number; flip?: boolean }> = ({
   top, bot, scale = 1, flip = false,
 }) => {
-  const gradId = `cl-${top.slice(1)}-${bot.slice(1)}`;
+  const uid = React.useId().replace(/[^a-zA-Z0-9]/g, '');
+  const gradId = `cl-${uid}`;
   return (
     <svg
       viewBox="0 0 120 64"
       style={{ width: 112 * scale, height: 60 * scale, transform: flip ? 'scaleX(-1)' : undefined }}
-      className="drop-shadow-[0_6px_8px_rgba(30,15,75,0.14)]"
       aria-hidden
     >
       <defs>
@@ -288,7 +288,7 @@ interface WorldBackdropProps {
   height: number;
 }
 
-export const WorldBackdrop: React.FC<WorldBackdropProps> = ({ worldIndex, top, height }) => {
+export const WorldBackdrop = React.memo<WorldBackdropProps>(({ worldIndex, top, height }) => {
   const pal = WORLD_PALETTES[worldIndex % WORLD_PALETTES.length];
   const landmarks = WORLD_LANDMARKS[worldIndex % WORLD_LANDMARKS.length];
   const pieces = PIECE_PROPS[worldIndex % PIECE_PROPS.length];
@@ -353,7 +353,7 @@ export const WorldBackdrop: React.FC<WorldBackdropProps> = ({ worldIndex, top, h
 
       {/* Parallax Cloud Layer — drifts subtly slower than foreground during scroll for 3D depth */}
       <div
-        className="absolute inset-0 will-change-transform"
+        className="absolute inset-0"
         style={{ transform: 'translate3d(0, calc(var(--map-scroll, 0px) * 0.035), 0)' }}
       >
         <div className="absolute -left-6 top-[6%] opacity-90">
@@ -388,7 +388,7 @@ export const WorldBackdrop: React.FC<WorldBackdropProps> = ({ worldIndex, top, h
       {pieces.map((p, idx) => (
         <div
           key={idx}
-          className="absolute opacity-80 drop-shadow-[0_6px_5px_rgba(24,12,68,0.26)]"
+          className="absolute opacity-80"
           style={{
             top: `${p.yPct}%`,
             [p.side]: 14,
@@ -427,7 +427,7 @@ export const WorldBackdrop: React.FC<WorldBackdropProps> = ({ worldIndex, top, h
       )}
     </div>
   );
-};
+});
 
 // Polybound World Crest Banner with faceted prism icon & swallowtail ribbons
 export const WorldRibbon: React.FC<{

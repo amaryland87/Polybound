@@ -3,38 +3,41 @@ import { Player, Piece, Point, GameState, ROCK } from './types';
 import { PLAYER_COLORS } from './constants';
 import {
   rotatePiece, flipPiece, normalizeShape, isValidMove, applyMove, createInitialState, finishGame,
-  canPlacePiece, getAnchors, hasPlaced, opponentOf, clampOrigin, originAround, pivotOf, ownedCells, isInCore, withScores,
-  explainInvalid, moveGain, bridgedSquares, findAllValidMoves, enclosureThreats, InvalidReason, placePiece,
+  getAnchors, hasPlaced, opponentOf, clampOrigin, originAround, pivotOf, ownedCells, isInCore, withScores,
+  explainInvalid, moveGain, bridgedSquares, analyzeTurnMoves, enclosureThreats, InvalidReason, placePiece,
 } from './utils/gameLogic';
-import { AIDifficulty, AIProfile, AI_PROFILES, getAIMove } from './utils/aiLogic';
-import { requestAIMove, requestReview } from './utils/aiClient';
-import { sfx, isMuted, setMuted, isMusicMuted, setMusicMuted, initAudioOnGesture } from './utils/sound';
+import { AIDifficulty, AIProfile, AI_PROFILES } from './utils/aiLogic';
+import { requestAIMove, requestReview, cancelReview } from './utils/aiClient';
+import {
+  sfx, isMuted, setMuted, isMusicMuted, setMusicMuted, isHapticsEnabled, setHapticsEnabled,
+  initAudioOnGesture, suspendAudioForBackground, resumeAudioFromBackground,
+} from './utils/sound';
 import {
   Mode, Prefs, SavedGame, loadGame, saveGame, loadPrefs, savePrefs, loadStats, recordResult,
   loadProgress, recordGame, RecordOutcome,
   markPuzzleSolved, completeTutorialLevel,
 } from './utils/storage';
-import { dailyChallenge, dateKey, currentStreak } from './utils/daily';
+import { dailyChallenge, dailyFirstPlayer, dateKey, currentStreak } from './utils/daily';
 import { themeById, skinById } from './utils/cosmetics';
-import { publicUrl } from './utils/native';
+import { publicUrl, onAppStateChange } from './utils/native';
 import { Miss, startingBoard, startingHand, replay } from './utils/review';
 import { LESSONS, Lesson, lessonState, applyLessonMove } from './utils/lessons';
 import { PUZZLES, puzzleMovesMade } from './utils/puzzles';
 import HintShop from './components/HintShop';
-import { hintBalance, spendHint } from './utils/hints';
+import { hintBalance, spendHint, addHints } from './utils/hints';
 import {
   BOOSTERS, BoosterId, BoosterInventory, loadBoosters, spendBooster, awardBoosters,
   leastHeldBooster, formatBoosterGrant, makePocketPiece, makeBridgePiece, canSpinToday,
 } from './utils/boosters';
 import SpinWheelModal from './components/SpinWheelModal';
-import { LivesSnapshot, livesState, spendLife } from './utils/lives';
+import { LivesSnapshot, livesState, spendLife, grantLife } from './utils/lives';
 import LivesModal from './components/LivesModal';
 import BoosterShop from './components/BoosterShop';
 import { GameCenterPlayer, initGameCenter, reportGameCenterAchievements, submitGameCenterScores } from './utils/gameCenter';
 import { initRevenueCat } from './utils/revenuecat';
 import { myWeek, weekLine } from './utils/weekly';
-import { achievementTitle, totalStars as sumStars } from './utils/achievements';
-import { getLevel, goalMet, goalProgress, goalText, GoalStatus, levelStars, LEVEL_COUNT, WORLDS } from './utils/levels';
+import { achievementTitle, achievementReward, totalStars as sumStars } from './utils/achievements';
+import { getLevel, goalMet, goalProgress, goalText, GoalStatus, levelStars, costsLifeOnFinish, LEVEL_COUNT, WORLDS } from './utils/levels';
 import LevelIntro from './components/LevelIntro';
 import AchievementsModal from './components/AchievementsModal';
 import WeeklyBoard from './components/WeeklyBoard';
@@ -52,7 +55,7 @@ import PauseModal from './components/PauseModal';
 
 // On touch screens the finger hides whatever is under it, so a dragged piece is held this far above it
 // The AI waits at least this long so its move doesn't appear instantly
-const AI_MIN_DELAY = 650;
+const AI_MIN_DELAY = 400;
 
 const formatTime = (seconds: number) => {
   const mins = Math.floor(seconds / 60);
@@ -64,11 +67,11 @@ const formatTime = (seconds: number) => {
 function invalidText(r: InvalidReason): string {
   switch (r.kind) {
     case 'offboard': return 'Off the board';
-    case 'occupied': return r.rock ? 'Blocked by a rock' : 'Those squares are taken';
-    case 'bridgeOwn': return "Bridges can't hop your own squares";
-    case 'ownEdge': return r.nearCore ? 'Side by side only when both squares are in the Core' : "Can't share a side with your own piece";
-    case 'homeRow': return 'First piece must touch your home row with a solid square';
-    case 'noCorner': return 'Must touch your solid squares corner to corner';
+    case 'occupied': return r.rock ? 'Blocked by a rock' : 'Squares are occupied';
+    case 'bridgeOwn': return "Bridges can't hop your squares";
+    case 'ownEdge': return r.nearCore ? 'Edges can only touch inside the Core' : "Can't share an edge with your piece";
+    case 'homeRow': return 'First piece must touch your home row';
+    case 'noCorner': return 'Must touch your pieces corner to corner';
   }
 }
 
@@ -100,7 +103,7 @@ const TILE: Record<string, [string, string, string]> = {
   white: ['#ffffff', '#dfe3ff', '#9ea6e3'],
 };
 
-// Sleek horizontal game control button so the board gets maximum vertical space
+// Sleek horizontal game control button sized for comfortable 44pt mobile touch targets
 const CtrlTile: React.FC<{
   onClick: () => void; icon: React.ReactNode; label: string; color: keyof typeof TILE; disabled?: boolean; wide?: boolean;
   pressed?: boolean; title?: string; badge?: React.ReactNode; pulse?: boolean; ariaLabel?: string;
@@ -110,7 +113,7 @@ const CtrlTile: React.FC<{
   return (
     <button onClick={onClick} disabled={disabled} title={title} aria-pressed={pressed} aria-label={ariaLabel}
       className={`ctrl-tile group relative ${wide ? 'flex-[1.25]' : 'flex-1'} min-w-0 disabled:opacity-40`}>
-      <span className={`relative w-full h-[38px] px-1.5 rounded-2xl flex items-center justify-center gap-1 transition-transform group-active:translate-y-[3px] ${pulse ? 'confirm-ready' : ''}`}
+      <span className={`relative w-full h-[44px] px-1.5 rounded-2xl flex items-center justify-center gap-1 transition-transform group-active:translate-y-[3px] ${pulse ? 'confirm-ready' : ''}`}
         style={{
           background: `linear-gradient(180deg, ${top}, ${bottom})`,
           boxShadow: `0 3.5px 0 ${edge}, inset 0 2px 0 rgba(255,255,255,0.55)`,
@@ -165,6 +168,14 @@ const App: React.FC = () => {
   const [daily, setDaily] = useState(() => dailyChallenge());
   const [muted, setMutedState] = useState(isMuted());
   const [musicMuted, setMusicMutedState] = useState(isMusicMuted());
+  const [hapticsOn, setHapticsOnState] = useState(isHapticsEnabled());
+  const toggleHaptics = useCallback(() => {
+    setHapticsOnState(prev => {
+      const next = !prev;
+      setHapticsEnabled(next);
+      return next;
+    });
+  }, []);
   useEffect(() => initAudioOnGesture(), []);
 
   // Settings of the game on screen (the menu selection can differ while a game is paused)
@@ -178,6 +189,7 @@ const App: React.FC = () => {
   const [misses, setMisses] = useState<Miss[] | null | 'loading'>(null);
   const [peek, setPeek] = useState(false);
   const [shakeKey, setShakeKey] = useState(0);
+  const [invalidShake, setInvalidShake] = useState(0);
   const [lessonDone, setLessonDone] = useState(false);
   // Lessons run either the tutorial or a puzzle
   const [track, setTrack] = useState<'tutorial' | 'puzzles'>('tutorial');
@@ -185,6 +197,7 @@ const App: React.FC = () => {
   const [boosters, setBoosters] = useState<BoosterInventory>(loadBoosters);
   const [usedBoosters, setUsedBoosters] = useState<BoosterId[]>([]);
   const [hammerMode, setHammerMode] = useState(false);
+  const [pendingBooster, setPendingBooster] = useState<BoosterId | null>(null);
   const [boosterReward, setBoosterReward] = useState<string | null>(null);
   const [showSpin, setShowSpin] = useState(false);
   const [canSpin, setCanSpin] = useState(() => canSpinToday());
@@ -193,6 +206,12 @@ const App: React.FC = () => {
   const [showBoosterShop, setShowBoosterShop] = useState(false);
   const [showShop, setShowShop] = useState(false);
   const [showWeekly, setShowWeekly] = useState(false);
+  const [appActive, setAppActive] = useState(true);
+  // Monotonic game generation ID to drop stale worker results and re-trigger rivalFirst rematches
+  const gameIdRef = useRef(0);
+  const [gameId, setGameId] = useState(0);
+  const submittedTurnRef = useRef<number | null>(null);
+  const [headStartBusy, setHeadStartBusy] = useState(false);
   const [gcPlayer, setGcPlayer] = useState<GameCenterPlayer | null>(null);
 
   // Authenticate Game Center (iOS) and configure RevenueCat tied to the player's Game Center ID
@@ -205,19 +224,23 @@ const App: React.FC = () => {
     });
     return () => { active = false; };
   }, []);
-  // Keep the 15-minute life regen countdown ticking while below 5 lives
+  // Keep the 15-minute life regen countdown ticking only while visible on the landing screen
   useEffect(() => {
-    if (lives.full) return;
+    if (lives.full || view !== 'landing' || !appActive) return;
     const id = window.setInterval(() => setLives(livesState()), 1000);
     return () => clearInterval(id);
-  }, [lives.full]);
-  useEffect(() => {
-    const refresh = () => {
-      if (document.visibilityState === 'visible') setLives(livesState());
-    };
-    document.addEventListener('visibilitychange', refresh);
-    return () => document.removeEventListener('visibilitychange', refresh);
-  }, []);
+  }, [lives.full, view, appActive]);
+  // Native Capacitor + Web visibility lifecycle: pause audio/clocks/saves on background, recover on resume
+  useEffect(() => onAppStateChange(active => {
+    setAppActive(active);
+    if (!active) {
+      persistRef.current();
+      suspendAudioForBackground();
+    } else {
+      resumeAudioFromBackground();
+      setLives(livesState());
+    }
+  }), []);
   // The in-app "Reduce motion" setting works through a class on <html>; the CSS also follows the device setting
   useEffect(() => {
     document.documentElement.classList.toggle('reduce-motion', prefs.reduceMotion);
@@ -235,7 +258,8 @@ const App: React.FC = () => {
   const [hoverCell, setHoverCell] = useState<Point | null>(null);
   // Pivot square of a piece set down on the board and awaiting confirmation
   const [placement, setPlacement] = useState<Point | null>(null);
-  const [trayDrag, setTrayDrag] = useState<{ piece: Piece; x: number; y: number; overBoard: boolean } | null>(null);
+  const [trayDragPiece, setTrayDragPiece] = useState<Piece | null>(null);
+  const trayDragGhostRef = useRef<HTMLDivElement>(null);
   const boardSvgRef = useRef<SVGSVGElement>(null);
   // The board takes whatever height is left once the bars and tray are laid out
   const boardAreaRef = useRef<HTMLDivElement>(null);
@@ -276,9 +300,9 @@ const App: React.FC = () => {
     : null;
   // The player at this screen, or null in pass-and-play where both players share it
   const localPlayer: Player | null = inLesson || vsAI ? 1 : isOnline ? (online.role === 'guest' ? 2 : 1) : null;
-  const isAITurn = vsAI && gameState.currentPlayer === 2 && !gameState.gameOver;
+  const isAITurn = vsAI && gameState.currentPlayer === 2 && !gameState.gameOver && !headStartBusy;
   const isRemoteTurn = isOnline && gameState.currentPlayer !== localPlayer && !gameState.gameOver;
-  const humanCanAct = view === 'game' && !gameState.gameOver && !isAITurn && !isRemoteTurn &&
+  const humanCanAct = view === 'game' && !gameState.gameOver && !isAITurn && !headStartBusy && !isRemoteTurn &&
     !(inLesson && lessonDone) && !puzzleFailed && !(isOnline && online.status !== 'playing');
   const currentPieces = gameState.currentPlayer === 1 ? gameState.player1Pieces : gameState.player2Pieces;
   const isFirstMove = !hasPlaced(gameState.placedHistory, gameState.currentPlayer);
@@ -317,11 +341,15 @@ const App: React.FC = () => {
     return gameState.placedHistory.filter(p => p.playerId === them && !p.instanceId.startsWith('lesson-')).slice(-3);
   }, [gameState.placedHistory, gameState.currentPlayer, gameState.gameOver, localPlayer]);
 
-  // How many placements the player to move has left, to warn before they run out and get skipped
-  const movesLeft = useMemo(() => {
-    if (!humanCanAct || inLesson || isFirstMove) return null;
-    return findAllValidMoves(gameState.currentPlayer, currentPieces, gameState.board, gameState.placedHistory).length;
-  }, [humanCanAct, inLesson, isFirstMove, gameState.currentPlayer, currentPieces, gameState.board, gameState.placedHistory]);
+  // Single-pass legal-move analysis: playable pieces + early-exiting low-move count (<= 3)
+  const turnAnalysis = useMemo(() => {
+    if (view !== 'game' || gameState.gameOver) return null;
+    return analyzeTurnMoves(gameState.board, currentPieces, gameState.currentPlayer, gameState.placedHistory);
+  }, [view, gameState.board, currentPieces, gameState.currentPlayer, gameState.gameOver, gameState.placedHistory]);
+
+  const movesLeft = humanCanAct && !inLesson && !isFirstMove && turnAnalysis ? turnAnalysis.movesLeft : null;
+  const playable = turnAnalysis ? turnAnalysis.playableIds : null;
+
   const currentMoveIsValid = !!(selectedPiece && previewOrigin && humanCanAct &&
     isValidMove(selectedPiece.shape, previewOrigin, gameState.currentPlayer, gameState.board, isFirstMove, bridged));
 
@@ -341,11 +369,6 @@ const App: React.FC = () => {
       ? enclosureThreats(gameState.board, gameState.placedHistory, gameState.surrounded) : null),
     [prefs, view, gameState.board, gameState.placedHistory, gameState.surrounded, gameState.gameOver]
   );
-
-  const playable = useMemo(() => {
-    if (view !== 'game' || gameState.gameOver) return null;
-    return new Set(currentPieces.filter(p => canPlacePiece(gameState.currentPlayer, p, gameState.board, gameState.placedHistory)).map(p => p.id));
-  }, [view, gameState.board, gameState.currentPlayer, gameState.gameOver, currentPieces, gameState.placedHistory]);
 
   const anchors = useMemo(
     () => (humanCanAct ? getAnchors(gameState.currentPlayer, gameState.board, gameState.placedHistory) : null),
@@ -368,6 +391,7 @@ const App: React.FC = () => {
     setHoverCell(null);
     setPlacement(null);
     setHammerMode(false);
+    setPendingBooster(null);
     setIsAIThinking(false);
     setToast(null);
     setEffects([]);
@@ -377,6 +401,7 @@ const App: React.FC = () => {
     setBoosterReward(null);
     setMisses(null);
     setPeek(false);
+    submittedTurnRef.current = null;
   };
 
   // Show a state without replaying sounds, toasts or stats for how it was reached
@@ -443,6 +468,9 @@ const App: React.FC = () => {
   const announceFirst = useRef(false);
 
   const beginOnlineGame = (timeLimit: number | null, first: Player) => {
+    cancelReview();
+    gameIdRef.current += 1;
+    setGameId(gameIdRef.current);
     setMode('Online');
     setLesson(null);
     resetUi();
@@ -551,11 +579,12 @@ const App: React.FC = () => {
 
   // ---- Turn handling ----
 
-  // AI turn handling. The search runs in a worker; stale answers (after undo or leaving) are dropped.
+  // AI turn handling. The search runs in a worker; stale answers (after undo, rematch or leaving) are dropped.
   useEffect(() => {
     if (view !== 'game' || !isAITurn) return;
     let cancelled = false;
     let timer = 0;
+    const capturedId = gameIdRef.current;
     const s = stateRef.current;
     const started = performance.now();
     setIsAIThinking(true);
@@ -563,8 +592,9 @@ const App: React.FC = () => {
       player: 2, pieces: s.player2Pieces, opponentPieces: s.player1Pieces, board: s.board, history: s.placedHistory,
       profile: aiProfile,
     }).then(move => {
-      if (cancelled) return;
+      if (cancelled || gameIdRef.current !== capturedId) return;
       timer = window.setTimeout(() => {
+        if (cancelled || gameIdRef.current !== capturedId) return;
         setGameState(prev => {
           if (prev.turn !== s.turn || prev.gameOver) return prev;
           return move ? applyMove(prev, move.piece, move.origin) : finishGame(prev, 'blocked');
@@ -577,23 +607,33 @@ const App: React.FC = () => {
       clearTimeout(timer);
       setIsAIThinking(false);
     };
-  }, [view, isAITurn, gameState.turn, mode]);
+  }, [view, isAITurn, gameState.turn, mode, gameId]);
 
   // Chess-clock countdown for the player to move (the AI's clock doesn't run).
-  // Online, each side only ends the game on its own clock; the other side hears about it.
+  // Uses wall-clock deltas so iOS timer throttling never causes drift, and pauses offline clocks on background.
   const clockOwner = isOnline ? localPlayer : null;
-  const clockPaused = isAIThinking || lessonDone || (isOnline && online.status !== 'playing') || (!isOnline && (showPause || showRules));
+  const clockPaused = isAIThinking || headStartBusy || lessonDone || (isOnline && online.status !== 'playing') || (!isOnline && (showPause || showRules || !appActive));
   useEffect(() => {
     if (view !== 'game' || gameState.gameOver || gameState.timeLimit === null || clockPaused) return;
+    let lastTick = Date.now();
     const interval = window.setInterval(() => {
+      const now = Date.now();
+      const elapsed = Math.floor((now - lastTick) / 1000);
+      if (elapsed <= 0) return;
+      lastTick += elapsed * 1000;
       setGameState(prev => {
         if (prev.gameOver) return prev;
-        const remaining = prev.timers[prev.currentPlayer] - 1;
-        const next = { ...prev, timers: { ...prev.timers, [prev.currentPlayer]: Math.max(0, remaining) } };
-        const mayEnd = clockOwner === null || prev.currentPlayer === clockOwner;
-        return remaining <= 0 && mayEnd ? finishGame(next, 'timeout', prev.currentPlayer) : next;
+        const before = prev.timers[prev.currentPlayer];
+        const remaining = before - elapsed;
+        const clamped = Math.max(0, remaining);
+        const isLocal = clockOwner === null || prev.currentPlayer === clockOwner;
+        if (isLocal && ((before > 30 && clamped <= 30) || (before > 10 && clamped <= 10 && clamped > 0))) {
+          sfx.timerWarn();
+        }
+        const next = { ...prev, timers: { ...prev.timers, [prev.currentPlayer]: clamped } };
+        return remaining <= 0 && isLocal ? finishGame(next, 'timeout', prev.currentPlayer) : next;
       });
-    }, 1000);
+    }, 500);
     return () => clearInterval(interval);
   }, [view, gameState.gameOver, gameState.timeLimit, clockPaused, clockOwner]);
 
@@ -608,7 +648,8 @@ const App: React.FC = () => {
     const newEffects: BoardEffect[] = [];
     const messages: string[] = [];
     if (placed && placed !== prev.lastPlacement) {
-      sfx.place(placed.playerId);
+      if (vsAI && placed.playerId === 2) sfx.aiMove();
+      else sfx.place(placed.playerId);
       const cells = ownedCells(placed, gameState.board);
       const gained = gameState.breakdown[placed.playerId].core - prev.breakdown[placed.playerId].core;
       if (gained > 0) {
@@ -680,12 +721,14 @@ const App: React.FC = () => {
         });
         setOutcome(rec);
         setProgress(rec.progress);
-        // Losing or missing the goal on a Saga level (2–100) costs 1 life
-        if (mode === 'Ladder' && level && level.index > 0 && (levelResult?.stars ?? 0) === 0) {
+        // Only defeat or resignation on Saga levels (2–100) costs 1 life; beating the rival keeps your life
+        if (mode === 'Ladder' && level && level.index > 0 && costsLifeOnFinish(w === localPlayer)) {
           setLives(spendLife());
         }
-        // Earn boosters from Boss clears, first-time 3-star clears, and Daily first wins
+        // Earn boosters from Boss clears, first-time 3-star clears, Daily first wins, and Achievements
         const grant: Partial<BoosterInventory> = {};
+        let bonusHints = 0;
+        let lifeGranted = false;
         if (mode === 'Ladder' && level) {
           if (level.boss && rec.ladderUp) {
             grant.undo = 1;
@@ -699,12 +742,31 @@ const App: React.FC = () => {
         } else if (mode === 'Daily' && rec.dailyFirstWin) {
           const pick = leastHeldBooster(loadBoosters());
           grant[pick] = 1;
+          setLives(grantLife(1));
+          lifeGranted = true;
         }
-        const rewardText = formatBoosterGrant(grant);
-        if (rewardText) {
+        for (const achId of rec.achieved) {
+          const r = achievementReward(achId);
+          if (!r) continue;
+          if (r.kind === 'hint') bonusHints += r.amount;
+          else if (r.kind === 'booster' && r.booster) {
+            grant[r.booster] = (grant[r.booster] ?? 0) + r.amount;
+          }
+        }
+        if (bonusHints > 0) {
+          addHints(bonusHints);
+          setHints(hintBalance());
+        }
+        const rewardParts: string[] = [];
+        const boosterText = formatBoosterGrant(grant);
+        if (boosterText) {
           setBoosters(awardBoosters(grant));
-          setBoosterReward(rewardText);
+          rewardParts.push(boosterText);
         }
+        if (bonusHints > 0) rewardParts.push(`+${bonusHints} AI ${bonusHints === 1 ? 'Hint' : 'Hints'}`);
+        if (lifeGranted) rewardParts.push('+1 ♥ Life');
+        const rewardText = rewardParts.join(' · ');
+        if (rewardText) setBoosterReward(rewardText);
         if (rec.unlocked.length || rec.achieved.length || rewardText) sfx.unlock();
         submitGameCenterScores({
           stars: sumStars(rec.progress),
@@ -715,8 +777,9 @@ const App: React.FC = () => {
         if (gameState.placedHistory.some(p => p.playerId === localPlayer)) {
           setMisses('loading');
           const turn = gameState.turn;
+          const capturedId = gameIdRef.current;
           requestReview(startingBoard(gameState.board), gameState.placedHistory, localPlayer, startingHand(gameState, localPlayer))
-            .then(m => { if (stateRef.current.turn === turn && stateRef.current.gameOver) setMisses(m); });
+            .then(m => { if (gameIdRef.current === capturedId && stateRef.current.turn === turn && stateRef.current.gameOver) setMisses(m); });
         }
       }
       setAnnouncement(`Game over. ${w === 'Draw' ? 'Draw' : `${playerName(w as Player)} ${w === localPlayer ? 'win' : 'wins'}`}, ${gameState.scores[1]} to ${gameState.scores[2]}.`);
@@ -761,15 +824,28 @@ const App: React.FC = () => {
           const pick = leastHeldBooster(loadBoosters());
           const grant: Partial<BoosterInventory> = { [pick]: 1 };
           setBoosters(awardBoosters(grant));
-          dailyBoosterText = formatBoosterGrant(grant);
+          setLives(grantLife(1));
+          dailyBoosterText = `${formatBoosterGrant(grant)} · +1 ♥`;
         }
+      }
+      if (unlocked.length) {
+        const achGrant: Partial<BoosterInventory> = {};
+        let achHints = 0;
+        for (const id of unlocked) {
+          const r = achievementReward(id);
+          if (!r) continue;
+          if (r.kind === 'hint') achHints += r.amount;
+          else if (r.kind === 'booster' && r.booster) achGrant[r.booster] = (achGrant[r.booster] ?? 0) + r.amount;
+        }
+        if (achHints > 0) { addHints(achHints); setHints(hintBalance()); }
+        if (formatBoosterGrant(achGrant)) setBoosters(awardBoosters(achGrant));
       }
       setProgress(latest);
       if (unlocked.length) {
-        window.setTimeout(() => sfx.unlock(), 200);
+        window.setTimeout(() => sfx.unlock(0), 200);
         showToast(`🏆 ${achievementTitle(unlocked[0])}`);
       } else if (dailyBoosterText) {
-        window.setTimeout(() => sfx.unlock(), 200);
+        window.setTimeout(() => sfx.unlock(0), 200);
         showToast(`🎁 ${dailyBoosterText}`);
       }
     } else if (lesson === LESSONS.length - 1) {
@@ -778,7 +854,17 @@ const App: React.FC = () => {
       tutorialLeveledUpRef.current = res.ladderUp;
       setProgress(res.progress);
       if (res.achieved.length) {
-        window.setTimeout(() => sfx.unlock(), 200);
+        const achGrant: Partial<BoosterInventory> = {};
+        let achHints = 0;
+        for (const id of res.achieved) {
+          const r = achievementReward(id);
+          if (!r) continue;
+          if (r.kind === 'hint') achHints += r.amount;
+          else if (r.kind === 'booster' && r.booster) achGrant[r.booster] = (achGrant[r.booster] ?? 0) + r.amount;
+        }
+        if (achHints > 0) { addHints(achHints); setHints(hintBalance()); }
+        if (formatBoosterGrant(achGrant)) setBoosters(awardBoosters(achGrant));
+        window.setTimeout(() => sfx.unlock(0), 200);
         showToast(`🏆 ${achievementTitle(res.achieved[0])}`);
       }
     }
@@ -792,13 +878,19 @@ const App: React.FC = () => {
     }
   }, [puzzleFailed]);
 
-  // A new turn invalidates the current selection
+  // A new turn clears board staging/resign state while preserving a piece pre-selected during AI turn
   useEffect(() => {
-    setSelectedPiece(null);
+    setSelectedPiece(prev => {
+      if (!prev) return null;
+      const hand = gameState.currentPlayer === 1 ? gameState.player1Pieces : gameState.player2Pieces;
+      return hand.some(p => p.id === prev.id) ? prev : null;
+    });
     setHoverCell(null);
     setPlacement(null);
     setConfirmResign(false);
-  }, [gameState.turn, gameState.currentPlayer]);
+    setPendingBooster(null);
+    submittedTurnRef.current = null;
+  }, [gameState.turn, gameState.currentPlayer, gameState.player1Pieces, gameState.player2Pieces]);
 
   // Tell screen reader users where a staged piece is and whether it fits
   useEffect(() => {
@@ -811,16 +903,16 @@ const App: React.FC = () => {
   // ---- Player actions ----
 
   const handleRotate = useCallback(() => {
-    if (!selectedPiece || !humanCanAct) return;
+    if (!selectedPiece || (!humanCanAct && !isAITurn)) return;
     sfx.rotate();
     setSelectedPiece({ ...selectedPiece, shape: normalizeShape(rotatePiece(selectedPiece.shape)) });
-  }, [selectedPiece, humanCanAct]);
+  }, [selectedPiece, humanCanAct, isAITurn]);
 
   const handleFlip = useCallback(() => {
-    if (!selectedPiece || !humanCanAct) return;
+    if (!selectedPiece || (!humanCanAct && !isAITurn)) return;
     sfx.rotate();
     setSelectedPiece({ ...selectedPiece, shape: normalizeShape(flipPiece(selectedPiece.shape)) });
-  }, [selectedPiece, humanCanAct]);
+  }, [selectedPiece, humanCanAct, isAITurn]);
 
   const deselect = useCallback(() => {
     setSelectedPiece(null);
@@ -840,6 +932,7 @@ const App: React.FC = () => {
       setShowShop(true);
       return;
     }
+    const capturedId = gameIdRef.current;
     const s = stateRef.current;
     const me = s.currentPlayer;
     setHintBusy(true);
@@ -848,8 +941,8 @@ const App: React.FC = () => {
       board: s.board, history: s.placedHistory, profile: { ...AI_PROFILES.Hard, noise: 0 },
     }).then(move => {
       setHintBusy(false);
-      // Ignore an answer that arrives after the turn moved on
-      if (!move || stateRef.current.turn !== s.turn) return;
+      // Ignore an answer that arrives after the game changed or the turn moved on
+      if (!move || gameIdRef.current !== capturedId || stateRef.current.turn !== s.turn) return;
       spendHint();
       setHints(hintBalance());
       const shape = normalizeShape(move.piece.shape);
@@ -860,6 +953,17 @@ const App: React.FC = () => {
       setAnnouncement('AI hint placed on the board. Confirm to play it, or move it.');
     });
   };
+
+  // Free Undo is available in Local 1v1 (PvP) and casual Quick Match (Easy / Medium)
+  const freeUndoAllowed = !inLesson && !isOnline && (mode === 'PvP' || mode === 'Easy' || mode === 'Medium') && !gameState.gameOver;
+  const handleFreeUndo = useCallback(() => {
+    if (!freeUndoAllowed || !humanCanAct || undoStack.length === 0) return;
+    const snapshot = undoStack[undoStack.length - 1];
+    setUndoStack(prev => prev.slice(0, -1));
+    setGameState(prev => ({ ...snapshot, timers: prev.timers }));
+    sfx.undo();
+    showToast('Last move undone');
+  }, [freeUndoAllowed, humanCanAct, undoStack, showToast]);
 
   // Saga-level boosters (Rock Breaker, Pocket 1×1, Bonus Bridge) — Saga campaign only, 1 of each per level
   const boostersAllowed = !inLesson && mode === 'Ladder' && !gameState.gameOver;
@@ -876,6 +980,7 @@ const App: React.FC = () => {
       return;
     }
     if (id === 'undo') {
+      setPendingBooster(null);
       if (undoStack.length === 0) {
         showToast('No move to undo yet');
         return;
@@ -894,21 +999,30 @@ const App: React.FC = () => {
       return;
     }
     if (id === 'hammer') {
+      setPendingBooster(null);
       if (!hasRocks) {
         showToast('No rocks left on this board');
         return;
       }
-      sfx.tap();
+      sfx.booster();
       deselect();
       setHammerMode(m => !m);
       return;
     }
+    // Require a quick second tap to confirm spending Pocket / Bridge so curious mobile taps don't waste boosters
+    if (pendingBooster !== id) {
+      sfx.tap();
+      setHammerMode(false);
+      setPendingBooster(id);
+      showToast(id === 'pocket' ? 'Tap +1×1 again to add Pocket 1×1' : 'Tap Bridge again to add Bonus Bridge');
+      return;
+    }
+    setPendingBooster(null);
     const nextInv = spendBooster(id);
     if (!nextInv) return;
     setBoosters(nextInv);
     setUsedBoosters(u => [...u, id]);
     setHammerMode(false);
-    setUndoStack([]);
     const bonus = id === 'pocket' ? makePocketPiece() : makeBridgePiece();
     setGameState(prev => withScores({
       ...prev,
@@ -916,13 +1030,13 @@ const App: React.FC = () => {
     }));
     setSelectedPiece(bonus);
     setPlacement(null);
-    sfx.unlock();
+    sfx.unlock(0);
     showToast(id === 'pocket' ? 'Pocket 1×1 added to your hand!' : 'Bonus Bridge added to your hand!');
   };
 
-  const handleSmashRock = (cell: Point) => {
+  const handleSmashRock = useCallback((cell: Point) => {
     if (!hammerMode || !boostersAllowed || !humanCanAct) return;
-    if (gameState.board[cell.y]?.[cell.x] !== ROCK) return;
+    if (stateRef.current.board[cell.y]?.[cell.x] !== ROCK) return;
     const nextInv = spendBooster('hammer');
     if (!nextInv) {
       setHammerMode(false);
@@ -943,25 +1057,28 @@ const App: React.FC = () => {
     setEffects(list => [...list, { key: k, kind: 'enclose', text: '💥', color: '#ffd23f', cells: [cell] }]);
     window.setTimeout(() => setEffects(list => list.filter(e => e.key !== k)), 1400);
     showToast('Rock smashed!');
-  };
+  }, [hammerMode, boostersAllowed, humanCanAct, showToast]);
 
-  // Tapping a tray piece picks it up; tapping it again rotates it
-  const handleSelect = (piece: Piece) => {
-    if (!humanCanAct || performance.now() < suppressTrayClickUntil.current) return;
-    if (hammerMode) setHammerMode(false);
-    if (selectedPiece?.id === piece.id) {
-      handleRotate();
-      return;
-    }
-    sfx.select();
-    setSelectedPiece({ ...piece, shape: normalizeShape(piece.shape) });
+  // Tapping a tray piece picks it up (including pre-selecting during AI turn); tapping it again rotates it
+  const handleSelect = useCallback((piece: Piece) => {
+    if ((!humanCanAct && !isAITurn) || performance.now() < suppressTrayClickUntil.current) return;
+    setHammerMode(false);
+    setPendingBooster(null);
+    setSelectedPiece(prev => {
+      if (prev?.id === piece.id) {
+        sfx.rotate();
+        return { ...prev, shape: normalizeShape(rotatePiece(prev.shape)) };
+      }
+      sfx.select();
+      return { ...piece, shape: normalizeShape(piece.shape) };
+    });
     setPlacement(null);
-    setAnnouncement(`${piece.size}-square piece selected. Use the arrow keys to move it onto the board.`);
-  };
+    setAnnouncement(`${piece.size}-square piece selected.`);
+  }, [humanCanAct, isAITurn]);
 
-  // Drag a piece out of the tray and drop it on the board
-  const handleTrayPointerDown = (piece: Piece, e: React.PointerEvent) => {
-    if (!humanCanAct || e.button !== 0) return;
+  // Drag a piece out of the tray and drop it on the board without 60–120Hz React state churn
+  const handleTrayPointerDown = useCallback((piece: Piece, e: React.PointerEvent) => {
+    if ((!humanCanAct && !isAITurn) || e.button !== 0) return;
     const { pointerId, clientX: startX, clientY: startY } = e;
     const touch = e.pointerType !== 'mouse';
     const lift = touch ? TOUCH_LIFT : 0;
@@ -970,6 +1087,14 @@ const App: React.FC = () => {
     const startScroll = tray?.scrollLeft ?? 0;
     let dragging = false;
     let scrolling = false;
+    let lastCellKey = '';
+
+    const updateGhost = (x: number, y: number, overBoard: boolean) => {
+      const el = trayDragGhostRef.current;
+      if (!el) return;
+      el.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%)`;
+      el.style.opacity = overBoard ? '0' : '1';
+    };
 
     const onMove = (ev: PointerEvent) => {
       if (ev.pointerId !== pointerId) return;
@@ -986,15 +1111,24 @@ const App: React.FC = () => {
           suppressTrayClickUntil.current = performance.now() + 300;
           return;
         }
+        // Only allow board dragging on the player's own turn (scrolling works anytime)
+        if (!humanCanAct) return;
         dragging = true;
         sfx.select();
+        setPendingBooster(null);
         setSelectedPiece(dragPiece);
         setHoverCell(null);
+        setTrayDragPiece(dragPiece);
       }
       const y = applyTouchLift(boardSvgRef.current, ev.clientY, lift);
       const cell = cellFromPoint(boardSvgRef.current, ev.clientX, y);
-      setPlacement(cell);
-      setTrayDrag({ piece: dragPiece, x: ev.clientX, y, overBoard: !!cell });
+      updateGhost(ev.clientX, y, !!cell);
+      const key = cell ? `${cell.x},${cell.y}` : '';
+      if (key !== lastCellKey) {
+        lastCellKey = key;
+        if (cell) sfx.snap();
+        setPlacement(cell);
+      }
     };
     const onEnd = (ev: PointerEvent) => {
       if (ev.pointerId !== pointerId) return;
@@ -1004,36 +1138,40 @@ const App: React.FC = () => {
       if (scrolling) suppressTrayClickUntil.current = performance.now() + 300;
       if (!dragging) return;
       suppressTrayClickUntil.current = performance.now() + 300;
-      setTrayDrag(null);
+      setTrayDragPiece(null);
       // A drop on the board leaves the piece staged there; anywhere else it stays in hand
       if (ev.type === 'pointercancel') setPlacement(null);
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onEnd);
     window.addEventListener('pointercancel', onEnd);
-  };
+  }, [humanCanAct, isAITurn, selectedPiece]);
 
   const confirmPlacement = useCallback(() => {
     if (!selectedPiece || !placement || !previewOrigin || !humanCanAct) return;
     if (!currentMoveIsValid) {
       sfx.invalid();
+      setInvalidShake(k => k + 1);
       return;
     }
+    const expectedTurn = stateRef.current.turn;
+    if (submittedTurnRef.current === expectedTurn) return;
+    submittedTurnRef.current = expectedTurn;
     if (inLesson) {
-      setGameState(prev => applyLessonMove(prev, selectedPiece, previewOrigin));
+      setGameState(prev => (prev.turn === expectedTurn ? applyLessonMove(prev, selectedPiece, previewOrigin) : prev));
     } else {
       if (isOnline) {
         linkRef.current?.send({
-          t: 'move', turn: gameState.turn, pieceId: selectedPiece.id, shape: selectedPiece.shape, origin: previewOrigin,
-          clock: gameState.timers[gameState.currentPlayer],
+          t: 'move', turn: expectedTurn, pieceId: selectedPiece.id, shape: selectedPiece.shape, origin: previewOrigin,
+          clock: stateRef.current.timers[stateRef.current.currentPlayer],
         });
       } else {
-        setUndoStack(stack => [...stack, gameState]);
+        setUndoStack(stack => [...stack, stateRef.current]);
       }
-      setGameState(prev => applyMove(prev, selectedPiece, previewOrigin));
+      setGameState(prev => (prev.turn === expectedTurn ? applyMove(prev, selectedPiece, previewOrigin) : prev));
     }
     deselect();
-  }, [selectedPiece, placement, previewOrigin, humanCanAct, currentMoveIsValid, gameState, deselect, inLesson, isOnline]);
+  }, [selectedPiece, placement, previewOrigin, humanCanAct, currentMoveIsValid, deselect, inLesson, isOnline]);
 
   const nudge = useCallback((dx: number, dy: number) => {
     if (!selectedPiece || !humanCanAct) return;
@@ -1075,6 +1213,7 @@ const App: React.FC = () => {
       else if (key === 'f') handleFlip();
       else if (key === 'escape') {
         if (hammerMode) setHammerMode(false);
+        else if (pendingBooster) setPendingBooster(null);
         else if (placement) setPlacement(null);
         else deselect();
       }
@@ -1088,7 +1227,7 @@ const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [view, showRules, showPause, handleRotate, handleFlip, placement, selectedPiece, deselect, confirmPlacement, nudge, toggleHints, hammerMode]);
+  }, [view, showRules, showPause, handleRotate, handleFlip, placement, selectedPiece, deselect, confirmPlacement, nudge, toggleHints, hammerMode, pendingBooster]);
 
   // ---- Starting and leaving games ----
 
@@ -1101,41 +1240,63 @@ const App: React.FC = () => {
         return;
       }
     }
+    cancelReview();
+    gameIdRef.current += 1;
+    const capturedId = gameIdRef.current;
+    setGameId(capturedId);
     const challenge = gameMode === 'Daily' ? dailyChallenge(opts.day ?? dateKey()) : null;
-    // The ladder and the daily challenge are untimed
-    const first = coinFlip();
+    // Daily uses a deterministic first player so everyone shares identical opening conditions
+    const first: Player = challenge ? dailyFirstPlayer(challenge.key) : coinFlip();
     saveGame(null);
     setSaved(null);
     setMode(gameMode);
     setLesson(null);
     setUsedBoosters([]);
+    setHeadStartBusy(false);
     if (gameMode === 'Ladder') setLadderRung(opts.rung ?? 0);
     setDailyKey(challenge?.key ?? null);
     resetUi();
     if (gameMode === 'Ladder') {
       const l = getLevel(opts.rung ?? 0);
       const opener: Player = l.rivalFirst ? 2 : 1;
-      let s = createInitialState(l.timeLimit, opener, l.rocks, { size: l.size, pieces: l.hand, pieces2: l.rivalHand });
-      // Head start: the rival puts pieces down before the game begins
-      for (let k = 0; k < l.headStart; k++) {
-        const m = getAIMove(2, s.player2Pieces, s.player1Pieces, s.board, s.placedHistory, l.profile);
-        if (!m) break;
-        s = placePiece({ ...s, currentPlayer: 2 }, m.piece, m.origin);
+      const initial = createInitialState(l.timeLimit, opener, l.rocks, { size: l.size, pieces: l.hand, pieces2: l.rivalHand });
+      loadState({ ...initial, currentPlayer: opener, lastPlacement: null });
+      if (l.headStart > 0) {
+        // Compute head-start placements off the main thread in the AI worker
+        setHeadStartBusy(true);
+        (async () => {
+          let s = initial;
+          for (let k = 0; k < l.headStart; k++) {
+            const m = await requestAIMove({
+              player: 2, pieces: s.player2Pieces, opponentPieces: s.player1Pieces,
+              board: s.board, history: s.placedHistory, profile: l.profile,
+            });
+            if (gameIdRef.current !== capturedId) return;
+            if (!m) break;
+            s = placePiece({ ...s, currentPlayer: 2 }, m.piece, m.origin);
+          }
+          if (gameIdRef.current !== capturedId) return;
+          loadState({ ...s, currentPlayer: opener, lastPlacement: null });
+          setHeadStartBusy(false);
+        })();
       }
-      loadState({ ...s, currentPlayer: opener, lastPlacement: null });
     } else {
       loadState(createInitialState(challenge ? null : timeLimit, first, challenge?.rocks ?? [],
         challenge ? { size: challenge.size, pieces: challenge.pieces } : {}));
     }
-    announceFirst.current = true;
+    announceFirst.current = !challenge;
     setUndoStack([]);
     setView('game');
   };
 
   const resumeGame = () => {
     if (!saved) return;
+    cancelReview();
+    gameIdRef.current += 1;
+    setGameId(gameIdRef.current);
     setMode(saved.mode);
     setLesson(null);
+    setHeadStartBusy(false);
     setUsedBoosters(saved.usedBoosters ?? []);
     if (saved.ladder !== undefined) setLadderRung(saved.ladder);
     setDailyKey(saved.daily ?? null);
@@ -1146,9 +1307,13 @@ const App: React.FC = () => {
   };
 
   const startLesson = (index: number, which: 'tutorial' | 'puzzles' = 'tutorial') => {
+    cancelReview();
+    gameIdRef.current += 1;
+    setGameId(gameIdRef.current);
     setTrack(which);
     setLesson(index);
     setLessonDone(false);
+    setHeadStartBusy(false);
     resetUi();
     loadState(lessonState((which === 'puzzles' ? PUZZLES : LESSONS)[index]));
     setUndoStack([]);
@@ -1173,6 +1338,10 @@ const App: React.FC = () => {
   };
 
   const goToMenu = () => {
+    cancelReview();
+    gameIdRef.current += 1;
+    setGameId(gameIdRef.current);
+    setHeadStartBusy(false);
     persistRef.current();
     if (isOnline) {
       closeLink();
@@ -1200,6 +1369,15 @@ const App: React.FC = () => {
       setRematchAsked(true);
     }
   };
+
+  const boardTheme = useMemo(() => themeById(prefs.theme), [prefs.theme]);
+  const skinId = useMemo(() => skinById(prefs.skin).id, [prefs.skin]);
+  const trayPlayer = localPlayer ?? gameState.currentPlayer;
+  const trayPieces = localPlayer ? (localPlayer === 1 ? gameState.player1Pieces : gameState.player2Pieces) : currentPieces;
+  const trayPiecesWithSelected = useMemo(
+    () => trayPieces.map(p => (p.id === selectedPiece?.id && (humanCanAct || isAITurn) ? selectedPiece : p)),
+    [trayPieces, selectedPiece, humanCanAct, isAITurn]
+  );
 
   const background = (
     <div className="app-bg fixed inset-0 -z-10 overflow-hidden pointer-events-none" aria-hidden>
@@ -1268,6 +1446,7 @@ const App: React.FC = () => {
             onClaimed={inv => {
               setBoosters(inv);
               setHints(hintBalance());
+              setLives(grantLife(1));
               setCanSpin(false);
             }}
             onClose={() => setShowSpin(false)}
@@ -1284,6 +1463,7 @@ const App: React.FC = () => {
         {showSettings && (
           <SettingsModal
             sound={!muted} onSound={on => { setMuted(!on); setMutedState(!on); }}
+            hapticsOn={hapticsOn} onToggleHaptics={toggleHaptics}
             music={!musicMuted} onMusic={on => { setMusicMuted(!on); setMusicMutedState(!on); }}
             hints={prefs.showHints} onHints={on => updatePrefs({ showHints: on })}
             calm={prefs.reduceMotion} onCalm={on => updatePrefs({ reduceMotion: on })}
@@ -1372,7 +1552,10 @@ const App: React.FC = () => {
             : <span className="w-3 h-3 rounded-full border-[3px] border-white/85" />}
         </span>
         <div className="flex-1 min-w-0" aria-hidden>
-          <div className="text-[10px] sm:text-[11px] font-extrabold text-slate-300 truncate leading-tight">{playerName(p)}</div>
+          <div className={`flex items-center gap-1 text-[10px] sm:text-[11px] font-extrabold text-slate-300 leading-tight ${p === 2 ? 'justify-end' : ''}`}>
+            <span className="truncate">{playerName(p)}</span>
+            <span className="shrink-0 text-[9.5px] text-white/75 bg-white/10 px-1 rounded">{pieces.length}◼</span>
+          </div>
           <span key={gameState.scores[p]} className="score-pop inline-block font-display text-[22px] sm:text-[26px] leading-none text-white txt-pop">{gameState.scores[p]}</span>
         </div>
         {gameState.timeLimit !== null && (
@@ -1388,8 +1571,8 @@ const App: React.FC = () => {
     ? 'Game over'
     : inLesson && lessonDone
       ? 'Lesson complete'
-      : isAITurn
-        ? 'AI is thinking…'
+      : isAITurn || headStartBusy
+        ? 'AI is thinking… (browse or pre-select pieces)'
         : isRemoteTurn
           ? opponentLeft ? 'Opponent disconnected' : 'Opponent’s turn'
           : !selectedPiece
@@ -1402,10 +1585,6 @@ const App: React.FC = () => {
                 ? 'Touch your home row'
                 : 'Connect corner to corner';
 
-  const ctrlBtn = 'btn3d flex-1 min-w-0 py-2 short:py-1.5 rounded-2xl flex flex-col items-center justify-center gap-0.5';
-  const ctrlLabel = 'font-display text-[12px] leading-none';
-  const trayPlayer = localPlayer ?? gameState.currentPlayer;
-  const trayPieces = localPlayer ? (localPlayer === 1 ? gameState.player1Pieces : gameState.player2Pieces) : currentPieces;
   const currentLesson = lesson !== null ? trackList[lesson] : null;
 
   return (
@@ -1417,7 +1596,7 @@ const App: React.FC = () => {
           <div className="absolute inset-0 bg-pattern opacity-30" />
         </div>
       ) : background}
-      <div className="game-hud w-[calc(100%+12px)] -mx-1.5 -mt-2 lg:-mt-4 px-2.5 pt-2.5 pb-2 flex flex-col items-center shrink-0 rounded-b-[22px]">
+      <div className="game-hud w-[calc(100%+12px)] -mx-1.5 -mt-2 lg:-mt-4 px-2.5 pb-2 flex flex-col items-center shrink-0 rounded-b-[22px]">
       <div className="w-full max-w-[560px] flex items-center gap-2 shrink-0 pt-0.5">
         {renderScoreCard(1)}
         <span className="hidden sm:inline font-display text-lg text-[#ffd23f] txt-pop" aria-hidden>VS</span>
@@ -1430,7 +1609,7 @@ const App: React.FC = () => {
       {!inLesson && (() => {
         const c1 = gameState.breakdown[1].core, c2 = gameState.breakdown[2].core;
         return (
-          <div className="w-full max-w-[560px] mt-1.5 flex items-center gap-1.5 shrink-0 font-display text-[12px]"
+          <div className={`w-full max-w-[560px] ${gameState.timeLimit !== null ? 'mt-3' : 'mt-1.5'} flex items-center gap-1.5 shrink-0 font-display text-[12px]`}
             role="img" aria-label={`Core: ${playerName(1)} ${c1} squares, ${playerName(2)} ${c2} squares, out of 16`}>
             <span className="w-4 text-right text-white txt-pop" aria-hidden>{c1}</span>
             <div className="well flex-1 flex gap-[2px] h-[10px] p-[2px] rounded-full" aria-hidden>
@@ -1456,7 +1635,7 @@ const App: React.FC = () => {
         const met = progress ? progress[0] >= progress[1] : false;
         return (
           <div className="w-full max-w-[560px] mt-1.5 flex items-center gap-1.5 font-display text-[11px] text-white" aria-live="polite">
-            <span className="px-2 py-0.5 rounded-full shrink-0" style={{ background: `linear-gradient(180deg, ${WORLDS[level.world].sky[0]}, ${WORLDS[level.world].sky[1]})`, boxShadow: '0 0 0 1.5px rgba(255,255,255,0.8)' }}>
+            <span className="px-2 py-0.5 rounded-full shrink-0 txt-pop" style={{ background: `linear-gradient(180deg, rgba(16,8,54,0.35), rgba(16,8,54,0.45)), linear-gradient(180deg, ${WORLDS[level.world].sky[0]}, ${WORLDS[level.world].sky[1]})`, boxShadow: '0 0 0 1.5px rgba(255,255,255,0.85)' }}>
               {level.boss ? 'BOSS ' : ''}LVL {level.number}
             </span>
             {level.goal && progress ? (
@@ -1535,8 +1714,9 @@ const App: React.FC = () => {
             threats={threats}
             effects={effects}
             shakeKey={shakeKey}
-            theme={themeById(prefs.theme)}
-            skin={skinById(prefs.skin).id}
+            invalidShake={invalidShake}
+            theme={boardTheme}
+            skin={skinId}
             interactive={humanCanAct && !hammerMode}
             svgRef={boardSvgRef}
             onHover={setHoverCell}
@@ -1549,15 +1729,15 @@ const App: React.FC = () => {
           {hammerMode && (
             <div role="status" className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3.5 py-1.5 rounded-full font-display text-[13px] whitespace-nowrap text-[#5a2b00] bg-gradient-to-b from-[#ffe27a] to-[#ffb800] shadow-[0_3px_0_#a86a00,0_8px_18px_rgba(20,8,70,0.35)] border-2 border-white pop-in">
               <span>🔨 Tap any rock to smash it</span>
-              <button onClick={() => setHammerMode(false)} className="px-2 py-0.5 rounded-full bg-white/85 text-[#3b2fae] text-[11px] hover:bg-white">
+              <button onClick={() => setHammerMode(false)} className="px-3 py-1.5 rounded-full bg-white/90 text-[#3b2fae] text-[12px] leading-none hover:bg-white">
                 Cancel
               </button>
             </div>
           )}
 
           {movesLeft !== null && movesLeft > 0 && movesLeft <= 3 && !toast && !hammerMode && (
-            <div role="status" className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 px-3 py-1 rounded-full font-display text-[13px] whitespace-nowrap text-[#4a2a00] bg-gradient-to-b from-[#ffe27a] to-[#ffb800] shadow-[0_3px_0_#a86a00] fade-in">
-              ⚠ Only {movesLeft} {movesLeft === 1 ? 'move' : 'moves'} left, then your turns are skipped
+            <div role="status" className="absolute top-3 left-1/2 -translate-x-1/2 z-30 px-3 py-1 rounded-full font-display text-[13px] whitespace-nowrap text-[#4a2a00] bg-gradient-to-b from-[#ffe27a] to-[#ffb800] shadow-[0_3px_0_#a86a00] fade-in">
+              ⚠ Only {movesLeft} {movesLeft === 1 ? 'move' : 'moves'} left
             </div>
           )}
 
@@ -1567,7 +1747,7 @@ const App: React.FC = () => {
             </div>
           )}
 
-          {isAIThinking && !toast && (
+          {(isAIThinking || headStartBusy) && !toast && (
             <div className="panel absolute top-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full flex items-center gap-2 z-30 fade-in">
               <span className="thinking-dot" /><span className="thinking-dot" style={{ animationDelay: '0.15s' }} /><span className="thinking-dot" style={{ animationDelay: '0.3s' }} />
               <span className="font-display text-[14px] text-white ml-1 txt-soft">Thinking…</span>
@@ -1579,7 +1759,7 @@ const App: React.FC = () => {
 
       <div className="game-sheet w-[calc(100%+12px)] -mx-1.5 px-2.5 pt-2 flex flex-col items-center shrink-0 rounded-t-[22px] z-40">
       <div className="w-full max-w-[560px] flex flex-col gap-2 shrink-0">
-        <div className="flex justify-center items-center gap-1.5 w-full h-[38px]">
+        <div className="flex justify-center items-center gap-1.5 w-full h-[44px]">
           {selectedPiece && humanCanAct ? (
             <>
               <CtrlTile onClick={handleRotate} color="blue" icon={<Svg className="h-5 w-5">{Icon.rotate}</Svg>} label="Rotate" title="Rotate (R / right-click / tap the piece)" />
@@ -1596,7 +1776,7 @@ const App: React.FC = () => {
               {BOOSTERS.map(b => {
                 const used = usedBoosters.includes(b.id);
                 const count = boosters[b.id];
-                const active = b.id === 'hammer' && hammerMode;
+                const active = (b.id === 'hammer' && hammerMode) || pendingBooster === b.id;
                 const unavailable =
                   (b.id === 'hammer' && !hasRocks) ||
                   (b.id === 'undo' && undoStack.length === 0);
@@ -1612,16 +1792,16 @@ const App: React.FC = () => {
                     className="ctrl-tile group relative flex-1 min-w-0 disabled:opacity-40"
                   >
                     <span
-                      className={`relative w-full h-[38px] px-1.5 rounded-2xl flex items-center justify-center gap-1 transition-transform group-active:translate-y-[3px] ${active ? 'ring-2 ring-white' : ''}`}
+                      className={`relative w-full h-[44px] px-1 rounded-2xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 transition-transform group-active:translate-y-[3px] ${active ? 'ring-2 ring-white' : ''}`}
                       style={{
                         background: `linear-gradient(180deg, ${b.colors[0]}, ${b.colors[1]})`,
                         boxShadow: `0 3.5px 0 ${b.colors[2]}, inset 0 2px 0 rgba(255,255,255,0.55)`,
                         color: 'white',
                       }}
                     >
-                      <span className="text-[15px] leading-none shrink-0" aria-hidden>{b.icon}</span>
-                      <span className="hidden sm:inline font-display text-[11.5px] leading-none whitespace-nowrap" style={{ textShadow: '0 1.5px 0 rgba(0,0,0,0.22)' }}>
-                        {active ? 'Cancel' : b.short}
+                      <span className="text-[14px] sm:text-[15px] leading-none shrink-0" aria-hidden>{b.icon}</span>
+                      <span className="font-display text-[9.5px] sm:text-[11.5px] leading-none whitespace-nowrap" style={{ textShadow: '0 1.5px 0 rgba(0,0,0,0.22)' }}>
+                        {b.id === 'hammer' && hammerMode ? 'Cancel' : pendingBooster === b.id ? 'Confirm' : b.short}
                       </span>
                       <span
                         className={`absolute -top-1.5 -right-1 min-w-[18px] h-[18px] px-1 rounded-full font-display text-[10.5px] leading-[18px] text-center ${
@@ -1644,7 +1824,7 @@ const App: React.FC = () => {
                 className="ctrl-tile group relative flex-1 min-w-0 disabled:opacity-40"
               >
                 <span
-                  className="relative w-full h-[38px] px-1.5 rounded-2xl flex items-center justify-center gap-1 transition-transform group-active:translate-y-[3px]"
+                  className="relative w-full h-[44px] px-1 rounded-2xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 transition-transform group-active:translate-y-[3px]"
                   style={{
                     background: 'linear-gradient(180deg, #a6f07a, #36b04f)',
                     boxShadow: '0 3.5px 0 #1c6e30, inset 0 2px 0 rgba(255,255,255,0.55)',
@@ -1652,8 +1832,8 @@ const App: React.FC = () => {
                   }}
                 >
                   <Svg className="h-4 w-4 shrink-0">{Icon.spark}</Svg>
-                  <span className="hidden sm:inline font-display text-[11.5px] leading-none whitespace-nowrap" style={{ textShadow: '0 1.5px 0 rgba(0,0,0,0.22)' }}>
-                    {hintBusy ? '…' : 'Ask AI'}
+                  <span className="font-display text-[9.5px] sm:text-[11.5px] leading-none whitespace-nowrap" style={{ textShadow: '0 1.5px 0 rgba(0,0,0,0.22)' }}>
+                    {hintBusy ? '…' : 'Hint'}
                   </span>
                   <span
                     className={`absolute -top-1.5 -right-1 min-w-[18px] h-[18px] px-1 rounded-full font-display text-[10.5px] leading-[18px] text-center ${hints.total ? 'bg-[#ffbe0b] text-[#6e3b00]' : 'bg-white text-[#5b4fd6]'}`}
@@ -1666,14 +1846,20 @@ const App: React.FC = () => {
               </button>
             </>
           ) : hintsAllowed ? (
-            <CtrlTile onClick={askHint} disabled={!humanCanAct || hintBusy || gameState.gameOver} color="purple"
-              icon={<Svg className="h-5 w-5">{Icon.spark}</Svg>} label={hintBusy ? 'Thinking' : 'Ask AI'}
-              title="Ask the AI for its best move (one free a day)" ariaLabel={`Ask AI for a hint, ${hints.total} left`}
-              badge={
-                <span className={`absolute -top-1.5 -right-1 min-w-[18px] h-[18px] px-1 rounded-full font-display text-[11px] leading-[18px] text-center ${hints.total ? 'bg-[#ffbe0b] text-[#6e3b00]' : 'bg-white text-[#5b4fd6]'}`} aria-hidden>
-                  {hints.total || '+'}
-                </span>
-              } />
+            <>
+              {freeUndoAllowed && (
+                <CtrlTile onClick={handleFreeUndo} disabled={!humanCanAct || undoStack.length === 0} color="blue"
+                  icon={<Svg className="h-5 w-5">{Icon.undo}</Svg>} label="Undo" title="Undo last move" />
+              )}
+              <CtrlTile onClick={askHint} disabled={!humanCanAct || hintBusy || gameState.gameOver} color="purple"
+                icon={<Svg className="h-5 w-5">{Icon.spark}</Svg>} label={hintBusy ? 'Thinking' : 'Ask AI'}
+                title="Ask the AI for its best move (one free a day)" ariaLabel={`Ask AI for a hint, ${hints.total} left`}
+                badge={
+                  <span className={`absolute -top-1.5 -right-1 min-w-[18px] h-[18px] px-1 rounded-full font-display text-[11px] leading-[18px] text-center ${hints.total ? 'bg-[#ffbe0b] text-[#6e3b00]' : 'bg-white text-[#5b4fd6]'}`} aria-hidden>
+                    {hints.total || '+'}
+                  </span>
+                } />
+            </>
           ) : (
             <span className="text-[12px] font-extrabold text-white/75 tracking-wide">
               {isRemoteTurn ? (opponentLeft ? 'Opponent disconnected' : 'Waiting for opponent…') : 'Pick or drag a piece below'}
@@ -1683,15 +1869,15 @@ const App: React.FC = () => {
 
         <PieceTray
           player={trayPlayer}
-          pieces={trayPieces.map(p => (p.id === selectedPiece?.id && humanCanAct ? selectedPiece : p))}
+          pieces={trayPiecesWithSelected}
           playable={humanCanAct ? playable : null}
           selectedPieceId={selectedPiece?.id || null}
           onSelectPiece={handleSelect}
           onPiecePointerDown={handleTrayPointerDown}
-          disabled={!humanCanAct}
+          disabled={!humanCanAct && !isAITurn}
           label={localPlayer ? 'Your pieces' : `${playerName(gameState.currentPlayer)} pieces`}
           statusText={statusText}
-          skin={skinById(prefs.skin).id}
+          skin={skinId}
         />
       </div>
       </div>
@@ -1776,10 +1962,13 @@ const App: React.FC = () => {
         </button>
       )}
 
-      {trayDrag && !trayDrag.overBoard && (
-        <div className="fixed z-[60] pointer-events-none -translate-x-1/2 -translate-y-1/2 drop-shadow-[0_10px_14px_rgba(20,8,80,0.55)]"
-          style={{ left: trayDrag.x, top: trayDrag.y }}>
-          <PieceGlyph piece={trayDrag.piece} player={trayPlayer} size={72} skin={skinById(prefs.skin).id} />
+      {trayDragPiece && (
+        <div
+          ref={trayDragGhostRef}
+          className="fixed top-0 left-0 z-[60] pointer-events-none drop-shadow-[0_10px_14px_rgba(20,8,80,0.55)]"
+          style={{ opacity: 0, willChange: 'transform' }}
+        >
+          <PieceGlyph piece={trayDragPiece} player={trayPlayer} size={72} skin={skinId} />
         </div>
       )}
 
@@ -1787,6 +1976,7 @@ const App: React.FC = () => {
         <PauseModal
           online={isOnline}
           sound={!muted} onSound={on => { setMuted(!on); setMutedState(!on); }}
+          hapticsOn={hapticsOn} onToggleHaptics={toggleHaptics}
           music={!musicMuted} onMusic={on => { setMusicMuted(!on); setMusicMutedState(!on); }}
           hints={showHints} onHints={on => { if (on !== showHints) toggleHints(); }}
           onRules={() => { setShowPause(false); setShowRules(true); }}

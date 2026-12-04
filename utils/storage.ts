@@ -1,7 +1,9 @@
 // Local persistence: the game in progress, win/loss records, progress (ladder, daily streak,
 // unlocks) and menu preferences.
 // Every access is guarded because storage can be unavailable (private mode, blocked site data).
-import { GameState } from '../types';
+import { GameState, Piece, PlacedPiece, Player, ROCK, Square } from '../types';
+import { PIECES_TEMPLATE } from '../constants';
+import { checkSurroundings, withScores } from './gameLogic';
 import { unlockedIds } from './cosmetics';
 import { achievedIds } from './achievements';
 import type { BoosterId } from './boosters';
@@ -9,7 +11,10 @@ import type { BoosterId } from './boosters';
 export type Mode = 'PvP' | 'Easy' | 'Medium' | 'Hard' | 'Online' | 'Ladder' | 'Daily';
 export const ALL_MODES: Mode[] = ['PvP', 'Easy', 'Medium', 'Hard', 'Online', 'Ladder', 'Daily'];
 
+export const SAVE_SCHEMA_VERSION = 1;
+
 export interface SavedGame {
+  schemaVersion?: number;
   mode: Exclude<Mode, 'Online'>;
   state: GameState;
   undo: GameState[];
@@ -53,6 +58,27 @@ export interface Progress {
 
 const KEYS = { game: 'polybound-game-v1', stats: 'polybound-stats-v1', prefs: 'polybound-prefs-v1', progress: 'polybound-progress-v1' };
 const MAX_UNDO = 30;
+const FALLBACK_UNDO = 5;
+const VALID_SAVE_MODES = new Set<string>(['PvP', 'Easy', 'Medium', 'Hard', 'Ladder', 'Daily']);
+const TEMPLATE_BY_ID = new Map(PIECES_TEMPLATE.map(p => [p.id, p]));
+
+// Compact representation of an undo snapshot that is a clean prefix of state.placedHistory
+interface CompactUndoEntry {
+  _c: 1;
+  h: number; // placedHistory length
+  p: Player;
+  t: number;
+  m: { 1: number; 2: number };
+  s: Player | null;
+  l: number | null;
+}
+
+type PersistedUndo = CompactUndoEntry | GameState;
+
+interface PersistedGame extends Omit<SavedGame, 'undo'> {
+  schemaVersion: number;
+  undo: PersistedUndo[];
+}
 
 function read<T>(key: string): T | null {
   try {
@@ -63,23 +89,221 @@ function read<T>(key: string): T | null {
   }
 }
 
-function write(key: string, value: unknown) {
+function write(key: string, value: unknown): boolean {
   try {
     if (value === null) localStorage.removeItem(key);
     else localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // storage full or unavailable; the game still works without it
+    return true;
+  } catch (err) {
+    if (err instanceof DOMException && (err.name === 'QuotaExceededError' || err.code === 22)) {
+      console.warn(`[polybound] Storage quota exceeded while saving "${key}"`);
+    }
+    return false;
   }
 }
 
-export function loadGame(): SavedGame | null {
-  const saved = read<SavedGame>(KEYS.game);
-  if (!saved?.state?.board || saved.state.gameOver || !Array.isArray(saved.undo)) return null;
-  return saved;
+function isValidPiece(p: unknown): p is Piece {
+  if (!p || typeof p !== 'object') return false;
+  const o = p as Record<string, unknown>;
+  return typeof o.id === 'string' && typeof o.size === 'number' && Array.isArray(o.shape);
 }
 
-export const saveGame = (game: SavedGame | null) =>
-  write(KEYS.game, game && { ...game, undo: game.undo.slice(-MAX_UNDO) });
+function isValidPlacedPiece(p: unknown): p is PlacedPiece {
+  if (!p || typeof p !== 'object') return false;
+  const o = p as Record<string, unknown>;
+  return (
+    typeof o.id === 'string' &&
+    (o.playerId === 1 || o.playerId === 2) &&
+    typeof o.instanceId === 'string' &&
+    !!o.origin && typeof o.origin === 'object' &&
+    typeof (o.origin as Record<string, unknown>).x === 'number' &&
+    typeof (o.origin as Record<string, unknown>).y === 'number' &&
+    Array.isArray(o.shape)
+  );
+}
+
+function isValidBoard(b: unknown): b is Square[][] {
+  if (!Array.isArray(b) || b.length < 4 || b.length > 32) return false;
+  const n = b.length;
+  return b.every(
+    row =>
+      Array.isArray(row) &&
+      row.length === n &&
+      row.every(cell => cell === null || cell === ROCK || cell === 1 || cell === 2)
+  );
+}
+
+function isValidGameState(s: unknown): s is GameState {
+  if (!s || typeof s !== 'object') return false;
+  const g = s as Record<string, unknown>;
+  if (!isValidBoard(g.board)) return false;
+  if (g.currentPlayer !== 1 && g.currentPlayer !== 2) return false;
+  if (typeof g.turn !== 'number' || !Number.isFinite(g.turn) || g.turn < 0) return false;
+  if (typeof g.gameOver !== 'boolean') return false;
+  if (!Array.isArray(g.player1Pieces) || !g.player1Pieces.every(isValidPiece)) return false;
+  if (!Array.isArray(g.player2Pieces) || !g.player2Pieces.every(isValidPiece)) return false;
+  if (!Array.isArray(g.placedHistory) || !g.placedHistory.every(isValidPlacedPiece)) return false;
+  if (!Array.isArray(g.surrounded) || !g.surrounded.every(id => typeof id === 'string')) return false;
+  if (!g.timers || typeof g.timers !== 'object') return false;
+  const timers = g.timers as Record<string, unknown>;
+  if (typeof timers[1] !== 'number' || typeof timers[2] !== 'number') return false;
+  if (g.timeLimit !== null && typeof g.timeLimit !== 'number') return false;
+  return true;
+}
+
+function isCompactUndo(u: unknown): u is CompactUndoEntry {
+  if (!u || typeof u !== 'object') return false;
+  const c = u as Record<string, unknown>;
+  if (c._c !== 1) return false;
+  if (typeof c.h !== 'number' || c.h < 0 || !Number.isInteger(c.h)) return false;
+  if (c.p !== 1 && c.p !== 2) return false;
+  if (typeof c.t !== 'number' || c.t < 0) return false;
+  if (!c.m || typeof c.m !== 'object') return false;
+  const m = c.m as Record<string, unknown>;
+  if (typeof m[1] !== 'number' || typeof m[2] !== 'number') return false;
+  if (c.s !== null && c.s !== 1 && c.s !== 2) return false;
+  if (c.l !== null && typeof c.l !== 'number') return false;
+  return true;
+}
+
+function replayBoard(baseBoard: Square[][], history: PlacedPiece[]): Square[][] {
+  const board = baseBoard.map(row => row.map(cell => (cell === ROCK ? ROCK : null) as Square));
+  for (const placed of history) {
+    for (const c of placed.shape) {
+      const x = c.x + placed.origin.x;
+      const y = c.y + placed.origin.y;
+      if (board[y]?.[x] === null) board[y][x] = placed.playerId;
+    }
+  }
+  return board;
+}
+
+function boardsEqual(a: Square[][], b: Square[][]): boolean {
+  if (a.length !== b.length) return false;
+  for (let y = 0; y < a.length; y++) {
+    for (let x = 0; x < a[y].length; x++) {
+      if (a[y][x] !== b[y][x]) return false;
+    }
+  }
+  return true;
+}
+
+function canCompactSnapshot(snap: GameState, current: GameState): boolean {
+  const h = snap.placedHistory.length;
+  if (h > current.placedHistory.length || snap.gameOver) return false;
+  for (let i = 0; i < h; i++) {
+    if (snap.placedHistory[i].instanceId !== current.placedHistory[i].instanceId) return false;
+  }
+  // Ensure any pieces removed after `snap` can be restored cleanly from PIECES_TEMPLATE
+  for (let i = h; i < current.placedHistory.length; i++) {
+    if (!TEMPLATE_BY_ID.has(current.placedHistory[i].id)) return false;
+  }
+  const replayed = replayBoard(current.board, current.placedHistory.slice(0, h));
+  return boardsEqual(replayed, snap.board);
+}
+
+function rehydrateUndo(entry: CompactUndoEntry, current: GameState): GameState | null {
+  if (entry.h > current.placedHistory.length) return null;
+  const history = current.placedHistory.slice(0, entry.h);
+  const board = replayBoard(current.board, history);
+  const p1 = [...current.player1Pieces];
+  const p2 = [...current.player2Pieces];
+  const p1Ids = new Set(p1.map(p => p.id));
+  const p2Ids = new Set(p2.map(p => p.id));
+  // Restore pieces played after this snapshot back into their owner's hand
+  for (let i = current.placedHistory.length - 1; i >= entry.h; i--) {
+    const placed = current.placedHistory[i];
+    const tpl = TEMPLATE_BY_ID.get(placed.id);
+    const restored: Piece = tpl ?? { id: placed.id, shape: placed.shape, size: placed.shape.length };
+    if (placed.playerId === 1 && !p1Ids.has(restored.id)) {
+      p1.push(restored);
+      p1Ids.add(restored.id);
+    } else if (placed.playerId === 2 && !p2Ids.has(restored.id)) {
+      p2.push(restored);
+      p2Ids.add(restored.id);
+    }
+  }
+  const surrounded = checkSurroundings(board, history);
+  return withScores({
+    board,
+    currentPlayer: entry.p,
+    turn: entry.t,
+    scores: { 1: 0, 2: 0 },
+    breakdown: current.breakdown,
+    player1Pieces: p1,
+    player2Pieces: p2,
+    placedHistory: history,
+    surrounded,
+    gameOver: false,
+    endReason: null,
+    winner: null,
+    skipped: entry.s,
+    lastPlacement: history.length ? history[history.length - 1] : null,
+    timeLimit: entry.l,
+    timers: { 1: entry.m[1], 2: entry.m[2] },
+  });
+}
+
+export function loadGame(): SavedGame | null {
+  const saved = read<PersistedGame>(KEYS.game);
+  if (!saved || typeof saved !== 'object') return null;
+  if (saved.schemaVersion !== undefined && saved.schemaVersion !== SAVE_SCHEMA_VERSION) return null;
+  if (typeof saved.mode !== 'string' || !VALID_SAVE_MODES.has(saved.mode)) return null;
+  if (!isValidGameState(saved.state) || saved.state.gameOver) return null;
+  if (!Array.isArray(saved.undo)) return null;
+
+  const undo: GameState[] = [];
+  for (const entry of saved.undo) {
+    if (isCompactUndo(entry)) {
+      const rehydrated = rehydrateUndo(entry, saved.state);
+      if (!rehydrated) return null;
+      undo.push(rehydrated);
+    } else if (isValidGameState(entry)) {
+      undo.push(entry);
+    } else {
+      return null;
+    }
+  }
+
+  return {
+    ...saved,
+    schemaVersion: SAVE_SCHEMA_VERSION,
+    undo,
+  };
+}
+
+export function saveGame(game: SavedGame | null): boolean {
+  if (!game) return write(KEYS.game, null);
+  const sliced = game.undo.slice(-MAX_UNDO);
+  let fullFallbacks = 0;
+  const compacted: PersistedUndo[] = [];
+  for (let i = sliced.length - 1; i >= 0; i--) {
+    const snap = sliced[i];
+    if (canCompactSnapshot(snap, game.state)) {
+      compacted.unshift({
+        _c: 1,
+        h: snap.placedHistory.length,
+        p: snap.currentPlayer,
+        t: snap.turn,
+        m: { 1: snap.timers[1], 2: snap.timers[2] },
+        s: snap.skipped,
+        l: snap.timeLimit,
+      });
+    } else if (fullFallbacks < FALLBACK_UNDO) {
+      fullFallbacks++;
+      compacted.unshift(snap);
+    }
+  }
+
+  const payload: PersistedGame = {
+    ...game,
+    schemaVersion: SAVE_SCHEMA_VERSION,
+    undo: compacted,
+  };
+  if (write(KEYS.game, payload)) return true;
+  // Retry with minimal undo history if storage quota was tight
+  return write(KEYS.game, { ...payload, undo: compacted.slice(-FALLBACK_UNDO) });
+}
 
 const emptyRecord = (): Record3 => ({ wins: 0, losses: 0, draws: 0 });
 

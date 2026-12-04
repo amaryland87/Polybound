@@ -69,32 +69,50 @@ const LivesModal: React.FC<{
         </div>
 
         <p className="text-[12.5px] font-bold text-slate-200 leading-snug mb-4">
-          You regenerate <span className="text-white">1 life every 15 minutes</span> up to 5. Winning a Saga level keeps your life — you only lose one if you are defeated or miss the goal.
+          You regenerate <span className="text-white">1 life every 15 minutes</span> up to 5. Beating your rival keeps your life — you only lose one if you are defeated or resign.
         </p>
 
-        {/* StoreKit / RevenueCat Life Refill button */}
-        <button
-          onClick={buyRefill}
-          disabled={lives.full || busy || !available}
-          className="btn3d btn-white w-full p-3 rounded-2xl mb-3 text-left flex items-center gap-3 disabled:opacity-60"
-        >
+        {/* Active life recovery guidance */}
+        <div className="w-full p-3 rounded-2xl well mb-3 text-left flex items-center gap-3">
           <span className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-b from-[#ff7a98] to-[#e01e41] shadow-[0_3px_0_#8f0b23]">
             <HeartIcon on className="w-6 h-6" />
           </span>
           <span className="flex-1 min-w-0">
-            <span className="block font-display text-[17px] text-[#3b2fae] leading-tight">{pack.title}</span>
-            <span className="block text-[11.5px] font-extrabold text-[#5b4fd6]/90" style={{ textShadow: 'none' }}>
-              {lives.full ? 'Already full' : pack.detail}
+            <span className="block font-display text-[16px] text-white leading-tight">Earn a free life</span>
+            <span className="block text-[11.5px] font-bold text-slate-200 leading-snug">
+              Win today&apos;s Daily Challenge or spin the Bonus Wheel for +1 life!
             </span>
           </span>
-          <span className="shrink-0 px-3 py-1 rounded-full font-display text-sm text-white bg-gradient-to-b from-[#8ff05a] to-[#2fbf3a] shadow-[0_3px_0_#1a7f26]">
-            {busy ? '…' : lives.full ? 'Full' : pack.price}
+          <span className="shrink-0 px-2.5 py-1 rounded-full bg-[#ff3d68]/30 border border-[#ff7a98]/40 font-display text-[12px] text-[#fff071]">
+            +1 ♥
           </span>
-        </button>
+        </div>
 
-        {(note || (!available && !lives.full)) && (
+        {/* StoreKit / RevenueCat Life Refill button (shown when IAP is available) */}
+        {available && (
+          <button
+            onClick={buyRefill}
+            disabled={lives.full || busy}
+            className="btn3d btn-white w-full p-3 rounded-2xl mb-3 text-left flex items-center gap-3 disabled:opacity-60"
+          >
+            <span className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-b from-[#ff7a98] to-[#e01e41] shadow-[0_3px_0_#8f0b23]">
+              <HeartIcon on className="w-6 h-6" />
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block font-display text-[17px] text-[#3b2fae] leading-tight">{pack.title}</span>
+              <span className="block text-[11.5px] font-extrabold text-[#5b4fd6]/90" style={{ textShadow: 'none' }}>
+                {lives.full ? 'Already full' : pack.detail}
+              </span>
+            </span>
+            <span className="shrink-0 px-3 py-1 rounded-full font-display text-sm text-white bg-gradient-to-b from-[#8ff05a] to-[#2fbf3a] shadow-[0_3px_0_#1a7f26]">
+              {busy ? '…' : lives.full ? 'Full' : pack.price}
+            </span>
+          </button>
+        )}
+
+        {note && (
           <p className="mb-3 text-[12px] font-bold text-slate-200" role="status">
-            {note ?? 'In-app purchases are available in the iOS app.'}
+            {note}
           </p>
         )}
 

@@ -58,11 +58,19 @@ const WeeklyBoard: React.FC<{ progress: Progress; onClose?: () => void; page?: b
             {rows.map((r, i) => (
               <tr key={r.name} className={r.you ? 'bg-white/20' : 'bg-white/8'}>
                 <td className="pl-2 py-1.5 rounded-l-xl font-display text-base">{i + 1}</td>
-                <td className="max-w-[90px] truncate">
-                  {r.name}
-                  {!r.you && (
-                    <button onClick={() => remove(r.name)} className="ml-1 text-white/50 hover:text-white" aria-label={`Remove ${r.name}`}>×</button>
-                  )}
+                <td className="max-w-[110px]">
+                  <div className="flex items-center gap-0.5 min-w-0">
+                    <span className="truncate">{r.name}</span>
+                    {!r.you && (
+                      <button
+                        onClick={() => remove(r.name)}
+                        className="inline-flex items-center justify-center p-2 -mr-1 min-w-[36px] min-h-[36px] shrink-0 text-white/60 hover:text-white"
+                        aria-label={`Remove ${r.name}`}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
                 </td>
                 {r.days.map((s, d) => <td key={d} className={`text-center ${s === null ? 'text-white/30' : ''}`}>{s ?? '·'}</td>)}
                 <td className="pr-2 rounded-r-xl text-right font-display text-base">{r.total}</td>

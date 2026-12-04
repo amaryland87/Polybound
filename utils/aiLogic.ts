@@ -49,12 +49,19 @@ interface Gain {
   surrounds: number; // enclosures scored, minus own pieces boxed in
 }
 
-function immediateGain(board: Board, after: Board, history: PlacedPiece[], move: Move, player: Player): Gain {
+function immediateGain(
+  board: Board,
+  after: Board,
+  history: PlacedPiece[],
+  move: Move,
+  player: Player,
+  beforeSurrounded?: Set<string>,
+): Gain {
   const opponent = opponentOf(player);
   const cells = move.piece.shape.map(c => ({ x: c.x + move.origin.x, y: c.y + move.origin.y }));
   const core = cells.filter(p => isInCore(p.x, p.y, board.length) && board[p.y][p.x] === null).length;
   const newHistory = simulateHistory(history, move, player);
-  const before = new Set(checkSurroundings(board, history));
+  const before = beforeSurrounded ?? new Set(checkSurroundings(board, history));
   let surrounds = 0;
   for (const id of checkSurroundings(after, newHistory)) {
     if (before.has(id)) continue;
@@ -69,8 +76,9 @@ function immediateGain(board: Board, after: Board, history: PlacedPiece[], move:
 export function bestImmediateGain(board: Board, history: PlacedPiece[], player: Player, pieces: Piece[]): { points: number; move: Move | null } {
   let best = 0;
   let bestMove: Move | null = null;
+  const before = new Set(checkSurroundings(board, history));
   for (const reply of findAllValidMoves(player, pieces, board, history)) {
-    const gain = immediateGain(board, simulate(board, reply, player), history, reply, player).points;
+    const gain = immediateGain(board, simulate(board, reply, player), history, reply, player, before).points;
     if (gain > best) {
       best = gain;
       bestMove = reply;
@@ -91,6 +99,7 @@ function evaluate(
   ai: AIProfile,
   myAnchorsBefore: number,
   oppAnchorsBefore: number,
+  beforeSurrounded: Set<string>,
 ): number {
   const opponent = opponentOf(player);
   const after = simulate(board, move, player);
@@ -99,7 +108,7 @@ function evaluate(
   const n = board.length;
   const center = (n - 1) / 2;
 
-  const gain = immediateGain(board, after, history, move, player);
+  const gain = immediateGain(board, after, history, move, player, beforeSurrounded);
   let score = gain.points * 10 + gain.core * ai.core + gain.surrounds * ai.enclose;
 
   // Push toward the centre
@@ -148,10 +157,11 @@ export function getAIMove(
   const needAnchors = ai.mobility || ai.block;
   const myAnchors = needAnchors ? getAnchors(player, board, history).length : 0;
   const oppAnchors = needAnchors ? getAnchors(opponent, board, history).length : 0;
+  const beforeSurrounded = new Set(checkSurroundings(board, history));
 
   const scored: ScoredMove[] = moves.map(m => ({
     ...m,
-    score: evaluate(m, player, board, history, ai, myAnchors, oppAnchors) + Math.random() * ai.noise,
+    score: evaluate(m, player, board, history, ai, myAnchors, oppAnchors, beforeSurrounded) + Math.random() * ai.noise,
   }));
   scored.sort((a, b) => b.score - a.score);
 

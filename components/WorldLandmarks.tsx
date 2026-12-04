@@ -9,7 +9,8 @@ export interface LandmarkSlot {
   render: () => React.ReactNode;
 }
 
-const shadow = 'drop-shadow-[0_8px_10px_rgba(22,12,64,0.24)]';
+// Landmarks render their own lightweight SVG contact-shadow ellipses, avoiding costly CSS drop-shadow filters.
+const shadow = '';
 
 // ── WORLD 0: CANDY SKY (Sky Citadel & Prism Terraces) ──────────────────────────
 const SkyArch: React.FC = () => (

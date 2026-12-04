@@ -379,21 +379,21 @@ const Landing: React.FC<LandingProps> = ({
   };
 
   const topBar = (
-    <div className="flex items-center justify-between gap-1.5 shrink-0 w-full">
+    <div className="flex items-center justify-between gap-1 sm:gap-1.5 shrink-0 w-full">
       <button
         onClick={onLives}
-        className="flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full font-display text-[15px] text-[#a3112a] active:translate-y-0.5 transition-transform shrink-0"
+        className="flex items-center gap-1 sm:gap-1.5 pl-1 pr-2 sm:pr-2.5 py-1 min-h-[38px] rounded-full font-display text-[14px] sm:text-[15px] text-[#a3112a] active:translate-y-0.5 transition-transform shrink-0"
         style={pillStyle}
         aria-label={lives.full ? `${lives.count} of ${lives.max} lives, full` : `${lives.count} of ${lives.max} lives, next life in ${formatLifeTimer(lives.msToNext)}`}
       >
-        <span className="w-6 h-6 rounded-full bg-gradient-to-b from-[#ff7a98] to-[#e01e41] flex items-center justify-center shadow-[inset_0_1.5px_0_rgba(255,255,255,0.5)]">
+        <span className="w-[22px] h-[22px] sm:w-6 sm:h-6 rounded-full bg-gradient-to-b from-[#ff7a98] to-[#e01e41] flex items-center justify-center shadow-[inset_0_1.5px_0_rgba(255,255,255,0.5)] shrink-0">
           <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 text-white" fill="currentColor" aria-hidden>
             <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
           </svg>
         </span>
         <span className="leading-none">{lives.count}</span>
         {!lives.full && (
-          <span className="text-[11px] font-sans font-extrabold text-[#6b4fa8] leading-none">
+          <span className="text-[10px] sm:text-[11px] font-sans font-extrabold text-[#6b4fa8] leading-none tabular-nums tracking-tight">
             {formatLifeTimer(lives.msToNext)}
           </span>
         )}
@@ -401,44 +401,44 @@ const Landing: React.FC<LandingProps> = ({
 
       <button
         onClick={() => onTab('daily')}
-        className="flex items-center gap-1 pl-1 pr-2.5 py-1 rounded-full font-display text-[15px] text-[#3a248f] active:translate-y-0.5 transition-transform shrink-0"
+        className="flex items-center gap-1 pl-1 pr-2 sm:pr-2.5 py-1 min-h-[38px] rounded-full font-display text-[14px] sm:text-[15px] text-[#3a248f] active:translate-y-0.5 transition-transform shrink-0"
         style={pillStyle}
         aria-label={`${streak}-day daily streak. Open the daily challenge`}
       >
-        <span className="w-6 h-6 rounded-full bg-gradient-to-b from-[#ff9f43] to-[#ff5e3a] flex items-center justify-center shadow-[inset_0_1.5px_0_rgba(255,255,255,0.5)]">
-          <Flame lit={streak > 0} className="w-4 h-4" />
+        <span className="w-[22px] h-[22px] sm:w-6 sm:h-6 rounded-full bg-gradient-to-b from-[#ff9f43] to-[#ff5e3a] flex items-center justify-center shadow-[inset_0_1.5px_0_rgba(255,255,255,0.5)] shrink-0">
+          <Flame lit={streak > 0} className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
         </span>
         <span>{streak}</span>
       </button>
 
       {totalStars > 0 ? (
         <span
-          className="flex items-center gap-1 pl-1 pr-2 py-1 rounded-full font-display text-[14px] text-[#7a4200] shrink-0"
+          className="flex items-center gap-1 pl-1.5 pr-2 py-1 min-h-[38px] rounded-full font-display text-[13px] sm:text-[14px] text-[#7a4200] shrink-0"
           style={pillStyle}
           aria-label={`${totalStars} stars earned`}
         >
-          <StarGlyph className="w-[17px] h-[17px]" />
+          <StarGlyph className="w-[16px] h-[16px] sm:w-[17px] sm:h-[17px]" />
           <span>{totalStars}</span>
         </span>
       ) : (
         <button
           onClick={() => onTab('awards')}
-          className="flex items-center gap-1 pl-1 pr-2.5 py-1 rounded-full font-display text-[14px] text-[#3a248f] active:translate-y-0.5 transition-transform shrink-0"
+          className="flex items-center gap-1 pl-1 pr-2 sm:pr-2.5 py-1 min-h-[38px] rounded-full font-display text-[13px] sm:text-[14px] text-[#3a248f] active:translate-y-0.5 transition-transform shrink-0"
           style={pillStyle}
           aria-label={`${achievedCount} of ${ACHIEVEMENTS.length} awards`}
         >
-          <span className="w-6 h-6 rounded-full bg-gradient-to-b from-[#ffe066] to-[#f59f00] flex items-center justify-center shadow-[inset_0_1.5px_0_rgba(255,255,255,0.6)]">
+          <span className="w-[22px] h-[22px] sm:w-6 sm:h-6 rounded-full bg-gradient-to-b from-[#ffe066] to-[#f59f00] flex items-center justify-center shadow-[inset_0_1.5px_0_rgba(255,255,255,0.6)] shrink-0">
             <Ico className="w-3.5 h-3.5 text-white">{I.medal}</Ico>
           </span>
           <span>{achievedCount}/{ACHIEVEMENTS.length}</span>
         </button>
       )}
 
-      <span className="flex-1" />
+      <span className="flex-1 min-w-0" />
 
       <button
         onClick={onSpin}
-        className="relative btn3d btn-yellow !w-10 !h-10 !rounded-full inline-flex items-center justify-center text-[18px] shrink-0"
+        className="relative btn3d btn-yellow !w-11 !h-11 !rounded-full inline-flex items-center justify-center text-[18px] shrink-0"
         aria-label={canSpin ? 'Daily Bonus Wheel — free spin ready!' : 'Daily Bonus Wheel'}
         title="Daily Bonus Wheel"
       >
@@ -455,14 +455,14 @@ const Landing: React.FC<LandingProps> = ({
       </button>
       <button
         onClick={onRules}
-        className="btn3d btn-white !w-10 !h-10 !rounded-full inline-flex items-center justify-center font-display text-xl !text-[#3b2fae] shrink-0"
+        className="btn3d btn-white !w-11 !h-11 !rounded-full inline-flex items-center justify-center font-display text-xl !text-[#3b2fae] shrink-0"
         aria-label="How to play"
       >
         ?
       </button>
       <button
         onClick={onSettings}
-        className="btn3d btn-purple !w-10 !h-10 !rounded-full inline-flex items-center justify-center shrink-0"
+        className="btn3d btn-purple !w-11 !h-11 !rounded-full inline-flex items-center justify-center shrink-0"
         aria-label="Settings"
       >
         {Gear}

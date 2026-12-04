@@ -182,23 +182,29 @@ function makeProfile(index: number, rival: Rival, boss: boolean): AIProfile {
   // Levels 1–3: a loose, random player so the first wins come easily
   if (index < 3) return AI_PROFILES.Easy;
   const t = index / (LEVEL_COUNT - 1);
+  // Gradual ramp across Levels 4–9 so the jump out of Easy feels smooth rather than a cliff
+  const ramp = Math.min(1, (index - 2) / 7);
   const base = rival.profile.randomPick ? { ...AI_PROFILES.Medium } : { ...rival.profile };
+  const baseNoise = Math.max(0.5, 9 * (1 - t) + (boss ? -2 : 0));
   const profile: AIProfile = {
     ...base,
     randomPick: false,
-    // Less randomness as levels climb
-    noise: Math.max(0.5, 9 * (1 - t) + (boss ? -2 : 0)),
+    // Less randomness as levels climb, easing down from the early ramp
+    noise: baseNoise + (1 - ramp) * 9,
     // Looks further ahead later on
     lookahead: Math.max(base.lookahead, index < 20 ? 0 : Math.round(2 + t * 9) + (boss ? 2 : 0)),
-    block: base.block + t * 8 + (boss ? 4 : 0),
-    mobility: base.mobility + t * 3,
-    core: base.core + t * 6,
-    enclose: base.enclose + t * 6,
+    center: base.center * ramp,
+    block: (base.block + t * 8 + (boss ? 4 : 0)) * ramp,
+    mobility: (base.mobility + t * 3) * ramp,
+    core: (base.core + t * 6) * ramp,
+    enclose: (base.enclose + t * 6) * ramp,
+    advance: base.advance * ramp,
+    bigFirst: base.bigFirst * ramp,
   };
   return profile;
 }
 
-function makeGoal(index: number, rand: () => number, boss: boolean, size: number, coreRocks: number, handSize: number): Goal | null {
+function makeGoal(index: number, rand: () => number, boss: boolean, _size: number, coreRocks: number, handSize: number, maxMargin: number): Goal | null {
   if (index < 4) return null;
   const t = index / (LEVEL_COUNT - 1);
   if (!boss && index % 3 !== 1) return null;
@@ -208,7 +214,8 @@ function makeGoal(index: number, rand: () => number, boss: boolean, size: number
   switch (kind) {
     case 'core': return { kind, n: Math.min(coreRoom - 6, 3 + Math.floor(t * 4) + (boss ? 1 : 0)) };
     case 'enclose': return { kind, n: 1 + (t > 0.6 || boss ? 1 : 0) };
-    case 'margin': return { kind, n: 3 + Math.floor(t * (size + 4)) + (boss ? 3 : 0) };
+    // Never exceed the 2-star threshold so 1-, 2- and 3-star clears stay achievable
+    case 'margin': return { kind, n: Math.min(maxMargin, 2 + Math.floor(t * 5) + (boss ? 2 : 0)) };
     case 'placed': return { kind, n: handSize - 3 + (boss ? 1 : 0) };
     default: return { kind: 'safe' };
   }
@@ -245,14 +252,14 @@ export function getLevel(index: number): Level {
   const extras = index < 35 ? 0 : index < 65 ? 1 : 2;
   const rivalHand = extraPieces(rand, hand, extras + (boss ? 1 : 0));
 
-  // Who starts, head starts and clocks
-  const rivalFirst = index >= 30 ? (index % 2 === 0 || boss) : false;
+  // Who starts, head starts and clocks (never stack rivalFirst on top of a headStart; min clock 90s for mobile touch)
   const headStart = index >= 80 && index % 5 === 2 ? 2 : index >= 55 && index % 5 === 2 ? 1 : 0;
-  const timeLimit = index >= 20 && (index % 6 === 5 || (boss && index >= 50)) ? Math.max(60, 150 - Math.round(t * 90)) : null;
+  const rivalFirst = headStart === 0 && index >= 30 ? (index % 2 === 0 || boss) : false;
+  const timeLimit = index >= 20 && (index % 6 === 5 || (boss && index >= 50)) ? Math.max(90, 150 - Math.round(t * 60)) : null;
 
   const coreRocks = rocks.filter(r => isInCore(r.x, r.y, size)).length;
-  const goal = makeGoal(index, rand, boss, size, coreRocks, hand.length);
   const stars: [number, number] = [3 + Math.floor(t * 6), 8 + Math.floor(t * 12)];
+  const goal = makeGoal(index, rand, boss, size, coreRocks, hand.length, stars[0]);
 
   const level: Level = {
     index, number: index + 1, world, boss, rival, profile: makeProfile(index, rival, boss), size, rocks,
@@ -301,6 +308,12 @@ export const goalMet = (g: Goal | null, s: GoalStatus) => {
 export function levelStars(level: Level, won: boolean, goalMet: boolean, margin: number): number {
   if (!won || !goalMet) return 0;
   return margin >= level.stars[1] ? 3 : margin >= level.stars[0] ? 2 : 1;
+}
+
+// Whether a finished Saga attempt deducts a life: beating the rival always keeps your life,
+// even if a bonus goal was missed (only defeat or resignation costs a life).
+export function costsLifeOnFinish(won: boolean): boolean {
+  return !won;
 }
 
 // Short labels for what makes a level hard, shown on its intro card

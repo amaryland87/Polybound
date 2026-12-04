@@ -39,6 +39,7 @@
         -webkit-text-size-adjust: 100%;
       }
       input { -webkit-user-select: text; user-select: text; }
+      button, [role="button"] { touch-action: manipulation; }
       .font-display { font-family: 'Lilita One', 'Nunito', sans-serif; font-weight: 400; letter-spacing: 0.02em; }
       /* Chunky outlined game text */
       .txt-pop { text-shadow: 0 2px 0 var(--ink), 0 -1px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink), 0 3px 4px rgba(0,0,0,0.25); }
@@ -123,7 +124,7 @@
       .start-btn { }
 
       /* Round icon buttons */
-      .btn-icon { width: 42px; height: 42px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+      .btn-icon { width: 44px; height: 44px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 
       /* ── Panels ── */
       .panel, .glass-card {
@@ -208,11 +209,20 @@
          The game fills it exactly and the board shrinks to fit; the menu scrolls inside only if it must. */
       .screen { position: fixed; left: 0; right: 0; top: env(safe-area-inset-top, 0px); bottom: 0; }
       .landing-screen { bottom: env(safe-area-inset-bottom, 0px); overflow-y: auto; }
-      .game-shell { overflow: hidden; }
+      .game-shell { top: 0; overflow: hidden; }
       /* Game screen bars, in the same style as the menu's tab bar */
       .game-hud {
+        padding-top: calc(env(safe-area-inset-top, 0px) + 6px);
         background: linear-gradient(180deg, #4a3cc9, #2e2296);
         box-shadow: 0 4px 0 rgba(255,255,255,0.14), 0 10px 30px rgba(20,8,80,0.35);
+      }
+      .animate-piece-shake { animation: piece-shake 0.32s cubic-bezier(.36,.07,.19,.97) both; }
+      @keyframes piece-shake {
+        0%, 100% { transform: translateX(0); }
+        20% { transform: translateX(-6px); }
+        40% { transform: translateX(6px); }
+        60% { transform: translateX(-4px); }
+        80% { transform: translateX(3px); }
       }
       .game-sheet {
         background: linear-gradient(180deg, #4a3cc9, #2e2296);

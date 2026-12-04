@@ -131,6 +131,12 @@ export function dailyChallenge(key: string = dateKey()): DailyChallenge {
   return { key, number: num, size: n, pieces, rocks, rivalIndex, rival: LADDER[rivalIndex], puzzle };
 }
 
+// Deterministic turn order for the Daily Challenge. Always returns 1 (player moves first) so
+// every player faces identical opening conditions on a shared date without coin-flip variance.
+export function dailyFirstPlayer(_key: string = dateKey()): 1 | 2 {
+  return 1;
+}
+
 // Days in a row with a win, counting back from today (or yesterday, if today isn't won yet)
 export function currentStreak(wins: string[], today: string = dateKey()): number {
   const won = new Set(wins);
