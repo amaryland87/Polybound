@@ -606,6 +606,21 @@ const Board: React.FC<BoardProps> = ({
     );
   }
 
+  // Limit the board to a single floating score label at a time (highest priority, newest wins).
+  // Suppress floating effect labels while the move preview gainPill is already showing.
+  const activeFloatingKey = useMemo(() => {
+    if (gainPill) return null;
+    const priority = { enclose: 3, core: 2, gain: 1 } as const;
+    let best: BoardEffect | null = null;
+    for (const e of effects) {
+      if (!e.text) continue;
+      if (!best || priority[e.kind] > priority[best.kind] || (priority[e.kind] === priority[best.kind] && e.key > best.key)) {
+        best = e;
+      }
+    }
+    return best?.key ?? null;
+  }, [effects, gainPill]);
+
   return (
     <div ref={frameRef} className="board-frame relative p-[5px]"
       style={{
@@ -657,6 +672,11 @@ const Board: React.FC<BoardProps> = ({
           <rect x={cs - 1} y={cs - 1} width={csSize + 2} height={csSize + 2} rx={10} fill="none" stroke="url(#core-rim)" strokeWidth={3.5} />
           <text x={cs + csSize / 2} y={cs + csSize / 2 + 8} textAnchor="middle" fontFamily="'Lilita One', sans-serif"
             fontSize={22} letterSpacing={3} fill="#ffd23f" opacity={0.35}>CORE</text>
+          {/* Compact ×2 badge tucked cleanly above the Core rim so it never sits on top of placed pieces */}
+          <g transform={`translate(${cs + csSize / 2} ${cs - 11})`}>
+            <rect x={-18} y={-9} width={36} height={18} rx={9} fill="url(#core-rim)" stroke="#1b1250" strokeWidth={2} />
+            <text y={5} textAnchor="middle" fontFamily="'Lilita One', sans-serif" fontSize={13} fill="white" stroke="#1b1250" strokeWidth={3} paintOrder="stroke">×2</text>
+          </g>
         </g>
 
         {rocks.map(r => (
@@ -717,14 +737,6 @@ const Board: React.FC<BoardProps> = ({
             })}
           </g>
         )}
-
-        {/* Double points badge on the Core's corner */}
-        <g pointerEvents="none" transform={`translate(${cs + csSize} ${cs})`}>
-          <circle r={18} cy={3} fill="#1b1250" />
-          <circle r={18} fill="url(#core-rim)" stroke="#1b1250" strokeWidth={2.5} />
-          <ellipse cx={-4} cy={-9} rx={9} ry={4} fill="white" opacity={0.55} />
-          <text y={7} textAnchor="middle" fontFamily="'Lilita One', sans-serif" fontSize={19} fill="white" stroke="#1b1250" strokeWidth={4} paintOrder="stroke">×2</text>
-        </g>
 
         {/* Last open side of a piece: whoever fills it scores the enclosure */}
         {threats && (
@@ -832,7 +844,7 @@ const Board: React.FC<BoardProps> = ({
                   ))}
                 </>
               )}
-              {effect.text && (
+              {effect.text && effect.key === activeFloatingKey && (
                 <text className="float-up" x={px} y={Math.max(top * C - 4, 22)} textAnchor="middle"
                   fontFamily="'Lilita One', sans-serif" fontSize={effect.kind === 'enclose' ? (effect.big ? 32 : 26) : 22}
                   fill={effect.color} stroke="#1b1250" strokeWidth={5} paintOrder="stroke" strokeLinejoin="round">

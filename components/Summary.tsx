@@ -40,7 +40,9 @@ const CONFETTI = Array.from({ length: 36 }, (_, i) => ({
 const Summary: React.FC<SummaryProps> = props => {
   const { state, playerName, localPlayer, outcome } = props;
   const won = localPlayer !== null && state.winner === localPlayer;
+  const lost = localPlayer !== null && state.winner !== 'Draw' && state.winner !== localPlayer;
   const [copied, setCopied] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
 
   const share = async () => {
     if (!props.share) return;
@@ -52,12 +54,69 @@ const Summary: React.FC<SummaryProps> = props => {
 
   const streak = outcome && props.dailyKey ? currentStreak(outcome.progress.dailyWins, props.dailyKey) : 0;
 
+  // Consolidate all rewards into a single compact row of chips so the screen fits comfortably on iPhone SE
+  const rewardChips: { key: string; icon: React.ReactNode; label: string; bg: string; text: string }[] = [];
+  if (outcome?.dailyFirstWin) {
+    rewardChips.push({
+      key: 'streak',
+      icon: <Flame lit className="w-3.5 h-3.5" />,
+      label: `${streak}-day streak`,
+      bg: 'bg-gradient-to-b from-[#ffc062] to-[#ff7416]',
+      text: 'text-white',
+    });
+  }
+  if (props.rewardLine) {
+    rewardChips.push({
+      key: 'progress',
+      icon: <span aria-hidden>🗺️</span>,
+      label: props.rewardLine,
+      bg: 'bg-gradient-to-b from-[#c29cff] to-[#8152ff]',
+      text: 'text-white',
+    });
+  }
+  if (props.boosterReward) {
+    rewardChips.push({
+      key: 'booster',
+      icon: <span aria-hidden>🎁</span>,
+      label: props.boosterReward,
+      bg: 'bg-gradient-to-b from-[#ff9ed8] to-[#f23d9b]',
+      text: 'text-white',
+    });
+  }
+  outcome?.unlocked.forEach(id => {
+    rewardChips.push({
+      key: `unlock-${id}`,
+      icon: <span aria-hidden>🎨</span>,
+      label: cosmeticName(id),
+      bg: 'bg-gradient-to-b from-[#fff071] to-[#ffbe0b]',
+      text: 'text-[#6e3b00]',
+    });
+  });
+  outcome?.achieved.forEach(id => {
+    rewardChips.push({
+      key: `ach-${id}`,
+      icon: <span aria-hidden>🏆</span>,
+      label: achievementTitle(id),
+      bg: 'bg-gradient-to-b from-[#7fd6ff] to-[#2f8fe0]',
+      text: 'text-white',
+    });
+  });
+
+  // Draw Defeat / Goal missed in a muted slate-lavender rather than the rival's bright blue
+  const headingColor = won
+    ? '#ffd23f'
+    : lost || props.title === 'Goal missed'
+      ? '#c9c2dc'
+      : props.titleColor === '#cbd5e1'
+        ? '#ffffff'
+        : props.titleColor;
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overflow-x-hidden px-4 bg-[#1c1552]/75 backdrop-blur-sm fade-in"
       style={{
-        paddingTop: 'calc(env(safe-area-inset-top, 0px) + 12px)',
-        paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)',
+        paddingTop: 'calc(env(safe-area-inset-top, 0px) + 10px)',
+        paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 10px)',
       }}
     >
       {won && (
@@ -70,18 +129,17 @@ const Summary: React.FC<SummaryProps> = props => {
           ))}
         </div>
       )}
-      <div className="relative text-center pt-2 pop-in w-full max-w-sm my-auto">
-        {won && <div className="rays" style={{ top: 24 }} aria-hidden />}
+      <div className="relative text-center pt-1 pop-in w-full max-w-sm my-auto">
+        {won && <div className="rays" style={{ top: 20 }} aria-hidden />}
         <h2 className="relative z-10 font-display text-4xl sm:text-5xl leading-none mb-1 txt-pop"
-          style={{ color: won ? '#ffd23f' : props.titleColor === '#cbd5e1' ? '#ffffff' : props.titleColor }}>
+          style={{ color: headingColor }}>
           {props.title}
         </h2>
-        <p className="relative z-10 inline-block mb-2 px-3 py-0.5 rounded-full bg-[#1b1250]/45 text-[11px] font-extrabold text-white/90">{props.subtitle}</p>
+        <p className="relative z-10 inline-block mb-1.5 px-3 py-0.5 rounded-full bg-[#1b1250]/45 text-[11px] font-extrabold text-white/90">{props.subtitle}</p>
         {props.levelStars !== undefined && props.levelStars !== null && (
-          // Level result: three big stars that pop in one by one
-          <div className="relative z-10 flex justify-center items-end gap-1 mt-1 mb-2.5" aria-label={`${props.levelStars} of 3 stars`}>
+          <div className="relative z-10 flex justify-center items-end gap-1 mt-0.5 mb-2" aria-label={`${props.levelStars} of 3 stars`}>
             {[0, 1, 2].map(i => (
-              <svg key={i} viewBox="0 0 20 20" className={`star-pop ${i === 1 ? 'w-12 h-12 -translate-y-2' : 'w-9 h-9'}`} style={{ animationDelay: `${0.35 + i * 0.25}s` }} aria-hidden>
+              <svg key={i} viewBox="0 0 20 20" className={`star-pop ${i === 1 ? 'w-11 h-11 -translate-y-1.5' : 'w-8 h-8'}`} style={{ animationDelay: `${0.35 + i * 0.2}s` }} aria-hidden>
                 <path d="M10 1.8l2.5 5.2 5.7.8-4.1 4 1 5.6L10 14.7l-5.1 2.7 1-5.6-4.1-4 5.7-.8L10 1.8z"
                   fill={i < (props.levelStars ?? 0) ? '#ffd23f' : 'rgba(255,255,255,0.18)'}
                   stroke={i < (props.levelStars ?? 0) ? '#c27a00' : 'rgba(255,255,255,0.35)'} strokeWidth={1.2} strokeLinejoin="round" />
@@ -89,71 +147,82 @@ const Summary: React.FC<SummaryProps> = props => {
             ))}
           </div>
         )}
-        <div className="relative z-10 panel rounded-[24px] p-3 text-left">
 
-        {/* Rewards first: the reason to keep playing */}
-        {(outcome?.dailyFirstWin || props.rewardLine || props.boosterReward || (outcome && (outcome.unlocked.length > 0 || outcome.achieved.length > 0))) && (
-          <div className="space-y-1.5 mb-2.5">
-            {outcome?.dailyFirstWin && (
-              <div className="reward-pop flex items-center justify-center gap-1.5 rounded-xl py-1.5 font-display text-base text-white bg-gradient-to-b from-[#ffc062] to-[#ff7416] shadow-[0_3px_0_#b5430a]" style={{ textShadow: '0 2px 0 rgba(0,0,0,0.2)' }}>
-                <Flame lit className="w-4 h-4" /> {streak}-DAY STREAK
+        <div className="relative z-10 panel rounded-[24px] p-3 text-left space-y-2">
+          {/* Compact merged Rewards row */}
+          {rewardChips.length > 0 && (
+            <div className="well rounded-2xl p-2">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-300 mb-1.5 px-0.5">
+                Rewards
               </div>
+              <div className="flex flex-wrap gap-1.5">
+                {rewardChips.map(chip => (
+                  <span
+                    key={chip.key}
+                    className={`reward-pop inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-extrabold leading-tight shadow-[0_2px_0_rgba(0,0,0,0.22)] ${chip.bg} ${chip.text}`}
+                  >
+                    {chip.icon}
+                    <span>{chip.label}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Compact total score header + expandable Details table */}
+          <div className="well rounded-2xl overflow-hidden">
+            <div className="flex items-center justify-between px-3 py-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="font-display text-xs text-[#ff8a9a] truncate max-w-[72px]">{playerName(1)}</span>
+                <span className="font-display text-2xl leading-none text-white txt-pop">{state.scores[1]}</span>
+              </div>
+              <span className="font-display text-xs text-white/50">VS</span>
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="font-display text-2xl leading-none text-white txt-pop">{state.scores[2]}</span>
+                <span className="font-display text-xs text-[#7cc8ff] truncate max-w-[72px]">{playerName(2)}</span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowDetails(v => !v)}
+              aria-expanded={showDetails}
+              className="w-full py-1.5 border-t border-white/10 text-center text-[11.5px] font-extrabold text-slate-200 hover:text-white transition-colors"
+            >
+              {showDetails ? 'Hide details ▴' : 'Details ▾'}
+            </button>
+
+            {showDetails && (
+              <table className="w-full text-xs border-t border-white/10">
+                <tbody className="text-white font-bold">
+                  {([
+                    ['Squares placed', 'placed'],
+                    ['Core bonus', 'core'],
+                    ['Enclosures', 'surround'],
+                    ['All placed', 'allPlaced'],
+                  ] as const).map(([label, k]) => (
+                    <tr key={k} className="border-t border-white/5 first:border-t-0">
+                      <td className="text-left py-1 pl-3 pr-2 text-slate-200">{label}</td>
+                      <td className="py-1 px-2 text-center w-12">{state.breakdown[1][k]}</td>
+                      <td className="py-1 px-2 text-center w-12">{state.breakdown[2][k]}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
-            {props.rewardLine && (
-              <div className="reward-pop rounded-xl py-1.5 px-3 text-[13.5px] text-white font-display text-center bg-gradient-to-b from-[#c29cff] to-[#8152ff] shadow-[0_3px_0_#4c24b8]">{props.rewardLine}</div>
-            )}
-            {props.boosterReward && (
-              <div className="reward-pop rounded-xl py-1.5 px-3 text-[12.5px] font-bold text-white text-center bg-gradient-to-b from-[#ff9ed8] to-[#f23d9b] shadow-[0_3px_0_#a81965]" style={{ animationDelay: '0.35s' }}>
-                <span className="font-display text-[13.5px]">🎁 BOOSTER REWARD!</span> {props.boosterReward}
-              </div>
-            )}
-            {outcome?.unlocked.map((id, i) => (
-              <div key={id} className="reward-pop rounded-xl py-1.5 px-3 text-[12.5px] font-bold text-[#6e3b00] text-center bg-gradient-to-b from-[#fff071] to-[#ffbe0b] shadow-[0_3px_0_#c27a00]" style={{ animationDelay: `${0.5 + i * 0.15}s` }}>
-                <span className="font-display text-[13.5px]">UNLOCKED!</span> {cosmeticName(id)} <span className="opacity-75">(equip in the Locker)</span>
-              </div>
-            ))}
-            {outcome?.achieved.map((id, i) => (
-              <div key={id} className="reward-pop rounded-xl py-1.5 px-3 text-[12.5px] font-bold text-white text-center bg-gradient-to-b from-[#7fd6ff] to-[#2f8fe0] shadow-[0_3px_0_#1a5ea3]" style={{ animationDelay: `${0.6 + (outcome.unlocked.length + i) * 0.15}s` }}>
-                <span className="font-display text-[13.5px]">🏆 ACHIEVEMENT</span> {achievementTitle(id)}
-              </div>
-            ))}
           </div>
-        )}
-
-        <table className="w-full text-xs well rounded-2xl overflow-hidden">
-          <thead>
-            <tr className="font-display text-[12.5px]">
-              <th className="text-left py-1.5 px-2 font-normal"><span className="sr-only">Score</span></th>
-              <th className="py-1.5 px-2 font-normal text-[#ff8a9a]">{playerName(1)}</th>
-              <th className="py-1.5 px-2 font-normal text-[#7cc8ff]">{playerName(2)}</th>
-            </tr>
-          </thead>
-          <tbody className="text-white font-bold">
-            {([
-              ['Squares placed', 'placed'],
-              ['Core bonus', 'core'],
-              ['Enclosures', 'surround'],
-              ['All placed', 'allPlaced'],
-            ] as const).map(([label, k]) => (
-              <tr key={k} className="border-t border-white/5">
-                <td className="text-left py-1 pl-3 pr-2 text-slate-200">{label}</td>
-                <td className="py-1 px-2 text-center">{state.breakdown[1][k]}</td>
-                <td className="py-1 px-2 text-center">{state.breakdown[2][k]}</td>
-              </tr>
-            ))}
-            <tr className="border-t border-white/15 font-display text-lg">
-              <td className="text-left py-1.5 pl-3 pr-2 font-normal">Total</td>
-              <td className="py-1.5 px-2 text-center text-white txt-pop">{state.scores[1]}</td>
-              <td className="py-1.5 px-2 text-center text-white txt-pop">{state.scores[2]}</td>
-            </tr>
-          </tbody>
-        </table>
-
         </div>
+
         {props.record && (
-          <p className="relative z-10 text-[11px] text-white/80 font-extrabold mt-2 mb-2">{props.record}</p>
+          <p className="relative z-10 text-[11px] text-white/80 font-extrabold mt-1.5 mb-1.5">{props.record}</p>
         )}
         <div className={`relative z-10 flex flex-col gap-2 ${props.record ? '' : 'mt-2.5'}`}>
+          {props.primary && (
+            <button onClick={props.primary.onClick} disabled={props.primary.disabled}
+              className="btn3d btn-green shine px-6 py-2.5 rounded-2xl font-display text-xl">
+              {props.primary.label}
+            </button>
+          )}
           {props.share && (
             <button onClick={share} className="btn3d btn-orange px-6 py-2 rounded-2xl font-display text-base">
               {copied ? 'COPIED!' : 'SHARE RESULT'}
@@ -161,12 +230,6 @@ const Summary: React.FC<SummaryProps> = props => {
           )}
           {props.onWeekly && (
             <button onClick={props.onWeekly} className="btn3d btn-purple px-6 py-2 rounded-2xl font-display text-base">THIS WEEK'S BOARD</button>
-          )}
-          {props.primary && (
-            <button onClick={props.primary.onClick} disabled={props.primary.disabled}
-              className="btn3d btn-green shine px-6 py-2.5 rounded-2xl font-display text-xl">
-              {props.primary.label}
-            </button>
           )}
           {props.secondary && (
             <button onClick={props.secondary.onClick} className="btn3d btn-blue px-6 py-2 rounded-2xl font-display text-base">

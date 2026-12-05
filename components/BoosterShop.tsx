@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Modal from './Modal';
 import { BOOSTERS, BoosterInventory } from '../utils/boosters';
-import { BOOSTER_PACKS, BoosterPack, buyBoosterPack, purchasesAvailable, restorePurchases } from '../utils/store';
+import { BOOSTER_PACKS, BoosterPack, buyBoosterPack, priceFor, purchasesAvailable, subscribeStorePrices } from '../utils/store';
 
 const BoosterShop: React.FC<{
   boosters: BoosterInventory;
@@ -10,7 +10,10 @@ const BoosterShop: React.FC<{
 }> = ({ boosters, onBought, onClose }) => {
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [, setPriceTick] = useState(0);
   const available = purchasesAvailable();
+
+  useEffect(() => subscribeStorePrices(() => setPriceTick(t => t + 1)), []);
 
   const buy = async (pack: BoosterPack) => {
     setBusy(pack.id);
@@ -20,23 +23,10 @@ const BoosterShop: React.FC<{
     if (result === 'purchased') {
       onBought();
       setNote(`${pack.title} added to your stash!`);
+    } else if (result === 'error') {
+      setNote("Purchase couldn't be completed. Please check your connection or payment method and try again.");
     } else if (result === 'unavailable') {
       setNote('In-app purchases are available in the iOS app. Earn free boosters from the Daily Wheel & 3★ clears!');
-    }
-  };
-
-  const restore = async () => {
-    setBusy('restore');
-    setNote(null);
-    const res = await restorePurchases();
-    setBusy(null);
-    if (res === 'restored') {
-      onBought();
-      setNote('Purchases restored.');
-    } else if (res === 'none') {
-      setNote('No previous purchases found.');
-    } else {
-      setNote('Restore is available in the iOS app.');
     }
   };
 
@@ -77,20 +67,16 @@ const BoosterShop: React.FC<{
               {pack.tag && <span className="block text-[11px] font-extrabold text-[#1a8f2a]" style={{ textShadow: 'none' }}>{pack.tag}</span>}
             </span>
             <span className="shrink-0 px-3 py-1 rounded-full font-display text-sm text-white bg-gradient-to-b from-[#8ff05a] to-[#2fbf3a] shadow-[0_3px_0_#1a7f26]">
-              {busy === pack.id ? '…' : pack.price}
+              {busy === pack.id ? '…' : priceFor(pack.id, pack.price)}
             </span>
           </button>
         ))}
       </div>
 
       {available && (
-        <button
-          onClick={restore}
-          disabled={!!busy}
-          className="w-full mt-3 py-2 font-display text-sm text-slate-200 hover:text-white disabled:opacity-50"
-        >
-          {busy === 'restore' ? 'Restoring…' : 'Restore purchases'}
-        </button>
+        <p className="mt-3 text-[11px] font-bold text-center text-slate-300">
+          All packs are single-use consumables saved to this device and cannot be restored after use.
+        </p>
       )}
 
       {(note || !available) && (

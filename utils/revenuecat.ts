@@ -2,10 +2,28 @@
 // Automatically configures RevenueCat on native builds when VITE_REVENUECAT_IOS_KEY is provided,
 // plugs StoreKit purchasing into utils/store.ts, and syncs the RevenueCat appUserID with Supabase Auth.
 import { Capacitor } from '@capacitor/core';
-import { Purchases, PRODUCT_CATEGORY } from '@revenuecat/purchases-capacitor';
-import { setPurchaseProvider, setRestoreProvider } from './store';
+import { Purchases, PRODUCT_CATEGORY, PurchasesStoreProduct } from '@revenuecat/purchases-capacitor';
+import { ALL_PRODUCT_IDS, setLocalizedPrices, setPurchaseProvider, setRestoreProvider } from './store';
 
 let configured = false;
+const productCache = new Map<string, PurchasesStoreProduct>();
+
+async function refreshLocalizedProducts(): Promise<void> {
+  try {
+    const { products } = await Purchases.getProducts({
+      productIdentifiers: ALL_PRODUCT_IDS,
+      type: PRODUCT_CATEGORY.NON_SUBSCRIPTION,
+    });
+    const prices: Record<string, string> = {};
+    for (const product of products) {
+      productCache.set(product.identifier, product);
+      if (product.priceString) prices[product.identifier] = product.priceString;
+    }
+    setLocalizedPrices(prices);
+  } catch {
+    // Non-fatal: individual purchase attempts will re-fetch if needed
+  }
+}
 
 function apiKeyForPlatform(): string | undefined {
   const platform = Capacitor.getPlatform();
@@ -28,21 +46,29 @@ export async function initRevenueCat(appUserID?: string): Promise<boolean> {
       configured = true;
     }
 
+    // Pre-fetch localized StoreKit prices so the shop shows the user's local currency
+    void refreshLocalizedProducts();
+
     setPurchaseProvider(async (productId: string) => {
-      const { products } = await Purchases.getProducts({
-        productIdentifiers: [productId],
-        type: PRODUCT_CATEGORY.NON_SUBSCRIPTION,
-      });
-      const product = products.find(p => p.identifier === productId);
-      if (!product) return 'cancelled';
+      let product = productCache.get(productId);
+      if (!product) {
+        const { products } = await Purchases.getProducts({
+          productIdentifiers: [productId],
+          type: PRODUCT_CATEGORY.NON_SUBSCRIPTION,
+        });
+        product = products.find(p => p.identifier === productId);
+        if (product) {
+          productCache.set(product.identifier, product);
+          if (product.priceString) setLocalizedPrices({ [product.identifier]: product.priceString });
+        }
+      }
+      if (!product) return 'error';
       try {
         await Purchases.purchaseStoreProduct({ product });
         return 'purchased';
       } catch (err: unknown) {
-        // User cancelled or StoreKit declined
         const cancelled = typeof err === 'object' && err !== null && 'userCancelled' in err && Boolean((err as { userCancelled?: boolean }).userCancelled);
-        if (cancelled) return 'cancelled';
-        return 'cancelled';
+        return cancelled ? 'cancelled' : 'error';
       }
     });
 

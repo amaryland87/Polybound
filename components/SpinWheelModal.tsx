@@ -126,9 +126,9 @@ const SpinWheelModal: React.FC<{
       <div className="flex flex-col items-center text-center">
         <p className="text-[12.5px] font-bold text-slate-200 -mt-1 mb-3">
           {won
-            ? 'Bonus added to your stash!'
+            ? 'Bonus + 1 ♥ life added to your stash!'
             : available
-              ? 'Spin once a day for a free Saga booster or AI hint.'
+              ? 'Spin once a day for a free booster or hint — plus +1 ♥ life!'
               : 'You already spun today. Come back tomorrow!'}
         </p>
 
@@ -175,38 +175,37 @@ const SpinWheelModal: React.FC<{
                 const start = i * SLICE_DEG;
                 const mid = start + SLICE_DEG / 2;
                 const rad = ((mid - 90) * Math.PI) / 180;
-                const ix = 130 + 73 * Math.cos(rad);
-                const iy = 130 + 73 * Math.sin(rad);
-                const lx = 130 + 47 * Math.cos(rad);
-                const ly = 130 + 47 * Math.sin(rad);
+                const ix = 130 + 68 * Math.cos(rad);
+                const iy = 130 + 68 * Math.sin(rad);
                 return (
                   <g key={p.id}>
                     <path d={wedgePath(130, 130, 112, start, start + SLICE_DEG)} fill={p.color} stroke="#ffffff" strokeWidth="2.5" />
-                    <text
-                      x={ix}
-                      y={iy}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      fontSize="24"
-                      transform={`rotate(${mid} ${ix} ${iy})`}
-                    >
-                      {p.icon}
-                    </text>
-                    <text
-                      x={lx}
-                      y={ly}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      fontFamily="'Lilita One', sans-serif"
-                      fontSize="11"
-                      fill="#ffffff"
-                      stroke="rgba(25,10,70,0.45)"
-                      strokeWidth="2.5"
-                      paintOrder="stroke"
-                      transform={`rotate(${mid} ${lx} ${ly})`}
-                    >
-                      {p.short}
-                    </text>
+                    {/* Keep icon & label upright by counter-rotating against the wheel angle */}
+                    <g transform={`translate(${ix} ${iy}) rotate(${-angle})`}>
+                      <text
+                        x={0}
+                        y={-7}
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fontSize="21"
+                      >
+                        {p.icon}
+                      </text>
+                      <text
+                        x={0}
+                        y={12}
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fontFamily="'Lilita One', sans-serif"
+                        fontSize="10.5"
+                        fill="#ffffff"
+                        stroke="rgba(25,10,70,0.55)"
+                        strokeWidth="2.6"
+                        paintOrder="stroke"
+                      >
+                        {p.short}
+                      </text>
+                    </g>
                   </g>
                 );
               })}
@@ -222,7 +221,7 @@ const SpinWheelModal: React.FC<{
         {won && (
           <div className="pop-in w-full mt-3 mb-1 px-4 py-2.5 rounded-2xl bg-gradient-to-b from-[#fff071] to-[#ffbe0b] text-[#6e3b00] shadow-[0_4px_0_#c27a00]">
             <div className="font-display text-xl leading-tight">
-              {won.icon} {won.label}!
+              {won.icon} {won.label} &amp; +1 ♥ Life!
             </div>
           </div>
         )}

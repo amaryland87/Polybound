@@ -1,13 +1,16 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Modal from './Modal';
 import { HintBalance } from '../utils/hints';
-import { HINT_PACKS, HintPack, buyHintPack, purchasesAvailable } from '../utils/store';
+import { HINT_PACKS, HintPack, buyHintPack, priceFor, purchasesAvailable, subscribeStorePrices } from '../utils/store';
 
 // Shown when the player asks for a hint with none left, or taps the hint count
 const HintShop: React.FC<{ balance: HintBalance; onBought: () => void; onClose: () => void }> = ({ balance, onBought, onClose }) => {
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [, setPriceTick] = useState(0);
   const available = purchasesAvailable();
+
+  useEffect(() => subscribeStorePrices(() => setPriceTick(t => t + 1)), []);
 
   const buy = async (pack: HintPack) => {
     setBusy(pack.id);
@@ -17,6 +20,8 @@ const HintShop: React.FC<{ balance: HintBalance; onBought: () => void; onClose: 
     if (result === 'purchased') {
       onBought();
       setNote(`+${pack.hints} hints added`);
+    } else if (result === 'error') {
+      setNote("Purchase couldn't be completed. Please check your connection or payment method and try again.");
     } else if (result === 'unavailable') {
       setNote("Purchases aren't available yet. Your free hint comes back tomorrow.");
     }
@@ -43,7 +48,7 @@ const HintShop: React.FC<{ balance: HintBalance; onBought: () => void; onClose: 
                   {pack.tag && <span className="block text-[12px] font-extrabold text-[#1a8f2a]" style={{ textShadow: 'none' }}>{pack.tag}</span>}
                 </span>
                 <span className="shrink-0 px-3 py-1 rounded-full font-display text-sm text-white bg-gradient-to-b from-[#8ff05a] to-[#2fbf3a] shadow-[0_3px_0_#1a7f26]">
-                  {busy === pack.id ? '…' : pack.price}
+                  {busy === pack.id ? '…' : priceFor(pack.id, pack.price)}
                 </span>
               </button>
             ))}

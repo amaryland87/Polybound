@@ -4,6 +4,7 @@
 import { Piece } from '../types';
 import { dateKey } from './daily';
 import { addHints } from './hints';
+import { kvGet, kvSet } from './kv';
 
 export type BoosterId = 'undo' | 'hammer' | 'pocket' | 'bridge';
 export type BoosterInventory = Record<BoosterId, number>;
@@ -66,7 +67,7 @@ const SPIN_KEY = 'polybound-spin-v1';
 
 export function loadBoosters(): BoosterInventory {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = kvGet(KEY);
     if (!raw) return { ...STARTER_BOOSTERS };
     const parsed = JSON.parse(raw) as Partial<BoosterInventory>;
     return {
@@ -81,11 +82,7 @@ export function loadBoosters(): BoosterInventory {
 }
 
 function saveBoosters(inv: BoosterInventory) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(inv));
-  } catch {
-    // storage unavailable
-  }
+  kvSet(KEY, JSON.stringify(inv));
 }
 
 export function spendBooster(id: BoosterId): BoosterInventory | null {
@@ -167,11 +164,7 @@ export const SPIN_PRIZES: SpinPrize[] = [
 ];
 
 export function lastSpinDate(): string | null {
-  try {
-    return localStorage.getItem(SPIN_KEY);
-  } catch {
-    return null;
-  }
+  return kvGet(SPIN_KEY);
 }
 
 export function canSpinToday(today: string = dateKey()): boolean {
@@ -189,11 +182,7 @@ export function claimDailySpin(
   if (!canSpinToday(today)) {
     return { index: idx, prize, inventory: loadBoosters(), alreadySpun: true };
   }
-  try {
-    localStorage.setItem(SPIN_KEY, today);
-  } catch {
-    // storage unavailable
-  }
+  kvSet(SPIN_KEY, today);
   const inventory = prize.grant ? awardBoosters(prize.grant) : loadBoosters();
   if (prize.hints) addHints(prize.hints);
   return { index: idx, prize, inventory, alreadySpun: false };

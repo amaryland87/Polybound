@@ -405,12 +405,17 @@
           animation-duration: 0.01ms !important; animation-iteration-count: 1 !important;
           transition-duration: 0.01ms !important; scroll-behavior: auto !important;
         }
+        /* Keep transient status messages visible until JS removes them instead of collapsing to opacity: 0 */
+        .toast { animation: none !important; opacity: 1 !important; transform: translate(-50%, 0) !important; }
+        .float-up { animation: none !important; opacity: 1 !important; }
         .confetti { display: none; }
       }
       .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after {
         animation-duration: 0.01ms !important; animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important; scroll-behavior: auto !important;
       }
+      .reduce-motion .toast { animation: none !important; opacity: 1 !important; transform: translate(-50%, 0) !important; }
+      .reduce-motion .float-up { animation: none !important; opacity: 1 !important; }
       .reduce-motion .confetti { display: none; }
 
       .custom-scrollbar::-webkit-scrollbar { height: 6px; }

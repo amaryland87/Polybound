@@ -1,7 +1,4 @@
 import React from 'react';
-import { PIECES_TEMPLATE } from '../constants';
-import { seededRandom } from '../utils/daily';
-import { PieceGlyph } from './PieceTray';
 import { WORLD_LANDMARKS } from './WorldLandmarks';
 
 export interface WorldPalette {
@@ -25,25 +22,25 @@ export interface WorldPalette {
 }
 
 export const WORLD_PALETTES: WorldPalette[] = [
-  // 0: Candy Sky — original Polybound Sky Citadel: cerulean sky, periwinkle cloud terraces & prism gold
+  // 0: Candy Sky — crisp cerulean sky & rich periwinkle terraces with high-contrast locked pads
   {
-    bg: 'linear-gradient(180deg, #5ea6ff 0%, #839eff 44%, #b5b0ff 78%, #d6ccff 100%)',
-    hillDeep: '#5b6ae0',
-    hillBack: '#7c84f5',
-    hillFront: '#9da3ff',
+    bg: 'linear-gradient(180deg, #4b8bff 0%, #6b84ff 44%, #8f8cff 78%, #ad9eff 100%)',
+    hillDeep: '#4452c7',
+    hillBack: '#606ce0',
+    hillFront: '#7d87f5',
     hillRim: '#eef3ff',
     valley: '#eef5ff',
-    tileA: '#637bff',
-    tileB: '#a8c0ff',
+    tileA: '#556dff',
+    tileB: '#9bb6ff',
     cloudTop: '#ffffff',
     cloudBot: '#cfe0ff',
-    padTop: '#c4d2ff',
-    padBot: '#8b9eff',
-    padLip: '#5260cc',
+    padTop: '#6675e8',
+    padBot: '#424ec2',
+    padLip: '#272f8a',
     padText: '#ffffff',
-    bannerBg: 'linear-gradient(180deg, #6384ff 0%, #4453d9 100%)',
+    bannerBg: 'linear-gradient(180deg, #5c7dff 0%, #3d4bd4 100%)',
     bannerInk: '#ffffff',
-    bannerTail: '#2c35a3',
+    bannerTail: '#262f9c',
   },
   // 1: Lime Lagoon — terraced jade cliffs & shimmering emerald lagoon pools
   {
@@ -57,9 +54,9 @@ export const WORLD_PALETTES: WorldPalette[] = [
     tileB: '#7bf0c8',
     cloudTop: '#ffffff',
     cloudBot: '#c2f7e4',
-    padTop: '#8ff0cb',
-    padBot: '#46c79a',
-    padLip: '#1a8260',
+    padTop: '#2ea87e',
+    padBot: '#187858',
+    padLip: '#0e4f39',
     padText: '#ffffff',
     bannerBg: 'linear-gradient(180deg, #2ed496 0%, #128c64 100%)',
     bannerInk: '#ffffff',
@@ -77,9 +74,9 @@ export const WORLD_PALETTES: WorldPalette[] = [
     tileB: '#ffb8a1',
     cloudTop: '#fffaf5',
     cloudBot: '#ffc9b8',
-    padTop: '#ffc4ad',
-    padBot: '#f0826e',
-    padLip: '#b5463e',
+    padTop: '#e0675c',
+    padBot: '#b53f43',
+    padLip: '#7d222b',
     padText: '#ffffff',
     bannerBg: 'linear-gradient(180deg, #ff9161 0%, #d94652 100%)',
     bannerInk: '#ffffff',
@@ -97,9 +94,9 @@ export const WORLD_PALETTES: WorldPalette[] = [
     tileB: '#8ad8ff',
     cloudTop: '#ffffff',
     cloudBot: '#c4ebff',
-    padTop: '#9edfff',
-    padBot: '#56aef5',
-    padLip: '#216eb8',
+    padTop: '#3e92e6',
+    padBot: '#1f64ba',
+    padLip: '#114082',
     padText: '#ffffff',
     bannerBg: 'linear-gradient(180deg, #47bfff 0%, #1d72d6 100%)',
     bannerInk: '#ffffff',
@@ -117,9 +114,9 @@ export const WORLD_PALETTES: WorldPalette[] = [
     tileB: '#cfa8ff',
     cloudTop: '#ffffff',
     cloudBot: '#dec4ff',
-    padTop: '#d2b0ff',
-    padBot: '#9d6deb',
-    padLip: '#6234b5',
+    padTop: '#8d5be0',
+    padBot: '#5d2fb5',
+    padLip: '#3a197d',
     padText: '#ffffff',
     bannerBg: 'linear-gradient(180deg, #ad73ff 0%, #6d2ed1 100%)',
     bannerInk: '#ffffff',
@@ -137,9 +134,9 @@ export const WORLD_PALETTES: WorldPalette[] = [
     tileB: '#85ede8',
     cloudTop: '#ffffff',
     cloudBot: '#c2f5f2',
-    padTop: '#96ede6',
-    padBot: '#4bc4be',
-    padLip: '#1a8584',
+    padTop: '#2da6a3',
+    padBot: '#167578',
+    padLip: '#0c4e52',
     padText: '#ffffff',
     bannerBg: 'linear-gradient(180deg, #3fd4cc 0%, #13858a 100%)',
     bannerInk: '#ffffff',
@@ -157,9 +154,9 @@ export const WORLD_PALETTES: WorldPalette[] = [
     tileB: '#ff9ece',
     cloudTop: '#ffffff',
     cloudBot: '#ffc2e0',
-    padTop: '#ffa3d0',
-    padBot: '#e05c9e',
-    padLip: '#9e2662',
+    padTop: '#d44890',
+    padBot: '#9e2464',
+    padLip: '#6b1242',
     padText: '#ffffff',
     bannerBg: 'linear-gradient(180deg, #f564ad 0%, #b31e6a 100%)',
     bannerInk: '#ffffff',
@@ -262,26 +259,6 @@ const Sparkle: React.FC<{ size?: number; color?: string }> = ({ size = 16, color
   </svg>
 );
 
-// Floating Polybound polyomino gems placed in guaranteed open pockets away from landmarks
-const PIECE_PROPS = (() => {
-  const rand = seededRandom(77);
-  const shapes = PIECES_TEMPLATE.filter(p => p.size >= 3 && p.size <= 4 && !p.shape.some(c => c.bridge));
-  const slots: { side: 'left' | 'right'; yPct: number }[] = [
-    { side: 'left', yPct: 24 },
-    { side: 'right', yPct: 48 },
-  ];
-  return Array.from({ length: 10 }, () =>
-    slots.map((slot, j) => ({
-      piece: shapes[Math.floor(rand() * shapes.length)],
-      player: (j % 2 === 0 ? 1 : 2) as 1 | 2,
-      side: slot.side,
-      yPct: slot.yPct,
-      size: 34 + Math.floor(rand() * 8),
-      rot: Math.floor(rand() * 28) - 14,
-    }))
-  );
-})();
-
 interface WorldBackdropProps {
   worldIndex: number;
   top: number;
@@ -291,7 +268,6 @@ interface WorldBackdropProps {
 export const WorldBackdrop = React.memo<WorldBackdropProps>(({ worldIndex, top, height }) => {
   const pal = WORLD_PALETTES[worldIndex % WORLD_PALETTES.length];
   const landmarks = WORLD_LANDMARKS[worldIndex % WORLD_LANDMARKS.length];
-  const pieces = PIECE_PROPS[worldIndex % PIECE_PROPS.length];
 
   return (
     <div
@@ -381,21 +357,6 @@ export const WorldBackdrop = React.memo<WorldBackdropProps>(({ worldIndex, top, 
           }}
         >
           {lm.render()}
-        </div>
-      ))}
-
-      {/* Floating Polybound polyomino gems */}
-      {pieces.map((p, idx) => (
-        <div
-          key={idx}
-          className="absolute opacity-80"
-          style={{
-            top: `${p.yPct}%`,
-            [p.side]: 14,
-            transform: `rotate(${p.rot}deg)`,
-          }}
-        >
-          <PieceGlyph piece={p.piece} player={p.player} size={p.size} />
         </div>
       ))}
 

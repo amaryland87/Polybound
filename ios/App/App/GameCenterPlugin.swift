@@ -4,7 +4,7 @@ import GameKit
 
 /// Lightweight Capacitor plugin bridging Apple Game Center (GameKit) to Polybound.
 /// Enable the "Game Center" capability in Xcode (Signing & Capabilities -> + Capability -> Game Center)
-/// and register this plugin in your Capacitor bridge.
+/// Registered in PolyboundBridgeViewController (CapacitorView.swift).
 @objc(GameCenterPlugin)
 public class GameCenterPlugin: CAPPlugin, CAPBridgedPlugin, GKGameCenterControllerDelegate {
     public let identifier = "GameCenterPlugin"

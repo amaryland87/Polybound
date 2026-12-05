@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Modal from './Modal';
 import { LivesSnapshot, MAX_LIVES, formatLifeTimer } from '../utils/lives';
-import { LIFE_PACKS, buyLifePack, purchasesAvailable } from '../utils/store';
+import { LIFE_PACKS, buyLifePack, priceFor, purchasesAvailable, subscribeStorePrices } from '../utils/store';
 
 const HeartIcon: React.FC<{ on: boolean; className?: string }> = ({ on, className = 'w-8 h-8' }) => (
   <svg viewBox="0 0 24 24" className={className} aria-hidden>
@@ -31,8 +31,11 @@ const LivesModal: React.FC<{
 }> = ({ lives, onRefilled, onClose }) => {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [, setPriceTick] = useState(0);
   const available = purchasesAvailable();
   const pack = LIFE_PACKS[0];
+
+  useEffect(() => subscribeStorePrices(() => setPriceTick(t => t + 1)), []);
 
   const buyRefill = async () => {
     if (lives.full || busy) return;
@@ -43,6 +46,8 @@ const LivesModal: React.FC<{
     if (result === 'purchased') {
       onRefilled?.();
       setNote('Lives refilled to 5 / 5!');
+    } else if (result === 'error') {
+      setNote("Purchase couldn't be completed. Please check your connection or payment method and try again.");
     } else if (result === 'unavailable') {
       setNote('In-app purchases are available in the iOS app. Your next life regenerates automatically!');
     }
@@ -105,7 +110,7 @@ const LivesModal: React.FC<{
               </span>
             </span>
             <span className="shrink-0 px-3 py-1 rounded-full font-display text-sm text-white bg-gradient-to-b from-[#8ff05a] to-[#2fbf3a] shadow-[0_3px_0_#1a7f26]">
-              {busy ? '…' : lives.full ? 'Full' : pack.price}
+              {busy ? '…' : lives.full ? 'Full' : priceFor(pack.id, pack.price)}
             </span>
           </button>
         )}

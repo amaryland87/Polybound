@@ -3,6 +3,7 @@
 // week arrives by pasting the text they shared.
 import { Progress } from './storage';
 import { challengeNumber, dateKey, shiftKey } from './daily';
+import { kvGet, kvSet } from './kv';
 
 export interface DayResult {
   key: string;
@@ -48,7 +49,7 @@ const KEY = 'polybound-friends-v1';
 
 export function loadFriends(): Friend[] {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? '[]');
+    const saved = JSON.parse(kvGet(KEY) ?? '[]');
     return Array.isArray(saved) ? saved.filter(f => f && typeof f.name === 'string' && f.scores) : [];
   } catch {
     return [];
@@ -56,11 +57,7 @@ export function loadFriends(): Friend[] {
 }
 
 export function saveFriends(friends: Friend[]) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(friends));
-  } catch {
-    // storage full or unavailable
-  }
+  kvSet(KEY, JSON.stringify(friends));
 }
 
 // Reads the scores out of a shared daily result. Returns null if the text isn't one.

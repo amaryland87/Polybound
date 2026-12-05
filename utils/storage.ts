@@ -7,6 +7,7 @@ import { checkSurroundings, withScores } from './gameLogic';
 import { unlockedIds } from './cosmetics';
 import { achievedIds } from './achievements';
 import type { BoosterId } from './boosters';
+import { kvGet, kvRemove, kvSet } from './kv';
 
 export type Mode = 'PvP' | 'Easy' | 'Medium' | 'Hard' | 'Online' | 'Ladder' | 'Daily';
 export const ALL_MODES: Mode[] = ['PvP', 'Easy', 'Medium', 'Hard', 'Online', 'Ladder', 'Daily'];
@@ -82,7 +83,7 @@ interface PersistedGame extends Omit<SavedGame, 'undo'> {
 
 function read<T>(key: string): T | null {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = kvGet(key);
     return raw ? (JSON.parse(raw) as T) : null;
   } catch {
     return null;
@@ -91,13 +92,9 @@ function read<T>(key: string): T | null {
 
 function write(key: string, value: unknown): boolean {
   try {
-    if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, JSON.stringify(value));
-    return true;
-  } catch (err) {
-    if (err instanceof DOMException && (err.name === 'QuotaExceededError' || err.code === 22)) {
-      console.warn(`[polybound] Storage quota exceeded while saving "${key}"`);
-    }
+    if (value === null) return kvRemove(key);
+    return kvSet(key, JSON.stringify(value));
+  } catch {
     return false;
   }
 }

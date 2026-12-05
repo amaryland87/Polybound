@@ -61,14 +61,42 @@ export const ALL_PRODUCT_IDS: string[] = [
   ...BOOSTER_PACKS.map(p => p.id),
 ];
 
-export type PurchaseResult = 'purchased' | 'cancelled' | 'unavailable';
+export type PurchaseResult = 'purchased' | 'cancelled' | 'error' | 'unavailable';
 
-// A payment provider: takes a product id and resolves once payment is confirmed or abandoned
-type Provider = (productId: string) => Promise<'purchased' | 'cancelled'>;
+// A payment provider: takes a product id and resolves once payment is confirmed, cancelled, or failed
+type Provider = (productId: string) => Promise<'purchased' | 'cancelled' | 'error'>;
 type RestoreProvider = () => Promise<'restored' | 'none' | 'error'>;
 
 let provider: Provider | null = import.meta.env.DEV ? async () => 'purchased' : null;
 let restoreProvider: RestoreProvider | null = import.meta.env.DEV ? async () => 'restored' : null;
+
+// Localized StoreKit/RevenueCat price strings keyed by product identifier
+const localizedPrices = new Map<string, string>();
+const priceListeners = new Set<() => void>();
+
+export function setLocalizedPrices(prices: Record<string, string>) {
+  let changed = false;
+  for (const [id, price] of Object.entries(prices)) {
+    if (price && localizedPrices.get(id) !== price) {
+      localizedPrices.set(id, price);
+      changed = true;
+    }
+  }
+  if (changed) {
+    for (const listener of priceListeners) listener();
+  }
+}
+
+export function priceFor(productId: string, fallback: string): string {
+  return localizedPrices.get(productId) ?? fallback;
+}
+
+export function subscribeStorePrices(cb: () => void): () => void {
+  priceListeners.add(cb);
+  return () => {
+    priceListeners.delete(cb);
+  };
+}
 
 // Called at startup by RevenueCat (utils/revenuecat.ts) on native iOS/Android
 export function setPurchaseProvider(p: Provider | null) {
@@ -88,7 +116,7 @@ async function runPurchase(productId: string, onGrant: () => void): Promise<Purc
     if (result === 'purchased') onGrant();
     return result;
   } catch {
-    return 'cancelled';
+    return 'error';
   }
 }
 
