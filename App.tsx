@@ -20,6 +20,7 @@ import {
 import { dailyChallenge, dailyFirstPlayer, dateKey, currentStreak } from './utils/daily';
 import { themeById, skinById } from './utils/cosmetics';
 import { publicUrl, onAppStateChange } from './utils/native';
+import { kvGet, kvSet } from './utils/kv';
 import { replay } from './utils/review';
 import { LESSONS, Lesson, lessonState, applyLessonMove } from './utils/lessons';
 import { PUZZLES, puzzleMovesMade } from './utils/puzzles';
@@ -214,6 +215,8 @@ const App: React.FC = () => {
   const [gameId, setGameId] = useState(0);
   const submittedTurnRef = useRef<number | null>(null);
   const [headStartBusy, setHeadStartBusy] = useState(false);
+  const [aiTipSeen, setAiTipSeen] = useState(() => kvGet('polybound-ai-tip-seen') === '1');
+  const aiTipShownThisTurnRef = useRef(false);
   const [gcPlayer, setGcPlayer] = useState<GameCenterPlayer | null>(null);
 
   // Authenticate Game Center (iOS) and configure RevenueCat tied to the player's Game Center ID
@@ -309,9 +312,16 @@ const App: React.FC = () => {
   const currentPieces = gameState.currentPlayer === 1 ? gameState.player1Pieces : gameState.player2Pieces;
   const isFirstMove = !hasPlaced(gameState.placedHistory, gameState.currentPlayer);
 
+  const quickMatchName = (m: Mode): string => {
+    if (m === 'Easy') return 'Pip';
+    if (m === 'Medium') return 'Bastion';
+    if (m === 'Hard') return 'Oracle';
+    return `AI · ${m}`;
+  };
+
   const playerName = (p: Player) => {
     if (inLesson) return p === 1 ? 'You' : 'Cobalt';
-    if (vsAI) return p === 1 ? 'You' : rival ? rival.name : `AI · ${mode}`;
+    if (vsAI) return p === 1 ? 'You' : rival ? rival.name : quickMatchName(mode);
     if (isOnline) return p === localPlayer ? 'You' : 'Opponent';
     return PLAYER_COLORS[p].name;
   };
@@ -1225,6 +1235,18 @@ const App: React.FC = () => {
   // ---- Starting and leaving games ----
 
   const startGame = (gameMode: Mode, timeLimit: number | null, opts: { rung?: number; day?: string } = {}) => {
+    // Abandoning an in-progress Saga level (after making at least one move) to start another game
+    // counts as a forfeit so pausing to the menu cannot be used to dodge losing a life.
+    const existing = saved ?? loadGame();
+    if (
+      existing &&
+      existing.mode === 'Ladder' &&
+      (existing.ladder ?? 0) > 0 &&
+      !existing.state.gameOver &&
+      existing.state.placedHistory.some(p => p.playerId === 1)
+    ) {
+      setLives(spendLife());
+    }
     if (gameMode === 'Ladder' && (opts.rung ?? 0) > 0) {
       const curLives = livesState();
       setLives(curLives);
@@ -1373,6 +1395,17 @@ const App: React.FC = () => {
       <div className="absolute inset-0 bg-pattern" />
     </div>
   );
+
+  // Must stay above the `view === 'landing'` early return (Rules of Hooks).
+  useEffect(() => {
+    if (isAITurn && !aiTipSeen) {
+      aiTipShownThisTurnRef.current = true;
+    } else if (!isAITurn && aiTipShownThisTurnRef.current) {
+      aiTipShownThisTurnRef.current = false;
+      setAiTipSeen(true);
+      kvSet('polybound-ai-tip-seen', '1');
+    }
+  }, [isAITurn, aiTipSeen]);
 
   const liveRegion = <div className="sr-only" role="status" aria-live="polite">{announcement}</div>;
 
@@ -1561,7 +1594,9 @@ const App: React.FC = () => {
     : inLesson && lessonDone
       ? 'Lesson complete'
       : isAITurn || headStartBusy
-        ? 'AI is thinking… (browse or pre-select pieces)'
+        ? !aiTipSeen
+          ? `${playerName(2)} is thinking… (browse pieces while you wait)`
+          : `${playerName(2)} is thinking…`
         : isRemoteTurn
           ? opponentLeft ? 'Opponent disconnected' : 'Opponent’s turn'
           : !selectedPiece
@@ -1632,7 +1667,29 @@ const App: React.FC = () => {
                 {goalText(level.goal)} · {level.goal.kind === 'safe' ? (met ? 'safe' : 'missed') : `${Math.min(progress[0], progress[1])}/${progress[1]}`}{met ? ' ✓' : ''}
               </span>
             ) : <span className="flex-1" />}
-            <span className="shrink-0 text-[#fff071]" title={`2 stars: win by ${level.stars[0]}+, 3 stars: win by ${level.stars[1]}+`}>★{level.stars[0]}+ ★★{level.stars[1]}+</span>
+            {(() => {
+              const lead = gameState.scores[1] - gameState.scores[2];
+              const lit = lead >= level.stars[1] ? 3 : lead >= level.stars[0] ? 2 : lead > 0 ? 1 : 0;
+              return (
+                <span
+                  className="shrink-0 inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#1b1250]/45"
+                  title={`1★: win · 2★: win by ${level.stars[0]}+ · 3★: win by ${level.stars[1]}+`}
+                  aria-label={`${lit} of 3 stars at current score. 2 stars at +${level.stars[0]}, 3 stars at +${level.stars[1]}.`}
+                >
+                  {[1, 2, 3].map(s => (
+                    <svg key={s} viewBox="0 0 24 24" className={`w-3.5 h-3.5 transition-transform duration-300 ${s <= lit ? 'scale-110' : 'opacity-40'}`} aria-hidden>
+                      <path
+                        d="M12 2.5l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.3 6.2 20.4l1.1-6.5-4.7-4.6 6.5-.9z"
+                        fill={s <= lit ? '#ffd23f' : 'rgba(255,255,255,0.28)'}
+                        stroke={s <= lit ? '#a85d00' : 'rgba(255,255,255,0.4)'}
+                        strokeWidth="1.6"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  ))}
+                </span>
+              );
+            })()}
           </div>
         );
       })()}
@@ -1731,7 +1788,7 @@ const App: React.FC = () => {
           )}
 
           {toast && (
-            <div key={toast.key} className="toast panel-light absolute top-4 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full z-30 font-display text-[15px] whitespace-nowrap" aria-hidden>
+            <div key={toast.key} className="toast panel-light absolute -top-2.5 left-1/2 -translate-x-1/2 px-3.5 py-1 rounded-full z-30 font-display text-[14px] whitespace-nowrap" aria-hidden>
               {toast.text}
             </div>
           )}
@@ -1758,8 +1815,19 @@ const App: React.FC = () => {
                 icon={<Svg className="h-5 w-5">{Icon.check}</Svg>} label={placement ? 'Confirm' : 'Place'} title="Confirm placement (Enter)" />
             </>
           ) : inLesson ? (
-            <CtrlTile onClick={() => lesson !== null && startLesson(lesson, track)} color="blue" icon={<Svg className="h-5 w-5">{Icon.undo}</Svg>} label="Reset"
-              title={puzzle ? 'Start this puzzle again' : 'Start this lesson again'} />
+            <div className="w-full flex items-center justify-between px-1">
+              <span className="text-[12px] font-extrabold text-white/75">
+                Tap or drag a piece onto the board
+              </span>
+              <button
+                onClick={() => lesson !== null && startLesson(lesson, track)}
+                className="btn3d btn-indigo btn-icon"
+                aria-label={puzzle ? 'Reset puzzle' : 'Reset lesson'}
+                title={puzzle ? 'Start this puzzle again' : 'Start this lesson again'}
+              >
+                <Svg className="h-5 w-5">{Icon.undo}</Svg>
+              </button>
+            </div>
           ) : boostersAllowed ? (
             <>
               {BOOSTERS.map(b => {
@@ -1970,7 +2038,9 @@ const App: React.FC = () => {
           onRules={() => { setShowPause(false); setShowRules(true); }}
           onResign={!inLesson && !gameState.gameOver ? () => { setShowPause(false); resignNow(); } : undefined}
           onMenu={() => { setShowPause(false); goToMenu(); }}
-          onClose={() => setShowPause(false)} />
+          onClose={() => setShowPause(false)}
+          leaveCostsLife={mode === 'Ladder' && !!level && level.index > 0 && gameState.placedHistory.some(p => p.playerId === 1)}
+        />
       )}
       {showRules && (
         <RulesModal onClose={() => setShowRules(false)}

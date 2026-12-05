@@ -1,5 +1,6 @@
 // AI hints: one free hint a day, plus any bought in the shop.
 import { dateKey } from './daily';
+import { kvGet, kvSet } from './kv';
 
 const KEY = 'polybound-hints-v1';
 
@@ -10,7 +11,7 @@ interface HintWallet {
 
 function read(): HintWallet {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+    const saved = JSON.parse(kvGet(KEY) ?? 'null');
     if (saved && typeof saved.bought === 'number') return { freeUsedOn: saved.freeUsedOn ?? null, bought: Math.max(0, saved.bought) };
   } catch {
     // unreadable or unavailable storage
@@ -19,11 +20,7 @@ function read(): HintWallet {
 }
 
 function write(w: HintWallet) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(w));
-  } catch {
-    // storage full or unavailable
-  }
+  kvSet(KEY, JSON.stringify(w));
 }
 
 export interface HintBalance {

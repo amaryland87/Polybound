@@ -1,7 +1,6 @@
-import React, { useState } from 'react';
+import React from 'react';
 import Modal from './Modal';
 import { GameCenterPlayer, isGameCenterSupported, showGameCenterAchievements, showGameCenterLeaderboards } from '../utils/gameCenter';
-import { purchasesAvailable, restorePurchases } from '../utils/store';
 
 export const Toggle: React.FC<{ label: string; detail: string; on: boolean; onChange: (on: boolean) => void }> = ({ label, detail, on, onChange }) => (
   <button role="switch" aria-checked={on} onClick={() => onChange(!on)}
@@ -39,23 +38,6 @@ const SettingsModal: React.FC<{
   sound, onSound, hapticsOn, onToggleHaptics, music, onMusic, hints, onHints, calm, onCalm,
   gcPlayer, onOpenShop, onTutorial, onRules, onLocker, onClose,
 }) => {
-  const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<string | null>(null);
-
-  const handleRestore = async () => {
-    setBusy(true);
-    setStatus(null);
-    const res = await restorePurchases();
-    setBusy(false);
-    setStatus(
-      res === 'restored'
-        ? 'Purchases restored!'
-        : res === 'none'
-          ? 'No previous purchases found.'
-          : 'Restore is available in the iOS app.',
-    );
-  };
-
   return (
     <Modal title="Settings" onClose={onClose}>
       <div className="space-y-3">
@@ -100,13 +82,6 @@ const SettingsModal: React.FC<{
         <button onClick={onLocker} className={linkBtn}>Locker <span className="text-white/75 font-sans font-bold text-[12px]" style={{ textShadow: 'none' }}>· board themes and piece skins</span></button>
         <button onClick={onTutorial} className={linkBtn}>Replay the tutorial</button>
         <button onClick={onRules} className={linkBtn}>How to play</button>
-
-        {purchasesAvailable() && (
-          <button onClick={handleRestore} disabled={busy} className="w-full py-1.5 font-display text-sm text-slate-300 hover:text-white disabled:opacity-50">
-            {busy ? 'Restoring…' : 'Restore purchases'}
-          </button>
-        )}
-        {status && <p className="text-center text-[12px] font-bold text-[#fff071]" role="status">{status}</p>}
       </div>
     </Modal>
   );

@@ -2,6 +2,8 @@
 // Beating your rival keeps your life; losing or resigning costs 1 life.
 // Ready for future in-app purchases (refillLives / addLives) and active recovery (grantLife).
 
+import { kvGet, kvSet } from './kv';
+
 export const MAX_LIVES = 5;
 export const LIFE_REGEN_MS = 15 * 60 * 1000; // 15 minutes
 
@@ -24,7 +26,7 @@ export type LivesState = LivesSnapshot;
 
 function read(): StoredLives {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = kvGet(KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<StoredLives>;
       if (typeof parsed.count === 'number') {
@@ -40,11 +42,7 @@ function read(): StoredLives {
 }
 
 function write(data: StoredLives) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(data));
-  } catch {
-    // storage unavailable
-  }
+  kvSet(KEY, JSON.stringify(data));
 }
 
 function toSnapshot(data: StoredLives, now: number): LivesSnapshot {

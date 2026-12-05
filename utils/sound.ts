@@ -1,6 +1,7 @@
 import { haptic, hapticSequence, Feel } from './native';
+import { kvGet, kvSet } from './kv';
 
-// Procedural WebAudio sound effects + 4-track Lo-Fi Nintendo/Mario-inspired background playlist,
+// Procedural WebAudio sound effects + 4-track original Lo-Fi puzzle background playlist,
 // so the game ships with zero external audio files and works offline & in iOS.
 let ctx: AudioContext | null = null;
 let muted = false;
@@ -11,9 +12,9 @@ let backgrounded = false;
 const HAPTICS_KEY = 'polybound:haptics';
 
 try {
-  muted = localStorage.getItem('polybound-muted') === '1';
-  musicMuted = localStorage.getItem('polybound-music-muted') === '1';
-  const storedHaptics = localStorage.getItem(HAPTICS_KEY);
+  muted = kvGet('polybound-muted') === '1';
+  musicMuted = kvGet('polybound-music-muted') === '1';
+  const storedHaptics = kvGet(HAPTICS_KEY);
   if (storedHaptics !== null) hapticsEnabled = storedHaptics !== '0' && storedHaptics !== 'false';
 } catch {
   // storage unavailable; default to audio & haptics on
@@ -41,20 +42,12 @@ export const isHapticsEnabled = () => hapticsEnabled;
 
 export function setHapticsEnabled(value: boolean) {
   hapticsEnabled = value;
-  try {
-    localStorage.setItem(HAPTICS_KEY, value ? '1' : '0');
-  } catch {
-    // ignore
-  }
+  kvSet(HAPTICS_KEY, value ? '1' : '0');
 }
 
 export function setMuted(value: boolean) {
   muted = value;
-  try {
-    localStorage.setItem('polybound-muted', value ? '1' : '0');
-  } catch {
-    // ignore
-  }
+  kvSet('polybound-muted', value ? '1' : '0');
   if (value) {
     clearMusicTimer();
     updateMusicGain();
@@ -77,11 +70,7 @@ export function setMuted(value: boolean) {
 
 export function setMusicMuted(value: boolean) {
   musicMuted = value;
-  try {
-    localStorage.setItem('polybound-music-muted', value ? '1' : '0');
-  } catch {
-    // ignore
-  }
+  kvSet('polybound-music-muted', value ? '1' : '0');
   if (value) {
     clearMusicTimer();
   } else if (!muted && !isHidden()) {
@@ -103,9 +92,9 @@ interface LofiTrack {
 }
 
 const LOFI_TRACKS: LofiTrack[] = [
-  // 1. Cloudtop Rhodes — dreamy Mario 64 water-level Rhodes jazz
+  // 1. Sky Terrace — warm ambient electric-piano jazz
   {
-    id: 'cloudtop',
+    id: 'sky-terrace',
     bpm: 76,
     swing: 0.04,
     leadType: 'rhodes',
@@ -124,9 +113,9 @@ const LOFI_TRACKS: LofiTrack[] = [
     ],
     drums: { kick: [0, 7, 10], snare: [4, 12], hat: [0, 2, 4, 6, 8, 10, 12, 14] },
   },
-  // 2. Mushroom Coffee — bouncy SMW swing + retro flute-synth
+  // 2. Amber Breeze — mellow swung flute-synth groove
   {
-    id: 'mushroom',
+    id: 'amber-breeze',
     bpm: 84,
     swing: 0.06,
     leadType: 'flute',
@@ -145,9 +134,9 @@ const LOFI_TRACKS: LofiTrack[] = [
     ],
     drums: { kick: [0, 6, 10], snare: [4, 12, 15], hat: [0, 2, 4, 6, 8, 10, 12, 14] },
   },
-  // 3. Starlight Yoshi — cozy music-box lullaby
+  // 3. Starlight Chimes — cozy music-box lullaby
   {
-    id: 'yoshi',
+    id: 'starlight-chimes',
     bpm: 72,
     swing: 0.03,
     leadType: 'bell',
@@ -166,9 +155,9 @@ const LOFI_TRACKS: LofiTrack[] = [
     ],
     drums: { kick: [0, 8], snare: [4, 12], hat: [2, 6, 10, 14] },
   },
-  // 4. Pixel Rooftop — warm 8-bit lo-fi chillhop
+  // 4. Prism Rooftop — warm 8-bit lo-fi chillhop
   {
-    id: 'pixel',
+    id: 'prism-rooftop',
     bpm: 86,
     swing: 0.05,
     leadType: 'chip',

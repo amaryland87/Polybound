@@ -3,20 +3,28 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import './index.css';
 import { initNative, isNative } from './utils/native';
+import { hydrateNativeStorage } from './utils/kv';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
   throw new Error("Could not find root element to mount to");
 }
 
-const root = ReactDOM.createRoot(rootElement);
-root.render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-);
+const mount = () => {
+  const root = ReactDOM.createRoot(rootElement);
+  root.render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>
+  );
+  initNative();
+};
 
-initNative();
+if (isNative) {
+  void hydrateNativeStorage().finally(mount);
+} else {
+  mount();
+}
 
 // Offline support and installing to the home screen (production web builds only; the app has
 // its files built in)

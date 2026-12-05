@@ -64,8 +64,21 @@ export interface Level {
 
 const byId = (id: string) => PIECES_TEMPLATE.find(p => p.id === id)!;
 
-// Rivals by world, and the boss at the end of each world (one step up)
-const WORLD_RIVAL = [0, 1, 1, 2, 3, 3, 4, 5, 5, 6];
+// Rivals rotate within each world so no opponent repeats endlessly.
+// Indices reference LADDER: 0=Pip, 1=Bastion, 2=Viper, 3=Sprawl, 4=Warden, 5=Oracle, 6=Apex.
+const WORLD_ROSTER: number[][] = [
+  [0, 0, 0, 0, 1, 0, 1, 0, 1], // W1 Candy Sky (Levels 1–9)
+  [1, 2, 1, 0, 2, 1, 2, 1, 2], // W2 Lime Lagoon (Levels 11–19)
+  [1, 2, 3, 2, 1, 3, 2, 3, 2], // W3 Peach Peaks (Levels 21–29)
+  [2, 3, 4, 2, 3, 4, 3, 2, 4], // W4 Bubblegum Bay (Levels 31–39)
+  [3, 4, 2, 3, 4, 5, 3, 4, 5], // W5 Grape Grove (Levels 41–49)
+  [3, 4, 5, 4, 3, 5, 4, 5, 3], // W6 Mint Mesa (Levels 51–59)
+  [4, 5, 3, 4, 5, 6, 4, 5, 6], // W7 Berry Bluffs (Levels 61–69)
+  [5, 4, 6, 5, 4, 6, 5, 6, 4], // W8 Licorice Lane (Levels 71–79)
+  [5, 6, 4, 5, 6, 5, 6, 4, 6], // W9 Ember Falls (Levels 81–89)
+  [5, 6, 5, 6, 4, 6, 5, 6, 6], // W10 Golden Core (Levels 91–99)
+];
+const WORLD_BOSS_RIVAL = [1, 2, 3, 3, 4, 5, 5, 6, 6, 6];
 
 const CLUSTERS: Point[][] = [
   [{ x: 0, y: 0 }],
@@ -229,33 +242,47 @@ export function getLevel(index: number): Level {
   const rand = seededRandom(hash(`polybound:level:${index}`));
   const t = index / (LEVEL_COUNT - 1);
   const world = Math.floor(index / 10);
-  const boss = index % 10 === 9;
-  const rivalIndex = Math.min(LADDER.length - 1, WORLD_RIVAL[world] + (boss ? 1 : 0));
+  const slot = index % 10;
+  const boss = slot === 9;
+  const rivalIndex = Math.min(
+    LADDER.length - 1,
+    boss ? WORLD_BOSS_RIVAL[world] : WORLD_ROSTER[world][slot],
+  );
   const rival = LADDER[rivalIndex];
 
-  // Board: small and quick early, the full board later. Bosses get one size up.
-  const baseSize = world < 2 ? 10 : world < 5 ? 12 : 14;
+  // Board: small and quick early, varied in World 2 (10×10 & 12×12), full board later. Bosses step up a size.
+  const baseSize = world === 0 ? 10 : world === 1 ? (slot === 2 || slot === 5 || slot === 7 ? 12 : 10) : world < 5 ? 12 : 14;
   const size = Math.min(14, baseSize + (boss && baseSize < 14 ? 2 : 0));
 
-  // Obstacles grow from none to roughly a tenth of the board
-  const rockCount = index < 4 ? 0 : Math.round(2 + t * size * size * 0.1 + (boss ? 4 : 0));
+  // Obstacles grow from none to roughly a tenth of the board, with varied counts and formations
+  const rockJitter = index < 4 ? 0 : (slot % 3) * 2;
+  const rockCount = index < 4 ? 0 : Math.round(2 + rockJitter + t * size * size * 0.095 + (boss ? 4 : 0));
   const styles: string[] = [];
-  if (index >= 12 && rand() < 0.35 + t * 0.3) styles.push('wall');
-  if (index >= 25 && rand() < 0.4) styles.push('coreGuard');
-  if (index >= 45 && rand() < 0.3) styles.push('coreHeart');
-  if (index >= 35 && rand() < 0.35) styles.push('gate');
+  if (index >= 10 && (slot === 1 || slot === 4 || slot === 7 || rand() < 0.35 + t * 0.25)) styles.push('wall');
+  if (index >= 12 && (slot === 3 || slot === 6 || rand() < 0.35)) styles.push('gate');
+  if (index >= 15 && (slot === 2 || slot === 8 || rand() < 0.4)) styles.push('coreGuard');
+  if (index >= 40 && rand() < 0.32) styles.push('coreHeart');
   const rocks = rockCount ? makeRocks(rand, size, rockCount, styles) : [];
 
-  // Hands scale with the board; the rival gets extra pieces later on
+  // Hands scale with the board; bosses command a distinctly larger arsenal (+2 extra pieces)
   const handSize = size === 10 ? 9 : size === 12 ? 11 : 13;
   const hand = makeHand(rand, handSize, index >= 6);
   const extras = index < 35 ? 0 : index < 65 ? 1 : 2;
-  const rivalHand = extraPieces(rand, hand, extras + (boss ? 1 : 0));
+  const rivalHand = extraPieces(rand, hand, extras + (boss ? 2 : 0));
 
-  // Who starts, head starts and clocks (never stack rivalFirst on top of a headStart; min clock 90s for mobile touch)
-  const headStart = index >= 80 && index % 5 === 2 ? 2 : index >= 55 && index % 5 === 2 ? 1 : 0;
-  const rivalFirst = headStart === 0 && index >= 30 ? (index % 2 === 0 || boss) : false;
-  const timeLimit = index >= 20 && (index % 6 === 5 || (boss && index >= 50)) ? Math.max(90, 150 - Math.round(t * 60)) : null;
+  // Signature Boss rules:
+  // - World 1 Boss (Lvl 10): bigger 12×12 board + 2 extra rival pieces + boss goal (no clock/headStart in W1)
+  // - Even-world Bosses (Lvl 20, 40, 60, 80, 100): Timed Blitz Boss (clock + extra pieces + boss goal)
+  // - Odd-world Bosses (Lvl 30, 50, 70, 90): Fortified Head-Start Boss (starts with pieces down + extra pieces + boss goal)
+  const bossHeadStart = boss && world >= 2 && world % 2 === 0 ? (world >= 6 ? 2 : 1) : 0;
+  const bossTimed = boss && world >= 1 && world % 2 === 1;
+  const headStart = boss ? bossHeadStart : index >= 80 && index % 5 === 2 ? 2 : index >= 55 && index % 5 === 2 ? 1 : 0;
+  const rivalFirst = headStart === 0 && index >= 30 ? (index % 2 === 0 || (boss && !bossHeadStart)) : false;
+  const timeLimit = bossTimed
+    ? Math.max(90, 150 - Math.round(t * 60))
+    : index >= 20 && index % 6 === 5
+      ? Math.max(90, 150 - Math.round(t * 60))
+      : null;
 
   const coreRocks = rocks.filter(r => isInCore(r.x, r.y, size)).length;
   const stars: [number, number] = [3 + Math.floor(t * 6), 8 + Math.floor(t * 12)];

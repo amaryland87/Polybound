@@ -12,7 +12,7 @@ export interface LevelUpAnim {
 
 const GAP = 104;         // vertical space between levels, in pixels
 const WORLD_GAP = 86;    // extra space between worlds for the cloud-bank transition
-const PAD_TOP = 175;     // room above level 100 under the floating HUD
+const PAD_TOP = 215;     // room above level 100 under the floating HUD & world ribbon
 const PAD_BOTTOM = 148;  // room below level 1 above the bottom tab dock
 const WORLD_COUNT = LEVEL_COUNT / 10;
 
@@ -269,7 +269,7 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
         const dx = (w / 2 - xOf(i, w)) * horizonPull;
 
         node.style.transform = `translate3d(${dx.toFixed(1)}px, 0, 0) perspective(560px) scale(${scale.toFixed(3)}) rotateX(${tilt.toFixed(1)}deg)`;
-        node.style.opacity = t < 0.08 ? String(Math.max(0.42, t / 0.08)) : '1';
+        node.style.opacity = t < 0.14 ? String(Math.max(0.18, t / 0.14)) : '1';
       }
     };
 

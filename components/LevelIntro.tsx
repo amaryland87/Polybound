@@ -63,11 +63,11 @@ const LevelIntro: React.FC<{
 
         <ol className="grid grid-cols-2 gap-1.5 mb-4 text-left">
           {LESSONS.map((l, i) => (
-            <li key={l.title} className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#1b1250]/45">
+            <li key={l.title} className="flex items-center gap-2 px-2 py-1.5 rounded-xl bg-[#1b1250]/45">
               <span className="w-5 h-5 shrink-0 rounded-full bg-[#ffd23f] text-[#6e3b00] font-display text-[12px] flex items-center justify-center">
                 {i + 1}
               </span>
-              <span className="text-[11px] font-extrabold text-white leading-tight truncate">{l.title}</span>
+              <span className="text-[11px] font-extrabold text-white leading-tight">{l.title}</span>
             </li>
           ))}
         </ol>

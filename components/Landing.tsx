@@ -7,12 +7,13 @@ import { WorldRibbon } from './MapScenery';
 import { CODE_LENGTH, normalizeCode } from '../utils/online';
 import { publicUrl, shareOrCopy } from '../utils/native';
 import { LivesSnapshot, formatLifeTimer } from '../utils/lives';
+import { myWeek, weekTotal } from '../utils/weekly';
 
 const MODES: { id: Mode; label: string; blurb: string }[] = [
   { id: 'PvP', label: 'Local 1v1', blurb: 'Pass and play' },
-  { id: 'Easy', label: 'Easy', blurb: 'Casual, loose play' },
-  { id: 'Medium', label: 'Medium', blurb: 'Greedy and central' },
-  { id: 'Hard', label: 'Hard', blurb: 'Blocks and looks ahead' },
+  { id: 'Easy', label: 'Pip · Easy', blurb: 'Casual, loose play' },
+  { id: 'Medium', label: 'Bastion · Medium', blurb: 'Greedy and central' },
+  { id: 'Hard', label: 'Oracle · Hard', blurb: 'Blocks and looks ahead' },
   { id: 'Online', label: 'Online', blurb: 'Play a friend with a room code' },
 ];
 
@@ -183,41 +184,41 @@ const Setup: React.FC<{
   const record = recordText(prefs.mode, stats);
   return (
     <div className="w-full max-w-xl mx-auto rise-in">
-      <div className="flex items-center justify-between mb-3">
-        <h1 className="font-display text-3xl text-white txt-pop">Quick Match</h1>
+      <div className="flex items-center justify-between mb-2">
+        <h1 className="font-display text-2xl sm:text-3xl text-white txt-pop">Quick Match</h1>
       </div>
-      <div className="panel p-4 sm:p-6 rounded-[28px] space-y-4 sm:space-y-6 text-left">
-        <fieldset className="space-y-2" disabled={lobbyBusy}>
-          <legend className={`${sectionLabel} mb-2`}>Opponent</legend>
-          <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+      <div className="panel p-3.5 sm:p-5 rounded-[26px] space-y-3 sm:space-y-4 text-left">
+        <fieldset className="space-y-1.5" disabled={lobbyBusy}>
+          <legend className={`${sectionLabel} mb-1.5`}>Opponent</legend>
+          <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
             {MODES.map(m => (
               <button key={m.id} aria-pressed={prefs.mode === m.id} onClick={() => onPrefs({ mode: m.id })}
-                className={`py-2.5 px-3 sm:py-3 sm:px-4 ${choice(prefs.mode === m.id)} ${m.id === 'Online' ? 'col-span-2' : ''}`}>
-                <div className="font-display text-[17px] leading-tight">{m.label}</div>
-                <div className={`text-[11px] font-bold mt-0.5 ${prefs.mode === m.id ? 'text-[#8a4b00]' : 'text-white/70'}`} style={{ textShadow: 'none' }}>{m.blurb}</div>
+                className={`py-2 px-3 sm:py-2.5 sm:px-3.5 ${choice(prefs.mode === m.id)} ${m.id === 'Online' ? 'col-span-2' : ''}`}>
+                <div className="font-display text-[15.5px] sm:text-[17px] leading-tight">{m.label}</div>
+                <div className={`text-[10.5px] sm:text-[11px] font-bold mt-0.5 leading-tight ${prefs.mode === m.id ? 'text-[#8a4b00]' : 'text-white/70'}`} style={{ textShadow: 'none' }}>{m.blurb}</div>
               </button>
             ))}
           </div>
-          <p className="text-[12px] text-slate-200 font-extrabold min-h-[1.2em] pt-1">{record}</p>
+          {record && <p className="text-[11.5px] text-slate-200 font-extrabold pt-0.5">{record}</p>}
         </fieldset>
 
-        <fieldset className="space-y-2" disabled={lobbyBusy}>
-          <legend className={`${sectionLabel} mb-2`}>Time limit (per player)</legend>
-          <div className="grid grid-cols-4 gap-2.5">
+        <fieldset className="space-y-1.5" disabled={lobbyBusy}>
+          <legend className={`${sectionLabel} mb-1.5`}>Time limit (per player)</legend>
+          <div className="grid grid-cols-4 gap-2">
             {TIME_OPTIONS.map(t => (
               <button key={t.label} aria-pressed={prefs.timeLimit === t.val} onClick={() => onPrefs({ timeLimit: t.val })}
-                className={`py-2.5 sm:py-3 font-display text-lg ${choice(prefs.timeLimit === t.val)} !text-center`}>
+                className={`py-2 sm:py-2.5 font-display text-base sm:text-lg ${choice(prefs.timeLimit === t.val)} !text-center`}>
                 {t.label}
               </button>
             ))}
           </div>
         </fieldset>
 
-        <p className="text-[12px] text-slate-200 text-center">A coin flip decides who moves first.</p>
+        <p className="text-[11.5px] text-slate-200 text-center">A coin flip decides who moves first.</p>
 
         {prefs.mode === 'Online'
           ? <OnlinePanel lobby={online} />
-          : <button onClick={onStart} className="btn3d btn-green shine w-full py-3 sm:py-4 font-display text-3xl rounded-[22px]">PLAY!</button>}
+          : <button onClick={onStart} className="btn3d btn-green shine w-full py-2.5 sm:py-3.5 font-display text-2xl sm:text-3xl rounded-[20px]">PLAY!</button>}
       </div>
     </div>
   );
@@ -239,18 +240,40 @@ const DailyCard: React.FC<{ daily: DailyChallenge; progress: Progress; onPlay: (
       }`}
     >
       <div className="flex items-center gap-3">
-        <span className="relative w-14 h-14 shrink-0 rounded-2xl flex items-center justify-center bg-white/25 shadow-[inset_0_2px_0_rgba(255,255,255,0.45)]">
-          <Ico className="w-9 h-9">{p ? I.puzzle : I.calendar}</Ico>
-          {!p && <span className="absolute top-[22px] font-display text-[12px] leading-none text-[#b5430a]">{daily.number}</span>}
-        </span>
+        {p ? (
+          <span className="w-14 h-14 shrink-0 rounded-2xl flex items-center justify-center bg-white/25 shadow-[inset_0_2px_0_rgba(255,255,255,0.45)]">
+            <Ico className="w-9 h-9">{I.puzzle}</Ico>
+          </span>
+        ) : (
+          <span className="w-14 h-14 shrink-0 rounded-2xl overflow-hidden flex flex-col bg-white shadow-[0_3px_0_rgba(120,45,0,0.35)]" aria-hidden>
+            <span className="h-4 bg-[#d9480f] flex items-center justify-center text-[8px] font-extrabold tracking-widest text-white/95 uppercase">
+              DAY
+            </span>
+            <span className="flex-1 flex items-center justify-center font-display text-[17px] leading-none text-[#b5430a] tabular-nums">
+              {daily.number}
+            </span>
+          </span>
+        )}
         <span className="flex-1 min-w-0">
-          <span className="block font-display text-2xl leading-tight txt-soft">
+          <span className="block font-display text-[22px] sm:text-2xl leading-tight txt-soft">
             {p ? `Daily Puzzle #${daily.number}` : `Daily Mini #${daily.number}`}
           </span>
-          <span className="block text-[12px] font-bold text-white/95">
-            {p
-              ? `${p.title} · ${p.moves} ${p.moves === 1 ? 'move' : 'moves'}`
-              : `${daily.size}×${daily.size} board · ${daily.pieces.length} pieces · vs ${daily.rival.name}`}
+          <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] font-bold text-white/95 mt-0.5">
+            {p ? (
+              <>
+                <span>{p.title}</span>
+                <span aria-hidden>·</span>
+                <span className="whitespace-nowrap">{p.moves} {p.moves === 1 ? 'move' : 'moves'}</span>
+              </>
+            ) : (
+              <>
+                <span className="whitespace-nowrap">{daily.size}×{daily.size} board</span>
+                <span aria-hidden>·</span>
+                <span className="whitespace-nowrap">{daily.pieces.length} pieces</span>
+                <span aria-hidden>·</span>
+                <span className="whitespace-nowrap">vs {daily.rival.name}</span>
+              </>
+            )}
           </span>
         </span>
         <span
@@ -387,7 +410,7 @@ const Landing: React.FC<LandingProps> = ({
     <div className="flex items-center justify-between gap-1 sm:gap-1.5 shrink-0 w-full">
       <button
         onClick={onLives}
-        className="flex items-center gap-1 sm:gap-1.5 pl-1 pr-2 sm:pr-2.5 py-1 min-h-[38px] rounded-full font-display text-[14px] sm:text-[15px] text-[#a3112a] active:translate-y-0.5 transition-transform shrink-0"
+        className="flex items-center gap-1 sm:gap-1.5 pl-1.5 pr-2.5 sm:pr-3 py-1.5 min-h-[44px] rounded-full font-display text-[14px] sm:text-[15px] text-[#a3112a] active:translate-y-0.5 transition-transform shrink-0"
         style={pillStyle}
         aria-label={lives.full ? `${lives.count} of ${lives.max} lives, full` : `${lives.count} of ${lives.max} lives, next life in ${formatLifeTimer(lives.msToNext)}`}
       >
@@ -406,7 +429,7 @@ const Landing: React.FC<LandingProps> = ({
 
       {totalStars > 0 && (
         <span
-          className="flex items-center gap-1 pl-1.5 pr-2 py-1 min-h-[38px] rounded-full font-display text-[13px] sm:text-[14px] text-[#7a4200] shrink-0"
+          className="flex items-center gap-1 pl-2 pr-2.5 py-1.5 min-h-[44px] rounded-full font-display text-[13px] sm:text-[14px] text-[#7a4200] shrink-0"
           style={pillStyle}
           aria-label={`${totalStars} stars earned`}
         >
@@ -460,20 +483,21 @@ const Landing: React.FC<LandingProps> = ({
 
         {/* Atmospheric 3D horizon mist + Floating Top HUD + World Ribbon + Resume Banner */}
         <div
-          className="map-top-hud pointer-events-none absolute top-0 left-0 right-0 z-20 px-3 pb-10 flex flex-col items-center gap-2"
+          className="map-top-hud pointer-events-none absolute top-0 left-0 right-0 z-20 px-3 pb-7 flex flex-col items-center gap-1.5"
           style={{
             background:
-              'linear-gradient(180deg, rgba(28, 22, 92, 0.42) 0%, rgba(160, 190, 255, 0.28) 52%, rgba(255, 255, 255, 0) 100%)',
+              'linear-gradient(180deg, rgba(28, 22, 92, 0.68) 0%, rgba(44, 34, 130, 0.36) 58%, rgba(255, 255, 255, 0) 100%)',
           }}
         >
           <div className="pointer-events-auto w-full">{topBar}</div>
 
           {/* Floating Candy-Crush-style World Ribbon */}
-          <div className="mt-0.5">
+          <div>
             <WorldRibbon
               worldIndex={visibleWorld}
               name={activeWorld.name}
               progressText={`${worldCleared}/10`}
+              compact
             />
           </div>
 
@@ -502,8 +526,10 @@ const Landing: React.FC<LandingProps> = ({
   }
 
   // Other tabs (Locker, Quick Match, Daily, Awards) keep the clean padded layout
+  const weekDays = tab === 'daily' ? myWeek(progress, daily.key) : [];
+  const weekLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
   return (
-    <div className="w-full max-w-md flex flex-col flex-1 min-h-0 pb-[96px]">
+    <div className="w-full max-w-md flex flex-col flex-1 min-h-0 pb-[108px]">
       {topBar}
       <div className="w-full pt-3">
         {tab === 'daily' ? (
@@ -517,11 +543,47 @@ const Landing: React.FC<LandingProps> = ({
               <span className="flex-1 min-w-0">
                 <span className="block font-display text-lg leading-tight">Daily Bonus Wheel</span>
                 <span className={`block text-[12px] font-bold ${canSpin ? 'text-[#8a4b00]' : 'text-white/80'}`} style={{ textShadow: 'none' }}>
-                  {canSpin ? 'Free daily spin ready — win a booster!' : 'Already spun today · Come back tomorrow'}
+                  {canSpin ? 'Free daily spin ready — booster + 1 ♥ life!' : 'Already spun today · Come back tomorrow'}
                 </span>
               </span>
               <span className="font-display text-base shrink-0">{canSpin ? 'SPIN!' : 'VIEW'}</span>
             </button>
+
+            {/* Weekly Daily Progress Card */}
+            <section className="panel rounded-[24px] p-4 text-left space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="font-display text-lg text-white txt-soft">This Week</span>
+                <span className="px-2.5 py-0.5 rounded-full bg-[#1b1250]/45 font-display text-sm text-[#fff071]">
+                  {weekTotal(weekDays)} pts
+                </span>
+              </div>
+              <div className="grid grid-cols-7 gap-1.5">
+                {weekDays.map((d, i) => {
+                  const isToday = d.key === daily.key;
+                  return (
+                    <div
+                      key={d.key}
+                      className={`flex flex-col items-center py-2 rounded-xl ${
+                        isToday
+                          ? 'bg-white/20 ring-2 ring-[#ffd23f]'
+                          : 'bg-[#1b1250]/40'
+                      } ${d.future ? 'opacity-45' : ''}`}
+                    >
+                      <span className="text-[10px] font-extrabold text-slate-300">{weekLabels[i]}</span>
+                      <span className="font-display text-sm mt-0.5 leading-none text-white">
+                        {d.future ? '·' : d.score === null ? '—' : d.won ? '✓' : '×'}
+                      </span>
+                      <span className="text-[10px] font-extrabold text-[#fff071] mt-0.5 tabular-nums">
+                        {d.score ?? ''}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="text-[11.5px] font-bold text-slate-200 leading-snug">
+                Win today&apos;s Daily for a free booster + 1 ♥ life, and keep your streak alive.
+              </p>
+            </section>
           </div>
         ) : tab === 'quick' ? (
           <Setup prefs={prefs} onPrefs={onPrefs} stats={stats} online={online} onStart={onStart} />
