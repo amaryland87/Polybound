@@ -35,7 +35,7 @@ import { LivesSnapshot, livesState, spendLife, grantLife } from './utils/lives';
 import LivesModal from './components/LivesModal';
 import BoosterShop from './components/BoosterShop';
 import { GameCenterPlayer, initGameCenter, reportGameCenterAchievements, submitGameCenterScores } from './utils/gameCenter';
-import { initRevenueCat } from './utils/revenuecat';
+import { identifyRevenueCatUser, initRevenueCat } from './utils/revenuecat';
 import { myWeek, weekLine } from './utils/weekly';
 import { achievementTitle, achievementReward, totalStars as sumStars } from './utils/achievements';
 import { getLevel, goalMet, goalProgress, goalText, GoalStatus, levelStars, costsLifeOnFinish, LEVEL_COUNT, WORLDS } from './utils/levels';
@@ -219,13 +219,16 @@ const App: React.FC = () => {
   const aiTipShownThisTurnRef = useRef(false);
   const [gcPlayer, setGcPlayer] = useState<GameCenterPlayer | null>(null);
 
-  // Authenticate Game Center (iOS) and configure RevenueCat tied to the player's Game Center ID
+  // Configure RevenueCat straight away, then authenticate Game Center (iOS). Game Center sign-in can
+  // wait on the player or never report back, so the shop must not depend on it; once a player signs
+  // in, their Game Center ID becomes the RevenueCat app user ID.
   useEffect(() => {
     let active = true;
-    initGameCenter().then(player => {
+    const revenueCat = initRevenueCat();
+    initGameCenter().then(async player => {
       if (!active) return;
       setGcPlayer(player);
-      return initRevenueCat(player?.playerId);
+      if (player && await revenueCat) await identifyRevenueCatUser(player.playerId);
     });
     return () => { active = false; };
   }, []);

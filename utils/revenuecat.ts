@@ -32,7 +32,15 @@ function apiKeyForPlatform(): string | undefined {
   return undefined;
 }
 
-export async function initRevenueCat(appUserID?: string): Promise<boolean> {
+let initPromise: Promise<boolean> | null = null;
+
+// Safe to call more than once: later calls share the first call's result
+export function initRevenueCat(appUserID?: string): Promise<boolean> {
+  initPromise ??= configureRevenueCat(appUserID);
+  return initPromise;
+}
+
+async function configureRevenueCat(appUserID?: string): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return false;
   const apiKey = apiKeyForPlatform();
   if (!apiKey) return false;
