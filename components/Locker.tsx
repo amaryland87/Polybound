@@ -32,13 +32,13 @@ const Requirement: React.FC<{ unlock: Unlock; progress: Progress }> = ({ unlock,
   const value = Math.min(unlock.value(progress), unlock.goal);
   return (
     <span className="block">
-      <span className="block text-[11px] text-slate-200 leading-tight mt-1">{unlock.label}</span>
+      <span className="block text-[11px] font-bold text-white/90 leading-tight mt-1">{unlock.label}</span>
       {unlock.goal > 1 && (
         <span className="mt-1 flex items-center gap-1.5">
-          <span className="flex-1 h-2 rounded-full bg-[#1c1552] overflow-hidden">
+          <span className="flex-1 h-2 rounded-full bg-[#150e42] ring-1 ring-white/15 overflow-hidden">
             <span className="block h-full rounded-full bg-gradient-to-b from-[#fff071] to-[#ffbe0b]" style={{ width: `${(value / unlock.goal) * 100}%` }} />
           </span>
-          <span className="text-[11px] font-display text-slate-200">{value}/{unlock.goal}</span>
+          <span className="text-[11px] font-display text-white">{value}/{unlock.goal}</span>
         </span>
       )}
     </span>
@@ -59,12 +59,12 @@ function Grid<T extends { id: string; name: string }>({ items, equipped, progres
         const on = equipped === c.item.id;
         return (
           <button key={c.item.id} disabled={!open} onClick={() => onEquip(c.item.id)} aria-pressed={on}
-            className={`p-2 rounded-2xl text-left transition-all ${on ? 'btn3d btn-yellow' : open ? 'btn3d btn-indigo' : 'well'}`}>
-            <span className={`block ${open ? '' : 'saturate-50 opacity-60'}`}>{render(c.item)}</span>
+            className={`p-2 rounded-2xl text-left transition-all ${on ? 'btn3d btn-yellow ring-2 ring-white' : open ? 'btn3d btn-indigo' : 'well border border-white/10'}`}>
+            <span className={`block ${open ? '' : 'saturate-50 opacity-70'}`}>{render(c.item)}</span>
             <span className="flex items-center justify-between mt-1.5">
-              <span className={`font-display text-[15px] ${open ? '' : 'text-slate-300'}`}>{c.item.name}</span>
-              {on && <span className="text-[11px] font-display px-1.5 rounded-full bg-white/70 text-[#c27a00]" style={{ textShadow: 'none' }}>ON</span>}
-              {!open && <svg className="w-4 h-4 text-slate-300" viewBox="0 0 20 20" fill="currentColor" aria-label="Locked"><path fillRule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clipRule="evenodd" /></svg>}
+              <span className={`font-display text-[15px] ${open ? '' : 'text-white/90'}`}>{c.item.name}</span>
+              {on && <span className="text-[10.5px] font-display px-2 py-0.5 leading-none rounded-full bg-[#5a2b00] text-[#fff6a8]" style={{ textShadow: 'none' }}>ON</span>}
+              {!open && <svg className="w-4 h-4 text-white/75" viewBox="0 0 20 20" fill="currentColor" aria-label="Locked"><path fillRule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clipRule="evenodd" /></svg>}
             </span>
             {!open && c.unlock && <Requirement unlock={c.unlock} progress={progress} />}
           </button>

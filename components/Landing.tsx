@@ -289,7 +289,7 @@ const DailyCard: React.FC<{ daily: DailyChallenge; progress: Progress; onPlay: (
           ? p.goal
           : `Same board for everyone today${today ? ` · ${today.tries} ${today.tries === 1 ? 'try' : 'tries'}, best ${today.best}` : ''}.`}
       </p>
-      <button onClick={onPlay} className={`btn3d ${won ? 'btn-white' : 'btn-green shine'} w-full mt-4 py-3.5 rounded-2xl font-display text-2xl`}>
+      <button onClick={onPlay} className={`btn3d ${won ? 'btn-white' : 'btn-green shine txt-pop'} w-full mt-4 py-3.5 rounded-2xl font-display text-2xl`}>
         {won ? (p ? 'SOLVED TODAY ✓ PLAY AGAIN' : 'WON TODAY ✓ PLAY AGAIN') : today ? 'TRY AGAIN' : 'PLAY TODAY'}
       </button>
     </section>
@@ -309,7 +309,7 @@ const TABS: { id: HomeTab; label: string; ariaLabel?: string; icon: React.ReactN
 const TabBar: React.FC<{ tab: HomeTab; onTab: (t: HomeTab) => void; badges: Partial<Record<HomeTab, string | null>> }> = ({ tab, onTab, badges }) => (
   <nav className="tab-bar fixed left-0 right-0 bottom-0 z-40 flex justify-center pointer-events-none" aria-label="Menu">
     <div
-      className="pointer-events-auto w-full max-w-md flex items-end justify-around px-2 pt-1.5 rounded-t-[28px] border-t-2 border-white/40"
+      className="pointer-events-auto w-full max-w-md flex items-end justify-around px-2 pt-2 rounded-t-[28px] border-t-2 border-white/40"
       style={{
         background: 'linear-gradient(180deg, #5e44d6 0%, #3d28ab 55%, #2b1a85 100%)',
         boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.28), 0 -8px 28px rgba(25, 10, 75, 0.38)',
@@ -318,7 +318,7 @@ const TabBar: React.FC<{ tab: HomeTab; onTab: (t: HomeTab) => void; badges: Part
       {TABS.map(t => {
         const on = tab === t.id;
         const big = t.id === 'home';
-        const size = on ? (big ? 62 : 54) : big ? 50 : 42;
+        const size = on ? (big ? 58 : 50) : big ? 48 : 42;
         return (
           <button
             key={t.id}
@@ -329,14 +329,14 @@ const TabBar: React.FC<{ tab: HomeTab; onTab: (t: HomeTab) => void; badges: Part
             className="relative flex-1 flex flex-col items-center gap-1 pb-0.5 min-w-0 group"
           >
             <span
-              className="relative flex items-center justify-center rounded-[18px] text-white transition-all duration-200 overflow-visible"
+              className="relative flex items-center justify-center rounded-[18px] text-white transition-transform duration-200 overflow-visible"
               style={{
                 width: size,
                 height: size,
-                transform: on ? 'translateY(-15px)' : 'none',
+                transform: on ? 'translateY(-11px)' : 'none',
                 background: `linear-gradient(180deg, ${t.colors[0]}, ${t.colors[1]})`,
                 boxShadow: on
-                  ? `0 5px 0 ${t.colors[2]}, 0 0 0 3.5px #ffffff, 0 10px 18px rgba(20, 8, 70, 0.35), inset 0 3px 0 rgba(255,255,255,0.55)`
+                  ? `0 5px 0 ${t.colors[2]}, 0 0 0 3px #ffffff, 0 10px 18px rgba(20, 8, 70, 0.38), inset 0 3px 0 rgba(255,255,255,0.55)`
                   : `0 3px 0 ${t.colors[2]}, inset 0 2px 0 rgba(255,255,255,0.45)`,
                 opacity: on ? 1 : 0.9,
               }}
@@ -483,10 +483,10 @@ const Landing: React.FC<LandingProps> = ({
 
         {/* Atmospheric 3D horizon mist + Floating Top HUD + World Ribbon + Resume Banner */}
         <div
-          className="map-top-hud pointer-events-none absolute top-0 left-0 right-0 z-20 px-3 pb-7 flex flex-col items-center gap-1.5"
+          className="map-top-hud pointer-events-none absolute top-0 left-0 right-0 z-20 px-3 pb-10 flex flex-col items-center gap-1.5"
           style={{
             background:
-              'linear-gradient(180deg, rgba(28, 22, 92, 0.68) 0%, rgba(44, 34, 130, 0.36) 58%, rgba(255, 255, 255, 0) 100%)',
+              'linear-gradient(180deg, rgba(24, 18, 84, 0.84) 0%, rgba(38, 28, 118, 0.56) 62%, rgba(38, 28, 118, 0) 100%)',
           }}
         >
           <div className="pointer-events-auto w-full">{topBar}</div>

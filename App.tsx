@@ -107,22 +107,22 @@ const TILE: Record<string, [string, string, string]> = {
 
 // Sleek horizontal game control button sized for comfortable 44pt mobile touch targets
 const CtrlTile: React.FC<{
-  onClick: () => void; icon: React.ReactNode; label: string; color: keyof typeof TILE; disabled?: boolean; wide?: boolean;
+  onClick: () => void; icon: React.ReactNode; label: string; color: keyof typeof TILE; disabled?: boolean; wide?: boolean; compact?: boolean; hero?: boolean;
   pressed?: boolean; title?: string; badge?: React.ReactNode; pulse?: boolean; ariaLabel?: string;
-}> = ({ onClick, icon, label, color, disabled, wide, pressed, title, badge, pulse, ariaLabel }) => {
+}> = ({ onClick, icon, label, color, disabled, wide, compact, hero, pressed, title, badge, pulse, ariaLabel }) => {
   const [top, bottom, edge] = TILE[color];
   const dark = color === 'white' || color === 'yellow';
   return (
     <button onClick={onClick} disabled={disabled} title={title} aria-pressed={pressed} aria-label={ariaLabel}
-      className={`ctrl-tile group relative ${wide ? 'flex-[1.25]' : 'flex-1'} min-w-0 disabled:opacity-40`}>
-      <span className={`relative w-full h-[44px] px-1.5 rounded-2xl flex items-center justify-center gap-1 transition-transform group-active:translate-y-[3px] ${pulse ? 'confirm-ready' : ''}`}
+      className={`ctrl-tile group relative ${hero ? 'flex-[1.55]' : wide ? 'flex-[1.25]' : compact ? 'flex-[0.82]' : 'flex-1'} min-w-0 disabled:opacity-40`}>
+      <span className={`relative w-full h-[44px] px-1.5 rounded-2xl flex items-center justify-center gap-1 transition-transform group-active:translate-y-[3px] ${pulse ? 'confirm-ready' : ''} ${hero && pulse ? 'shine' : ''}`}
         style={{
           background: `linear-gradient(180deg, ${top}, ${bottom})`,
           boxShadow: `0 3.5px 0 ${edge}, inset 0 2px 0 rgba(255,255,255,0.55)`,
           color: dark ? (color === 'yellow' ? '#6e3b00' : '#3b2fae') : 'white',
         }}>
         <span className="shrink-0">{icon}</span>
-        <span className="font-display text-[12px] leading-none whitespace-nowrap" style={{ textShadow: dark ? 'none' : '0 1.5px 0 rgba(0,0,0,0.22)' }}>{label}</span>
+        <span className={`font-display ${hero ? 'text-[14px] tracking-wide' : 'text-[12px]'} leading-none whitespace-nowrap`} style={{ textShadow: dark ? 'none' : '0 1.5px 0 rgba(0,0,0,0.28)' }}>{label}</span>
         {badge}
       </span>
     </button>
@@ -1395,6 +1395,9 @@ const App: React.FC = () => {
 
   const background = (
     <div className="app-bg fixed inset-0 -z-10 overflow-hidden pointer-events-none" aria-hidden>
+      <div className="bg-orb w-72 h-72 -top-16 -left-16 bg-[#7dd3fc]" style={{ ['--dur' as string]: '18s', ['--ox' as string]: '36px', ['--oy' as string]: '28px' }} />
+      <div className="bg-orb w-80 h-80 -bottom-20 -right-16 bg-[#f472b6]" style={{ ['--dur' as string]: '22s', ['--ox' as string]: '-32px', ['--oy' as string]: '-26px' }} />
+      <div className="bg-orb w-56 h-56 top-1/3 right-1/4 bg-[#a78bfa]" style={{ ['--dur' as string]: '16s', ['--ox' as string]: '-24px', ['--oy' as string]: '30px' }} />
       <div className="absolute inset-0 bg-pattern" />
     </div>
   );
@@ -1560,34 +1563,53 @@ const App: React.FC = () => {
     const colors = PLAYER_COLORS[p];
     const pieces = p === 1 ? gameState.player1Pieces : gameState.player2Pieces;
     const lowTime = gameState.timeLimit !== null && gameState.timers[p] < 30;
+    const totalPts = Math.max(1, gameState.scores[1] + gameState.scores[2]);
+    const sharePct = Math.round((gameState.scores[p] / totalPts) * 100);
+    const name = playerName(p);
+    const emblem = p === 1
+      ? <span className="w-2.5 h-2.5 rounded-full bg-white/90 shadow-[0_1px_2px_rgba(0,0,0,0.3)]" />
+      : name === 'Pip'
+        ? <span className="text-[15px] leading-none" aria-hidden>🐣</span>
+        : name === 'Bastion'
+          ? <span className="text-[15px] leading-none" aria-hidden>🛡️</span>
+          : name === 'Oracle'
+            ? <span className="text-[15px] leading-none" aria-hidden>🔮</span>
+            : <span className="w-3 h-3 rounded-full border-[3px] border-white/90 shadow-[0_1px_2px_rgba(0,0,0,0.3)]" />;
     return (
-      <div key={`score-${p}`} className={`score-card relative flex-1 min-w-0 flex items-center gap-2 px-1.5 sm:px-2.5 py-1.5 rounded-2xl ${p === 2 ? 'flex-row-reverse text-right' : ''} ${active ? 'active' : 'opacity-75'}`}
+      <div key={`score-${p}`} className={`score-card relative flex-1 min-w-0 flex items-center gap-2 px-2 sm:px-2.5 py-1.5 rounded-2xl ${p === 2 ? 'flex-row-reverse text-right' : ''} ${active ? 'active' : 'opacity-75'}`}
         style={{ ['--accent' as string]: colors.glow, ['--accent-solid' as string]: colors.primary }}
-        aria-label={`${playerName(p)}, ${colors.name}: ${gameState.scores[p]} points, ${pieces.length} pieces left${active ? ', to move' : ''}`}>
+        aria-label={`${name}, ${colors.name}: ${gameState.scores[p]} points, ${pieces.length} pieces left${active ? ', to move' : ''}`}>
         {active && (
-          <span className="turn-chip absolute -top-2.5 left-1/2 -translate-x-1/2 px-2 rounded-full font-display text-[10px] leading-[16px] text-white whitespace-nowrap z-10"
-            style={{ background: colors.primary, boxShadow: `0 2px 0 ${colors.dark}, inset 0 1px 0 rgba(255,255,255,0.4)` }} aria-hidden>
+          <span className="turn-chip absolute -top-2.5 left-1/2 -translate-x-1/2 px-2.5 rounded-full font-display text-[10px] leading-[16px] text-white whitespace-nowrap z-10 tracking-wide"
+            style={{ background: colors.primary, boxShadow: `0 2px 0 ${colors.dark}, inset 0 1px 0 rgba(255,255,255,0.45)` }} aria-hidden>
             {localPlayer === p ? 'YOUR TURN' : 'TURN'}
           </span>
         )}
-        <span className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-[10px] flex items-center justify-center" aria-hidden
-          style={{ background: `linear-gradient(180deg, ${colors.light}, ${colors.primary} 55%, ${colors.dark})`, boxShadow: `inset 0 -3px 0 ${colors.dark}, inset 0 2px 0 rgba(255,255,255,0.5), 0 2px 0 rgba(0,0,0,0.25)` }}>
-          {p === 1
-            ? <span className="w-2.5 h-2.5 rounded-full bg-white/85" />
-            : <span className="w-3 h-3 rounded-full border-[3px] border-white/85" />}
+        <span className="w-9 h-9 shrink-0 rounded-[11px] flex items-center justify-center" aria-hidden
+          style={{ background: `linear-gradient(180deg, ${colors.light}, ${colors.primary} 55%, ${colors.dark})`, boxShadow: `inset 0 -3px 0 ${colors.dark}, inset 0 2px 0 rgba(255,255,255,0.55), 0 2px 4px rgba(0,0,0,0.28)` }}>
+          {emblem}
         </span>
         <div className="flex-1 min-w-0" aria-hidden>
-          <div className={`flex items-center gap-1 text-[10px] sm:text-[11px] font-extrabold text-slate-300 leading-tight ${p === 2 ? 'justify-end' : ''}`}>
-            <span className="truncate">{playerName(p)}</span>
-            <span className="shrink-0 text-[9.5px] text-white/75 bg-white/10 px-1 rounded">{pieces.length}◼</span>
+          <div className={`flex items-center gap-1 text-[10px] sm:text-[11px] font-extrabold text-white/85 leading-tight ${p === 2 ? 'justify-end' : ''}`}>
+            <span className="truncate">{name}</span>
+            <span className="shrink-0 text-[9.5px] text-white/90 bg-white/15 px-1.5 rounded-full">{pieces.length}◼</span>
           </div>
-          <span key={gameState.scores[p]} className="score-pop inline-block font-display text-[22px] sm:text-[26px] leading-none text-white txt-pop">{gameState.scores[p]}</span>
+          <div className={`flex items-baseline gap-2 ${p === 2 ? 'justify-end flex-row-reverse' : 'justify-between'}`}>
+            <span key={gameState.scores[p]} className="score-pop inline-block font-display text-[24px] sm:text-[28px] leading-none text-white txt-pop tabular-nums">{gameState.scores[p]}</span>
+            {gameState.timeLimit !== null && (
+              <span className={`font-display text-[11px] leading-[17px] px-2 rounded-full tabular-nums ${lowTime ? 'bg-[#ff3d5a] text-white animate-pulse' : 'bg-[#1b1250]/80 text-white/95 ring-1 ring-white/15'}`}>
+                {formatTime(gameState.timers[p])}
+              </span>
+            )}
+          </div>
         </div>
-        {gameState.timeLimit !== null && (
-          <span className={`absolute -bottom-2.5 ${p === 1 ? 'right-2' : 'left-2'} font-display text-[11px] leading-[16px] px-1.5 rounded-full z-10 ${lowTime ? 'bg-[#ff3d5a] text-white animate-pulse' : 'bg-[#1b1250] text-slate-100'}`} aria-hidden>
-            {formatTime(gameState.timers[p])}
-          </span>
-        )}
+        {/* Subtle territory share bar tucked along the bottom edge */}
+        <span className="pointer-events-none absolute left-2.5 right-2.5 bottom-0.5 h-[3px] rounded-full bg-white/10 overflow-hidden" aria-hidden>
+          <span
+            className={`block h-full rounded-full transition-all duration-500 ${p === 2 ? 'ml-auto' : ''}`}
+            style={{ width: `${sharePct}%`, background: `linear-gradient(90deg, ${colors.light}, ${colors.primary})` }}
+          />
+        </span>
       </div>
     );
   };
@@ -1623,6 +1645,17 @@ const App: React.FC = () => {
           <div className="absolute inset-0 bg-pattern opacity-30" />
         </div>
       ) : background}
+      {/* Subtle turn-reactive ambient lighting overlay */}
+      {!gameState.gameOver && (
+        <div
+          className="fixed inset-0 -z-10 pointer-events-none transition-opacity duration-700"
+          aria-hidden
+          style={{
+            background: `radial-gradient(85% 55% at 50% ${gameState.currentPlayer === 1 ? '88%' : '12%'}, ${PLAYER_COLORS[gameState.currentPlayer].glow}, transparent 68%)`,
+            opacity: 0.42,
+          }}
+        />
+      )}
       <div className="game-hud w-[calc(100%+12px)] -mx-1.5 -mt-2 lg:-mt-4 px-2.5 pb-2 flex flex-col items-center shrink-0 rounded-b-[22px]">
       <div className="w-full max-w-[560px] flex items-center gap-2 shrink-0 pt-0.5">
         {renderScoreCard(1)}
@@ -1636,23 +1669,23 @@ const App: React.FC = () => {
       {!inLesson && (() => {
         const c1 = gameState.breakdown[1].core, c2 = gameState.breakdown[2].core;
         return (
-          <div className={`w-full max-w-[560px] ${gameState.timeLimit !== null ? 'mt-3' : 'mt-1.5'} flex items-center gap-1.5 shrink-0 font-display text-[12px]`}
+          <div className="w-full max-w-[560px] mt-1.5 flex items-center gap-1.5 shrink-0 font-display text-[12px]"
             role="img" aria-label={`Core: ${playerName(1)} ${c1} squares, ${playerName(2)} ${c2} squares, out of 16`}>
-            <span className="w-4 text-right text-white txt-pop" aria-hidden>{c1}</span>
-            <div className="well flex-1 flex gap-[2px] h-[10px] p-[2px] rounded-full" aria-hidden>
+            <span className="w-4 text-right text-white txt-pop tabular-nums" aria-hidden>{c1}</span>
+            <div className="well flex-1 flex gap-[2px] h-[11px] p-[2px] rounded-full" aria-hidden>
               {Array.from({ length: 16 }, (_, i) => {
                 const owner = i < c1 ? 1 : i >= 16 - c2 ? 2 : null;
                 const col = owner ? PLAYER_COLORS[owner] : null;
                 return (
                   <span key={i} className="flex-1 rounded-full transition-all duration-500"
                     style={col
-                      ? { background: `linear-gradient(180deg, ${col.light}, ${col.primary})`, boxShadow: `inset 0 -1px 0 ${col.dark}` }
+                      ? { background: `linear-gradient(180deg, ${col.light}, ${col.primary})`, boxShadow: `inset 0 -1px 0 ${col.dark}, 0 0 6px ${col.glow}` }
                       : { background: 'rgba(255, 210, 63, 0.16)' }} />
                 );
               })}
             </div>
-            <span className="w-4 text-white txt-pop" aria-hidden>{c2}</span>
-            <span className="px-1.5 rounded-full text-[11px] leading-[16px] text-[#6e3b00] bg-gradient-to-b from-[#fff071] to-[#ffbe0b] shadow-[0_1.5px_0_#c27a00,inset_0_1px_0_rgba(255,255,255,0.6)]" aria-hidden>CORE ×2</span>
+            <span className="w-4 text-white txt-pop tabular-nums" aria-hidden>{c2}</span>
+            <span className={`px-2 rounded-full text-[11px] leading-[17px] text-[#5a2b00] bg-gradient-to-b from-[#fff071] to-[#ffbe0b] shadow-[0_1.5px_0_#c27a00,inset_0_1px_0_rgba(255,255,255,0.65)] ${c1 + c2 > 0 ? 'ring-1 ring-[#fff7b8]/80' : ''}`} aria-hidden>CORE ×2</span>
           </div>
         );
       })()}
@@ -1811,10 +1844,10 @@ const App: React.FC = () => {
         <div className="flex justify-center items-center gap-1.5 w-full h-[44px]">
           {selectedPiece && humanCanAct ? (
             <>
-              <CtrlTile onClick={handleRotate} color="blue" icon={<Svg className="h-5 w-5">{Icon.rotate}</Svg>} label="Rotate" title="Rotate (R / right-click / tap the piece)" />
-              <CtrlTile onClick={handleFlip} color="blue" icon={<Svg className="h-5 w-5">{Icon.flip}</Svg>} label="Flip" title="Flip (F)" />
-              <CtrlTile onClick={deselect} color="white" icon={<Svg className="h-5 w-5">{Icon.cancel}</Svg>} label="Cancel" title="Put the piece back (Esc)" />
-              <CtrlTile onClick={confirmPlacement} disabled={!placement || !currentMoveIsValid} color="green" wide pulse={!!placement && currentMoveIsValid}
+              <CtrlTile onClick={handleRotate} compact color="blue" icon={<Svg className="h-5 w-5">{Icon.rotate}</Svg>} label="Rotate" title="Rotate (R / right-click / tap the piece)" />
+              <CtrlTile onClick={handleFlip} compact color="blue" icon={<Svg className="h-5 w-5">{Icon.flip}</Svg>} label="Flip" title="Flip (F)" />
+              <CtrlTile onClick={deselect} compact color="white" icon={<Svg className="h-5 w-5">{Icon.cancel}</Svg>} label="Cancel" title="Put the piece back (Esc)" />
+              <CtrlTile onClick={confirmPlacement} disabled={!placement || !currentMoveIsValid} color="green" hero pulse={!!placement && currentMoveIsValid}
                 icon={<Svg className="h-5 w-5">{Icon.check}</Svg>} label={placement ? 'Confirm' : 'Place'} title="Confirm placement (Enter)" />
             </>
           ) : inLesson ? (
