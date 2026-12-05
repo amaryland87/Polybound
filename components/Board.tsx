@@ -611,7 +611,8 @@ const Board: React.FC<BoardProps> = ({
     ? selectedPiece.shape.map(c => ({ x: c.x + previewOrigin.x, y: c.y + previewOrigin.y, bridge: c.bridge }))
     : [];
 
-  const cs = coreStart(n) * C;
+  const coreOrigin = coreStart(n);
+  const cs = coreOrigin * C;
   const csSize = CORE_SIZE * C;
 
   const rocks = useMemo(() => {
@@ -619,6 +620,26 @@ const Board: React.FC<BoardProps> = ({
     board.forEach((row, y) => row.forEach((v, x) => v === ROCK && list.push({ x, y })));
     return list;
   }, [board]);
+
+  // Pick a rock-free spot inside the 4×4 Core for the CORE / ×2 badge so a rock never hides it
+  const coreLabel = useMemo(() => {
+    const rockSet = new Set(rocks.map(r => cellKey(r.x, r.y)));
+    const clear = (pts: [number, number][]) =>
+      pts.every(([dx, dy]) => !rockSet.has(cellKey(coreOrigin + dx, coreOrigin + dy)));
+    const candidates: { cells: [number, number][]; cx: number; cy: number; compact: boolean }[] = [
+      { cells: [[1, 1], [2, 1], [1, 2], [2, 2]], cx: cs + 2 * C, cy: cs + 2 * C, compact: false },
+      { cells: [[1, 0], [2, 0]], cx: cs + 2 * C, cy: cs + 0.5 * C, compact: true },
+      { cells: [[1, 3], [2, 3]], cx: cs + 2 * C, cy: cs + 3.5 * C, compact: true },
+      { cells: [[0, 0], [1, 0]], cx: cs + 1 * C, cy: cs + 0.5 * C, compact: true },
+      { cells: [[2, 0], [3, 0]], cx: cs + 3 * C, cy: cs + 0.5 * C, compact: true },
+      { cells: [[0, 3], [1, 3]], cx: cs + 1 * C, cy: cs + 3.5 * C, compact: true },
+      { cells: [[2, 3], [3, 3]], cx: cs + 3 * C, cy: cs + 3.5 * C, compact: true },
+    ];
+    for (const c of candidates) {
+      if (clear(c.cells)) return { cx: c.cx, cy: c.cy, compact: c.compact, overRock: false };
+    }
+    return { cx: cs + 2 * C, cy: cs + 2 * C, compact: false, overRock: true };
+  }, [rocks, coreOrigin, cs]);
 
   // Points pill above the preview
   let gainPill: React.ReactNode = null;
@@ -719,11 +740,6 @@ const Board: React.FC<BoardProps> = ({
           {/* Subtle golden corner brackets inside the Core */}
           <path d={`M ${cs + 8} ${cs + 18} V ${cs + 8} H ${cs + 18} M ${cs + csSize - 18} ${cs + 8} H ${cs + csSize - 8} V ${cs + 18} M ${cs + 8} ${cs + csSize - 18} V ${cs + csSize - 8} H ${cs + 18} M ${cs + csSize - 18} ${cs + csSize - 8} H ${cs + csSize - 8} V ${cs + csSize - 18}`}
             fill="none" stroke="#fff3a0" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" opacity={0.45} />
-          {/* Centered floor watermark with ×2 integrated cleanly so pieces never occlude a perched pill */}
-          <text x={cs + csSize / 2} y={cs + csSize / 2 + 2} textAnchor="middle" fontFamily="'Lilita One', sans-serif"
-            fontSize={22} letterSpacing={3} fill="#ffd23f" opacity={0.42}>CORE</text>
-          <text x={cs + csSize / 2} y={cs + csSize / 2 + 19} textAnchor="middle" fontFamily="'Lilita One', sans-serif"
-            fontSize={13} letterSpacing={1.5} fill="#fff3a0" opacity={0.52}>×2 PTS</text>
         </g>
 
         {rocks.map(r => (
@@ -748,6 +764,30 @@ const Board: React.FC<BoardProps> = ({
             )}
           </g>
         ))}
+
+        {/* Core label rendered above rocks in a rock-free Core slot so rocks never occlude it */}
+        <g pointerEvents="none">
+          {coreLabel.compact ? (
+            <text x={coreLabel.cx} y={coreLabel.cy + 5} textAnchor="middle" fontFamily="'Lilita One', sans-serif"
+              fontSize={14} letterSpacing={1.5} fill="#ffe47a" opacity={0.62}
+              stroke="#1b1250" strokeWidth={2.5} strokeOpacity={0.35} paintOrder="stroke">
+              CORE ×2
+            </text>
+          ) : (
+            <>
+              <text x={coreLabel.cx} y={coreLabel.cy + 2} textAnchor="middle" fontFamily="'Lilita One', sans-serif"
+                fontSize={22} letterSpacing={3} fill="#ffd23f" opacity={coreLabel.overRock ? 0.85 : 0.44}
+                stroke={coreLabel.overRock ? '#1b1250' : undefined} strokeWidth={coreLabel.overRock ? 4 : undefined} paintOrder="stroke">
+                CORE
+              </text>
+              <text x={coreLabel.cx} y={coreLabel.cy + 19} textAnchor="middle" fontFamily="'Lilita One', sans-serif"
+                fontSize={13} letterSpacing={1.5} fill="#fff3a0" opacity={coreLabel.overRock ? 0.92 : 0.55}
+                stroke={coreLabel.overRock ? '#1b1250' : undefined} strokeWidth={coreLabel.overRock ? 3 : undefined} paintOrder="stroke">
+                ×2 PTS
+              </text>
+            </>
+          )}
+        </g>
 
         {/* Pieces */}
         {placedHistory.map(piece => (
