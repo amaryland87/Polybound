@@ -44,7 +44,7 @@ const Modal: React.FC<{ title: string; onClose?: () => void; children: React.Rea
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center px-4 bg-[#1c1552]/70 backdrop-blur-sm fade-in"
+      className="fixed inset-0 z-[200] isolate flex items-center justify-center px-4 bg-[#160f46]/80 backdrop-blur-sm"
       style={{
         paddingTop: 'calc(env(safe-area-inset-top, 0px) + 28px)',
         paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)',

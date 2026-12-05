@@ -261,9 +261,15 @@ export const SkinBlock: React.FC<{ x: number; y: number; s: number; player: Play
 export const BoardDefs: React.FC = () => (
   <defs>
     <SkinDefs unit={C} />
-    <radialGradient id="core-fill" cx="0.5" cy="0.5" r="0.7">
-      <stop offset="0" stopColor="#ffd23f" stopOpacity={0.4} />
-      <stop offset="1" stopColor="#ff9d00" stopOpacity={0.14} />
+    <radialGradient id="core-ambient" cx="0.5" cy="0.5" r="0.55">
+      <stop offset="0" stopColor="#ffd23f" stopOpacity={0.28} />
+      <stop offset="0.65" stopColor="#ff9d00" stopOpacity={0.1} />
+      <stop offset="1" stopColor="#ff9d00" stopOpacity={0} />
+    </radialGradient>
+    <radialGradient id="core-fill" cx="0.5" cy="0.45" r="0.72">
+      <stop offset="0" stopColor="#ffe77a" stopOpacity={0.44} />
+      <stop offset="0.6" stopColor="#ffd23f" stopOpacity={0.24} />
+      <stop offset="1" stopColor="#ff9d00" stopOpacity={0.12} />
     </radialGradient>
     <linearGradient id="home-1" x1="0" y1="1" x2="0" y2="0">
       <stop offset="0" stopColor={PLAYER_COLORS[1].primary} stopOpacity={0.6} />
@@ -318,6 +324,16 @@ export const PieceShape = React.memo<{
 
   return (
     <g className={`piece-drop ${isLast ? 'piece-last' : ''}`} style={{ ['--glow' as string]: colors.glow }}>
+      {/* Seated contact shadow so locked pieces feel physically pressed into the board */}
+      <g fill="#0c072c" fillOpacity={0.42} transform="translate(0 2.6)" pointerEvents="none">
+        {cells.map(({ x, y }) => (
+          <React.Fragment key={`sh-${x}-${y}`}>
+            <rect x={x * C + G} y={y * C + G} width={C - 2 * G} height={C - 2 * G} rx={R} />
+            {has(x + 1, y) && <rect x={(x + 1) * C - G - R} y={y * C + G} width={2 * (G + R)} height={C - 2 * G} />}
+            {has(x, y + 1) && <rect x={x * C + G} y={(y + 1) * C - G - R} width={C - 2 * G} height={2 * (G + R)} />}
+          </React.Fragment>
+        ))}
+      </g>
       <g fill={body.fill} fillOpacity={body.opacity}>
         {cells.map(({ x, y }) => (
           <React.Fragment key={`${x}-${y}`}>
@@ -331,6 +347,17 @@ export const PieceShape = React.memo<{
           </React.Fragment>
         ))}
       </g>
+      {/* Subtle molded seam connectors matching the piece colour so adjacent blocks fuse smoothly */}
+      {skin === 'classic' && (
+        <g fill={colors.primary} fillOpacity={0.78} pointerEvents="none">
+          {cells.map(({ x, y }) => (
+            <React.Fragment key={`seam-${x}-${y}`}>
+              {has(x + 1, y) && <rect x={(x + 1) * C - G - 2} y={y * C + G + 5} width={2 * G + 4} height={C - 2 * G - 10} rx={2} />}
+              {has(x, y + 1) && <rect x={x * C + G + 5} y={(y + 1) * C - G - 2} width={C - 2 * G - 10} height={2 * G + 4} rx={2} />}
+            </React.Fragment>
+          ))}
+        </g>
+      )}
       {/* Per-square detail so individual squares stay readable */}
       {cells.map(({ x, y }) => (
         <g key={`b-${x}-${y}`} pointerEvents="none">
@@ -364,8 +391,11 @@ const StaticGrid = React.memo<{ n: number; cell: string; cellStroke: string }>((
       Array.from({ length: n }, (_, x) => (
         <g key={`c-${x}-${y}`}>
           <rect x={x * C + G} y={y * C + G} width={C - 2 * G} height={C - 2 * G} rx={R}
-            fill={cell} stroke={cellStroke} />
-          <rect x={x * C + G + 3} y={(y + 1) * C - G - 4} width={C - 2 * G - 6} height={2} rx={1} fill="white" opacity={0.07} />
+            fill={cell} stroke={cellStroke} strokeWidth={1} />
+          {/* Concave well top inner shadow */}
+          <rect x={x * C + G + 1.5} y={y * C + G + 1} width={C - 2 * G - 3} height={4} rx={2.5} fill="#0a0626" opacity={0.22} />
+          {/* Soft bottom rim catchlight */}
+          <rect x={x * C + G + 3.5} y={(y + 1) * C - G - 3.5} width={C - 2 * G - 7} height={2} rx={1} fill="white" opacity={0.11} />
         </g>
       ))
     )}
@@ -457,6 +487,20 @@ const Board: React.FC<BoardProps> = ({
       { transform: 'translate(-3px, -1px)' }, { transform: 'translate(2px, 1px)' }, { transform: 'translate(0, 0)' },
     ], { duration: 380, easing: 'ease-out' });
   }, [shakeKey]);
+
+  // Tactile micro-settle when any new piece locks onto the board
+  const lastPlacedIdRef = useRef<string | null>(lastPlacement?.instanceId ?? null);
+  useEffect(() => {
+    const id = lastPlacement?.instanceId ?? null;
+    if (id && id !== lastPlacedIdRef.current && !prefersReducedMotion()) {
+      frameRef.current?.animate?.([
+        { transform: 'translateY(0) scale(1)' },
+        { transform: 'translateY(2.5px) scale(0.996)' },
+        { transform: 'translateY(0) scale(1)' },
+      ], { duration: 220, easing: 'cubic-bezier(0.2, 1.4, 0.4, 1)' });
+    }
+    lastPlacedIdRef.current = id;
+  }, [lastPlacement?.instanceId]);
 
   // Horizontal shake on the staged preview piece when an invalid confirm is attempted
   useEffect(() => {
@@ -622,12 +666,12 @@ const Board: React.FC<BoardProps> = ({
   }, [effects, gainPill]);
 
   return (
-    <div ref={frameRef} className="board-frame relative p-[5px]"
+    <div ref={frameRef} className="board-frame relative p-[6px]"
       style={{
         background: `linear-gradient(180deg, ${theme.frame[0]}, ${theme.frame[1]})`,
-        boxShadow: `inset 0 3px 0 rgba(255,255,255,0.5), inset 0 -3px 0 rgba(0,0,0,0.15), 0 6px 0 ${theme.lip}, 0 18px 40px ${theme.glow}`,
+        boxShadow: `inset 0 3px 0 rgba(255,255,255,0.58), inset 0 -3px 0 rgba(0,0,0,0.2), 0 0 0 2px rgba(255,255,255,0.22), 0 7px 0 ${theme.lip}, 0 20px 44px ${theme.glow}, 0 12px 26px rgba(10, 4, 48, 0.5)`,
       }}>
-      <div className="rounded-[18px] p-[2px]" style={{ background: theme.well, boxShadow: 'inset 0 4px 0 rgba(0,0,0,0.3)' }}>
+      <div className="rounded-[19px] p-[2px]" style={{ background: theme.well, boxShadow: 'inset 0 4px 6px rgba(0,0,0,0.4), inset 0 -2px 0 rgba(255,255,255,0.1)' }}>
       <svg
         ref={svgRef}
         viewBox={`-4 -4 ${SIZE + 8} ${SIZE + 8}`}
@@ -665,18 +709,21 @@ const Board: React.FC<BoardProps> = ({
 
         {/* The Core */}
         <g pointerEvents="none">
+          {/* Warm ambient spotlight spilling softly across surrounding squares */}
+          <rect x={cs - 28} y={cs - 28} width={csSize + 56} height={csSize + 56} rx={36} fill="url(#core-ambient)" />
           <rect x={cs - 2} y={cs - 2} width={csSize + 4} height={csSize + 4} rx={12} fill="none"
             stroke="#ffd23f" strokeWidth={8} opacity={0.55} filter="url(#soft-glow)" className="core-pulse" />
           <rect x={cs + 1} y={cs + 1} width={csSize - 2} height={csSize - 2} rx={9} fill="url(#core-fill)" />
           <rect x={cs - 1} y={cs - 1} width={csSize + 2} height={csSize + 2} rx={10} fill="none" stroke="#1b1250" strokeWidth={6} opacity={0.5} />
           <rect x={cs - 1} y={cs - 1} width={csSize + 2} height={csSize + 2} rx={10} fill="none" stroke="url(#core-rim)" strokeWidth={3.5} />
-          <text x={cs + csSize / 2} y={cs + csSize / 2 + 8} textAnchor="middle" fontFamily="'Lilita One', sans-serif"
-            fontSize={22} letterSpacing={3} fill="#ffd23f" opacity={0.35}>CORE</text>
-          {/* Compact ×2 badge tucked cleanly above the Core rim so it never sits on top of placed pieces */}
-          <g transform={`translate(${cs + csSize / 2} ${cs - 11})`}>
-            <rect x={-18} y={-9} width={36} height={18} rx={9} fill="url(#core-rim)" stroke="#1b1250" strokeWidth={2} />
-            <text y={5} textAnchor="middle" fontFamily="'Lilita One', sans-serif" fontSize={13} fill="white" stroke="#1b1250" strokeWidth={3} paintOrder="stroke">×2</text>
-          </g>
+          {/* Subtle golden corner brackets inside the Core */}
+          <path d={`M ${cs + 8} ${cs + 18} V ${cs + 8} H ${cs + 18} M ${cs + csSize - 18} ${cs + 8} H ${cs + csSize - 8} V ${cs + 18} M ${cs + 8} ${cs + csSize - 18} V ${cs + csSize - 8} H ${cs + 18} M ${cs + csSize - 18} ${cs + csSize - 8} H ${cs + csSize - 8} V ${cs + csSize - 18}`}
+            fill="none" stroke="#fff3a0" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" opacity={0.45} />
+          {/* Centered floor watermark with ×2 integrated cleanly so pieces never occlude a perched pill */}
+          <text x={cs + csSize / 2} y={cs + csSize / 2 + 2} textAnchor="middle" fontFamily="'Lilita One', sans-serif"
+            fontSize={22} letterSpacing={3} fill="#ffd23f" opacity={0.42}>CORE</text>
+          <text x={cs + csSize / 2} y={cs + csSize / 2 + 19} textAnchor="middle" fontFamily="'Lilita One', sans-serif"
+            fontSize={13} letterSpacing={1.5} fill="#fff3a0" opacity={0.52}>×2 PTS</text>
         </g>
 
         {rocks.map(r => (
@@ -723,15 +770,17 @@ const Board: React.FC<BoardProps> = ({
               if (!cells.length) return null;
               const owner = PLAYER_COLORS[piece.playerId];
               const first = cells.reduce((a, c) => (c.y < a.y || (c.y === a.y && c.x < a.x) ? c : a));
+              const badgeX = first.x === 0 ? first.x * C + 12 : first.x * C + 10;
+              const badgeY = first.y === 0 ? first.y * C + 12 : first.y * C + 10;
               return (
                 <g key={`rc-${piece.instanceId}`} opacity={[1, 0.6, 0.35][age]} className="fade-in">
                   {cells.map(({ x, y }) => (
-                    <rect key={`${x}-${y}`} x={x * C + 1} y={y * C + 1} width={C - 2} height={C - 2} rx={R + 1}
-                      fill="none" stroke="white" strokeWidth={2.5} strokeDasharray={age ? '4 3' : undefined} />
+                    <rect key={`${x}-${y}`} x={x * C + 1.5} y={y * C + 1.5} width={C - 3} height={C - 3} rx={R + 1}
+                      fill="none" stroke="white" strokeWidth={age === 0 ? 2.2 : 1.8} strokeOpacity={age === 0 ? 0.85 : 0.7} strokeDasharray={age ? '4 3' : undefined} />
                   ))}
-                  <circle cx={first.x * C + 8} cy={first.y * C + 8} r={11} fill={owner.dark} stroke="white" strokeWidth={1.8} />
-                  <text x={first.x * C + 8} y={first.y * C + 13} textAnchor="middle" fontFamily="'Lilita One', sans-serif"
-                    fontSize={14} fill="white">{age + 1}</text>
+                  <circle cx={badgeX} cy={badgeY} r={10} fill={owner.dark} stroke="white" strokeWidth={1.8} />
+                  <text x={badgeX} y={badgeY + 4.5} textAnchor="middle" fontFamily="'Lilita One', sans-serif"
+                    fontSize={13} fill="white">{age + 1}</text>
                 </g>
               );
             })}
@@ -771,19 +820,35 @@ const Board: React.FC<BoardProps> = ({
         {previewCells.length > 0 && (
           <g
             key={pieceShakeKey ? `shake-${pieceShakeKey}` : 'preview'}
-            className={pieceShakeKey ? 'animate-piece-shake' : undefined}
+            className={pieceShakeKey ? 'animate-piece-shake' : staged && isValid ? 'preview-float' : undefined}
             pointerEvents={staged ? 'auto' : 'none'}
             style={{ cursor: staged ? 'grab' : undefined }}
           >
+            {/* Elevated drop shadow beneath staged valid pieces so they clearly float above locked tiles */}
+            {staged && isValid && (
+              <g fill="#08031f" fillOpacity={0.45} transform="translate(0 6)" pointerEvents="none">
+                {previewCells.map(({ x, y }, i) => (
+                  x >= 0 && x < n && y >= 0 && y < n
+                    ? <rect key={`ps-${i}`} x={x * C + G} y={y * C + G} width={C - 2 * G} height={C - 2 * G} rx={R} />
+                    : null
+                ))}
+              </g>
+            )}
             {previewCells.map(({ x, y, bridge }, i) => {
               const inside = x >= 0 && x < n && y >= 0 && y < n;
               if (!inside) return null;
               if (isValid && !bridge) {
                 return (
-                  <g key={`p-${i}`} className={staged ? '' : 'preview-valid'} opacity={staged ? 1 : 0.75}>
+                  <g key={`p-${i}`} className={staged ? '' : 'preview-valid'} opacity={staged ? 1 : 0.78}>
                     <SkinBlock x={x * C + G} y={y * C + G} s={C - 2 * G} player={currentPlayer} skin={skin} />
-                    {staged && <rect x={x * C + G - 1} y={y * C + G - 1} width={C - 2 * G + 2} height={C - 2 * G + 2} rx={R + 2}
-                      fill="none" stroke="white" strokeWidth={2.5} />}
+                    {staged && (
+                      <>
+                        <rect x={x * C + G - 1.5} y={y * C + G - 1.5} width={C - 2 * G + 3} height={C - 2 * G + 3} rx={R + 2}
+                          fill="none" stroke="#ffd23f" strokeWidth={3} strokeOpacity={0.65} />
+                        <rect x={x * C + G - 1.5} y={y * C + G - 1.5} width={C - 2 * G + 3} height={C - 2 * G + 3} rx={R + 2}
+                          fill="none" stroke="white" strokeWidth={2.2} strokeDasharray="7 4" className="preview-ants" />
+                      </>
+                    )}
                   </g>
                 );
               }
@@ -791,7 +856,7 @@ const Board: React.FC<BoardProps> = ({
                 <rect key={`p-${i}`} x={x * C + G} y={y * C + G} width={C - 2 * G} height={C - 2 * G} rx={R}
                   fill={isValid ? colors.primary : '#8a84b0'}
                   fillOpacity={isValid ? 0.35 : 0.45}
-                  stroke={!isValid ? '#ff5a6e' : staged ? 'white' : colors.light}
+                  stroke={!isValid ? '#ff5a6e' : staged ? '#fff7b8' : colors.light}
                   strokeWidth={2.5}
                   strokeDasharray={bridge ? '5 3' : undefined}
                   className={isValid && !staged ? 'preview-valid' : ''} />
@@ -834,13 +899,14 @@ const Board: React.FC<BoardProps> = ({
                   fill={effect.kind === 'enclose' ? 'white' : '#fbbf24'} fillOpacity={0.25}
                   stroke={effect.color} strokeWidth={3} />
               ))}
-              {effect.kind === 'enclose' && (
+              {(effect.kind === 'enclose' || effect.kind === 'core') && (
                 <>
-                  <circle className="shockwave" cx={px} cy={py} r={effect.big ? 70 : 50} fill="none" stroke={effect.color} strokeWidth={4} />
-                  {PARTICLES.map((pt, i) => (
-                    <rect key={i} className="particle" x={px - pt.size / 2} y={py - pt.size / 2} width={pt.size} height={pt.size} rx={1}
-                      fill={i % 3 === 0 ? 'white' : effect.color}
-                      style={{ ['--dx' as string]: `${pt.dx * (effect.big ? 1.4 : 1)}px`, ['--dy' as string]: `${pt.dy * (effect.big ? 1.4 : 1)}px` }} />
+                  <circle className="shockwave" cx={px} cy={py} r={effect.kind === 'core' ? 46 : effect.big ? 70 : 50}
+                    fill="none" stroke={effect.kind === 'core' ? '#ffd23f' : effect.color} strokeWidth={4} />
+                  {PARTICLES.slice(0, effect.kind === 'core' ? 8 : 12).map((pt, i) => (
+                    <rect key={i} className="particle" x={px - pt.size / 2} y={py - pt.size / 2} width={pt.size} height={pt.size} rx={1.5}
+                      fill={i % 3 === 0 ? 'white' : effect.kind === 'core' ? '#ffd23f' : effect.color}
+                      style={{ ['--dx' as string]: `${pt.dx * (effect.big ? 1.4 : effect.kind === 'core' ? 0.85 : 1)}px`, ['--dy' as string]: `${pt.dy * (effect.big ? 1.4 : effect.kind === 'core' ? 0.85 : 1)}px` }} />
                   ))}
                 </>
               )}

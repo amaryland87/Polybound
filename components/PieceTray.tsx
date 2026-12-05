@@ -85,8 +85,8 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
           onScroll={updateScrollCue}
           className={
             twoRows
-              ? 'grid grid-rows-2 grid-flow-col auto-cols-max overflow-x-auto gap-2 py-2 px-2.5 custom-scrollbar snap-x'
-              : 'flex overflow-x-auto gap-2 py-2 px-2.5 custom-scrollbar snap-x'
+              ? 'grid grid-rows-2 grid-flow-col auto-cols-max overflow-x-auto gap-x-2 gap-y-2.5 py-2.5 px-2.5 custom-scrollbar snap-x'
+              : 'flex overflow-x-auto gap-2 py-2.5 px-2.5 custom-scrollbar snap-x'
           }
         >
           {pieces.map((piece) => {
@@ -110,7 +110,7 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
                 <PieceGlyph piece={piece} player={player} highlight={isSelected} size={twoRows ? 38 : 42} skin={skin} />
                 <span className="absolute -bottom-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full font-display text-[10px] leading-[17px] text-white bg-[#4a3fd0] shadow-[0_2px_0_#2a1f8f,inset_0_1px_0_rgba(255,255,255,0.35)]">{piece.size}</span>
                 {isBridge && (
-                  <span className="absolute -top-1.5 -left-1 font-display text-[9.5px] px-1.5 leading-[13px] rounded-full text-white bg-gradient-to-b from-[#c29cff] to-[#8152ff] shadow-[0_2px_0_#4c24b8]">BRIDGE</span>
+                  <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 font-display text-[8.5px] tracking-wide px-1.5 leading-[12px] rounded-full text-white bg-gradient-to-b from-[#a77bff] to-[#6938eb] ring-1 ring-white/80 shadow-[0_1.5px_0_#3f18a8]">BRIDGE</span>
                 )}
               </button>
             );
