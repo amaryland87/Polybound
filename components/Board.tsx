@@ -292,9 +292,6 @@ export const BoardDefs: React.FC = () => (
       <rect width="6" height="6" fill="rgba(2,6,23,0.45)" />
       <line x1="0" y1="0" x2="0" y2="6" stroke="rgba(255,255,255,0.35)" strokeWidth="2" />
     </pattern>
-    <filter id="soft-glow" x="-50%" y="-50%" width="200%" height="200%">
-      <feGaussianBlur stdDeviation="6" />
-    </filter>
   </defs>
 );
 
@@ -323,7 +320,15 @@ export const PieceShape = React.memo<{
   }[skin];
 
   return (
-    <g className={`piece-drop ${isLast ? 'piece-last' : ''}`} style={{ ['--glow' as string]: colors.glow }}>
+    <g className="piece-drop" style={{ ['--glow' as string]: colors.glow }}>
+      {/* Last move: a white halo behind the piece that fades in and out (opacity only, no animated filter) */}
+      {isLast && (
+        <g className="last-glow" fill="none" stroke="white" strokeOpacity={0.6} strokeWidth={7} strokeLinejoin="round" pointerEvents="none">
+          {cells.map(({ x, y }) => (
+            <rect key={`lg-${x}-${y}`} x={x * C + G} y={y * C + G} width={C - 2 * G} height={C - 2 * G} rx={R} />
+          ))}
+        </g>
+      )}
       {/* Seated contact shadow so locked pieces feel physically pressed into the board */}
       <g fill="#0c072c" fillOpacity={0.42} transform="translate(0 2.6)" pointerEvents="none">
         {cells.map(({ x, y }) => (
@@ -732,8 +737,12 @@ const Board: React.FC<BoardProps> = ({
         <g pointerEvents="none">
           {/* Warm ambient spotlight spilling softly across surrounding squares */}
           <rect x={cs - 28} y={cs - 28} width={csSize + 56} height={csSize + 56} rx={36} fill="url(#core-ambient)" />
-          <rect x={cs - 2} y={cs - 2} width={csSize + 4} height={csSize + 4} rx={12} fill="none"
-            stroke="#ffd23f" strokeWidth={8} opacity={0.55} filter="url(#soft-glow)" className="core-pulse" />
+          {/* Pulsing glow faked with stacked soft strokes: a blur filter here would re-run on every frame of the pulse */}
+          <g fill="none" stroke="#ffd23f" className="core-pulse">
+            <rect x={cs - 2} y={cs - 2} width={csSize + 4} height={csSize + 4} rx={14} strokeWidth={22} opacity={0.08} />
+            <rect x={cs - 2} y={cs - 2} width={csSize + 4} height={csSize + 4} rx={13} strokeWidth={14} opacity={0.14} />
+            <rect x={cs - 2} y={cs - 2} width={csSize + 4} height={csSize + 4} rx={12} strokeWidth={7} opacity={0.26} />
+          </g>
           <rect x={cs + 1} y={cs + 1} width={csSize - 2} height={csSize - 2} rx={9} fill="url(#core-fill)" />
           <rect x={cs - 1} y={cs - 1} width={csSize + 2} height={csSize + 2} rx={10} fill="none" stroke="#1b1250" strokeWidth={6} opacity={0.5} />
           <rect x={cs - 1} y={cs - 1} width={csSize + 2} height={csSize + 2} rx={10} fill="none" stroke="url(#core-rim)" strokeWidth={3.5} />
