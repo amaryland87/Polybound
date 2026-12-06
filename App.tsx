@@ -1395,9 +1395,10 @@ const App: React.FC = () => {
 
   const background = (
     <div className="app-bg fixed inset-0 -z-10 overflow-hidden pointer-events-none" aria-hidden>
-      <div className="bg-orb w-72 h-72 -top-16 -left-16 bg-[#7dd3fc]" style={{ ['--dur' as string]: '18s', ['--ox' as string]: '36px', ['--oy' as string]: '28px' }} />
-      <div className="bg-orb w-80 h-80 -bottom-20 -right-16 bg-[#f472b6]" style={{ ['--dur' as string]: '22s', ['--ox' as string]: '-32px', ['--oy' as string]: '-26px' }} />
-      <div className="bg-orb w-56 h-56 top-1/3 right-1/4 bg-[#a78bfa]" style={{ ['--dur' as string]: '16s', ['--ox' as string]: '-24px', ['--oy' as string]: '30px' }} />
+      {/* Gradient orbs are ~1.67x the old blurred circles' size, centred on the same spots, to cover the blur's spread */}
+      <div className="bg-orb" style={{ width: 480, height: 480, top: -160, left: -160, ['--c' as string]: '#7dd3fc', ['--dur' as string]: '18s', ['--ox' as string]: '36px', ['--oy' as string]: '28px' }} />
+      <div className="bg-orb" style={{ width: 532, height: 532, bottom: -186, right: -170, ['--c' as string]: '#f472b6', ['--dur' as string]: '22s', ['--ox' as string]: '-32px', ['--oy' as string]: '-26px' }} />
+      <div className="bg-orb" style={{ width: 372, height: 372, top: 'calc(33.333% - 74px)', right: 'calc(25% - 74px)', ['--c' as string]: '#a78bfa', ['--dur' as string]: '16s', ['--ox' as string]: '-24px', ['--oy' as string]: '30px' }} />
       <div className="absolute inset-0 bg-pattern" />
     </div>
   );
