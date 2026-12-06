@@ -288,6 +288,7 @@ const App: React.FC = () => {
   // The board takes whatever height is left once the bars and tray are laid out
   const boardAreaRef = useRef<HTMLDivElement>(null);
   const [boardSize, setBoardSize] = useState(0);
+  const [trayBudget, setTrayBudget] = useState(0);
   const suppressTrayClickUntil = useRef(0);
   const [isAIThinking, setIsAIThinking] = useState(false);
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
@@ -447,6 +448,13 @@ const App: React.FC = () => {
       const style = getComputedStyle(area);
       const height = area.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
       setBoardSize(Math.floor(Math.min(area.clientWidth, height, 560)));
+      // Any height the board can't use (it's capped by the screen width) goes to the piece tray, so its tiles
+      // grow as large as they can without ever shrinking the board
+      const grid = document.querySelector<HTMLElement>('[data-tray-scroll]');
+      if (grid) {
+        const budget = Math.floor(grid.offsetHeight + Math.max(0, height - Math.min(area.clientWidth, 560)));
+        setTrayBudget(prev => (Math.abs(prev - budget) > 2 ? budget : prev));
+      }
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -1593,7 +1601,7 @@ const App: React.FC = () => {
             ? <span className="text-[15px] leading-none" aria-hidden>🔮</span>
             : <span className="w-3 h-3 rounded-full border-[3px] border-white/90 shadow-[0_1px_2px_rgba(0,0,0,0.3)]" />;
     return (
-      <div key={`score-${p}`} className={`score-card relative flex-1 min-w-0 flex items-center gap-2 px-2 sm:px-2.5 py-1.5 rounded-2xl ${p === 2 ? 'flex-row-reverse text-right' : ''} ${active ? 'active' : 'opacity-75'}`}
+      <div key={`score-${p}`} className={`score-card relative flex-1 min-w-0 flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-2xl ${p === 2 ? 'flex-row-reverse text-right' : ''} ${active ? 'active' : 'opacity-75'}`}
         style={{ ['--accent' as string]: colors.glow, ['--accent-solid' as string]: colors.primary }}
         aria-label={`${name}, ${colors.name}: ${gameState.scores[p]} points, ${pieces.length} pieces left${active ? ', to move' : ''}`}>
         {active && (
@@ -1602,24 +1610,24 @@ const App: React.FC = () => {
             {localPlayer === p ? 'YOUR TURN' : 'TURN'}
           </span>
         )}
-        <span className="w-9 h-9 shrink-0 rounded-[11px] flex items-center justify-center" aria-hidden
+        <span className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 rounded-[9px] sm:rounded-[11px] flex items-center justify-center" aria-hidden
           style={{ background: `linear-gradient(180deg, ${colors.light}, ${colors.primary} 55%, ${colors.dark})`, boxShadow: `inset 0 -3px 0 ${colors.dark}, inset 0 2px 0 rgba(255,255,255,0.55), 0 2px 4px rgba(0,0,0,0.28)` }}>
           {emblem}
         </span>
-        <div className="flex-1 min-w-0" aria-hidden>
-          <div className={`flex items-center gap-1 text-[10px] sm:text-[11px] font-extrabold text-white/85 leading-tight ${p === 2 ? 'justify-end' : ''}`}>
+        <div className="flex-1 min-w-0 flex flex-col gap-[3px]" aria-hidden>
+          <div className={`flex items-center gap-1 text-[10px] sm:text-[11px] font-extrabold text-white/85 leading-none ${p === 2 ? 'justify-end' : ''}`}>
             <span className="truncate">{name}</span>
-            <span className="shrink-0 text-[9.5px] text-white/90 bg-white/15 px-1.5 rounded-full">{pieces.length}◼</span>
+            <span className="shrink-0 text-[9.5px] leading-[13px] text-white/90 bg-white/15 px-1.5 rounded-full">{pieces.length}◼</span>
           </div>
-          <div className={`flex items-baseline gap-2 ${p === 2 ? 'justify-end flex-row-reverse' : 'justify-between'}`}>
-            <span key={gameState.scores[p]} className="score-pop inline-block font-display text-[24px] sm:text-[28px] leading-none text-white txt-pop tabular-nums">{gameState.scores[p]}</span>
-            {gameState.timeLimit !== null && (
-              <span className={`font-display text-[11px] leading-[17px] px-2 rounded-full tabular-nums ${lowTime ? 'bg-[#ff3d5a] text-white animate-pulse' : 'bg-[#1b1250]/80 text-white/95 ring-1 ring-white/15'}`}>
+          {gameState.timeLimit !== null && (
+            <div className={`flex ${p === 2 ? 'justify-end' : ''}`}>
+              <span className={`font-display text-[10.5px] leading-[15px] px-1.5 rounded-full tabular-nums ${lowTime ? 'bg-[#ff3d5a] text-white animate-pulse' : 'bg-[#1b1250]/80 text-white/95 ring-1 ring-white/15'}`}>
                 {formatTime(gameState.timers[p])}
               </span>
-            )}
-          </div>
+            </div>
+          )}
         </div>
+        <span key={gameState.scores[p]} className="score-pop inline-block shrink-0 font-display text-[22px] sm:text-[28px] leading-none text-white txt-pop tabular-nums" aria-hidden>{gameState.scores[p]}</span>
         {/* Subtle territory share bar tucked along the bottom edge */}
         <span className="pointer-events-none absolute left-2.5 right-2.5 bottom-0.5 h-[3px] rounded-full bg-white/10 overflow-hidden" aria-hidden>
           <span
@@ -1673,12 +1681,12 @@ const App: React.FC = () => {
           }}
         />
       )}
-      <div className="game-hud w-[calc(100%+12px)] -mx-1.5 -mt-2 lg:-mt-4 px-2.5 pb-2 flex flex-col items-center shrink-0 rounded-b-[22px]">
-      <div className="w-full max-w-[560px] flex items-center gap-2 shrink-0 pt-0.5">
+      <div className="game-hud w-[calc(100%+12px)] -mx-1.5 -mt-2 lg:-mt-4 px-2.5 pb-1.5 flex flex-col items-center shrink-0 rounded-b-[22px]">
+      <div className="w-full max-w-[560px] flex items-center gap-2 shrink-0">
         {renderScoreCard(1)}
         <span className="hidden sm:inline font-display text-lg text-[#ffd23f] txt-pop" aria-hidden>VS</span>
         {renderScoreCard(2)}
-        <button onClick={() => setShowPause(true)} className="btn3d btn-indigo btn-icon" aria-label={isOnline ? 'Menu' : 'Pause'}>
+        <button onClick={() => setShowPause(true)} className="btn3d btn-indigo btn-icon !w-10 !h-10 !rounded-xl" aria-label={isOnline ? 'Menu' : 'Pause'}>
           <svg viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5" aria-hidden><rect x="4.5" y="3.5" width="4" height="13" rx="1.5" /><rect x="11.5" y="3.5" width="4" height="13" rx="1.5" /></svg>
         </button>
       </div>
@@ -1686,10 +1694,10 @@ const App: React.FC = () => {
       {!inLesson && (() => {
         const c1 = gameState.breakdown[1].core, c2 = gameState.breakdown[2].core;
         return (
-          <div className="w-full max-w-[560px] mt-1.5 flex items-center gap-1.5 shrink-0 font-display text-[12px]"
+          <div className="w-full max-w-[560px] mt-1 flex items-center gap-1.5 shrink-0 font-display text-[11px] leading-none"
             role="img" aria-label={`Core: ${playerName(1)} ${c1} squares, ${playerName(2)} ${c2} squares, out of 16`}>
             <span className="w-4 text-right text-white txt-pop tabular-nums" aria-hidden>{c1}</span>
-            <div className="well flex-1 flex gap-[2px] h-[11px] p-[2px] rounded-full" aria-hidden>
+            <div className="well flex-1 flex gap-[2px] h-[9px] p-[2px] rounded-full" aria-hidden>
               {Array.from({ length: 16 }, (_, i) => {
                 const owner = i < c1 ? 1 : i >= 16 - c2 ? 2 : null;
                 const col = owner ? PLAYER_COLORS[owner] : null;
@@ -1702,7 +1710,7 @@ const App: React.FC = () => {
               })}
             </div>
             <span className="w-4 text-white txt-pop tabular-nums" aria-hidden>{c2}</span>
-            <span className={`px-2 rounded-full text-[11px] leading-[17px] text-[#5a2b00] bg-gradient-to-b from-[#fff071] to-[#ffbe0b] shadow-[0_1.5px_0_#c27a00,inset_0_1px_0_rgba(255,255,255,0.65)] ${c1 + c2 > 0 ? 'ring-1 ring-[#fff7b8]/80' : ''}`} aria-hidden>CORE ×2</span>
+            <span className={`px-1.5 rounded-full text-[10px] leading-[15px] text-[#5a2b00] bg-gradient-to-b from-[#fff071] to-[#ffbe0b] shadow-[0_1.5px_0_#c27a00,inset_0_1px_0_rgba(255,255,255,0.65)] ${c1 + c2 > 0 ? 'ring-1 ring-[#fff7b8]/80' : ''}`} aria-hidden>CORE ×2</span>
           </div>
         );
       })()}
@@ -1793,7 +1801,7 @@ const App: React.FC = () => {
         </div>
       )}
 
-      <div ref={boardAreaRef} className="flex-1 min-h-0 w-full flex items-center justify-center py-1 rise-in">
+      <div ref={boardAreaRef} className="flex-1 min-h-0 w-full flex items-center justify-center py-0.5 rise-in">
         <div className="relative">
           <Board
             size={boardSize}
@@ -1989,6 +1997,7 @@ const App: React.FC = () => {
           statusText={selectedPiece && humanCanAct ? ' ' : statusText}
           skin={skinId}
           grid
+          gridBudget={trayBudget}
           headerActions={selectedPiece && humanCanAct ? (
             <div className="flex-1 flex justify-end gap-1">
               <MiniBtn color="blue" onClick={handleRotate} icon={Icon.rotate} label="Rotate" />
