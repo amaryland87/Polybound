@@ -15,6 +15,8 @@ interface PieceTrayProps {
   label: string;
   statusText?: string;
   skin?: SkinId;
+  grid?: boolean; // MOCKUP: all pieces in two rows sized to fit, no scrolling
+  headerActions?: React.ReactNode; // MOCKUP: small buttons in the header line
 }
 
 export const PieceGlyph = React.memo<{ piece: Piece; player: Player; size?: number; highlight?: boolean; skin?: SkinId }>(({
@@ -67,17 +69,20 @@ const ScrollArrow: React.FC<{ dir: 1 | -1; enabled: boolean; onClick: () => void
   );
 };
 
-const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selectedPieceId, onSelectPiece, onPiecePointerDown, disabled, label, statusText, skin }) => {
+const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selectedPieceId, onSelectPiece, onPiecePointerDown, disabled, label, statusText, skin, grid, headerActions }) => {
   const colors = PLAYER_COLORS[player];
   const scrollRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
   const [overflows, setOverflows] = useState(false);
+  const [gridW, setGridW] = useState(0);
 
   const updateScrollCue = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
     // Once the row overflows, the arrow columns stay put (dimmed at an end) so the row never jumps around
+    setGridW(el.clientWidth);
+    if (grid) { setOverflows(false); return; }
     setOverflows(el.scrollWidth - el.clientWidth > 4);
     setCanScrollLeft(el.scrollLeft > 8);
     setCanScrollRight(el.scrollWidth - el.clientWidth - el.scrollLeft > 8);
@@ -106,9 +111,10 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
           <span className="w-2.5 h-2.5 shrink-0 rounded-[3px]" style={{ background: colors.primary, boxShadow: `inset 0 -1.5px 0 ${colors.dark}, inset 0 1px 0 ${colors.light}` }} />
           <span className="truncate leading-tight">{statusText || label}</span>
         </span>
+        {headerActions ?? (
         <span className="text-[11px] font-extrabold text-[#7369c6] shrink-0">
           <span className="text-[#3b2fae]">{pieces.length}</span> left
-        </span>
+        </span>)}
       </div>
 
       <div className={`flex items-center ${overflows ? 'gap-2' : ''}`}>
@@ -122,8 +128,9 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
             const m = `linear-gradient(90deg, ${canScrollLeft ? 'transparent 0, #000 16px' : '#000 0'}, ${canScrollRight ? '#000 calc(100% - 16px), transparent 100%' : '#000 100%'})`;
             return { WebkitMaskImage: m, maskImage: m };
           })() : undefined}
-          className="flex-1 min-w-0 flex overflow-x-auto gap-2 py-2.5 px-2.5 custom-scrollbar snap-x scroll-px-2.5"
+          className={grid ? 'flex-1 min-w-0 grid gap-x-1 gap-y-2 pt-2 pb-1.5 px-1' : "flex-1 min-w-0 flex overflow-x-auto gap-2 py-2.5 px-2.5 custom-scrollbar snap-x scroll-px-2.5"}
         >
+          {grid && <style>{`[data-tray-scroll]{grid-template-columns:repeat(${Math.max(1, Math.ceil(pieces.length / 2))},minmax(0,1fr))}`}</style>}
           {pieces.map((piece) => {
             const isSelected = selectedPieceId === piece.id;
             const fits = playable ? playable.has(piece.id) : true;
@@ -138,12 +145,12 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
                 // Touch drags are handled in script: sideways swipes scroll the tray, anything else pulls the piece out
                 style={{ touchAction: 'none' }}
                 title={fits ? `${isBridge ? 'Bridge piece: dashed squares can hop over enemy squares' : `${piece.size}-square piece`}. Drag onto the board, tap again to rotate` : 'No legal placement right now'}
-                className={`piece-btn slot select-none flex-shrink-0 w-[52px] h-[52px] shorter:w-11 shorter:h-11 relative flex items-center justify-center rounded-2xl snap-start
+                className={`piece-btn slot select-none flex-shrink-0 ${grid ? 'w-full aspect-square rounded-xl' : 'w-[52px] h-[52px] shorter:w-11 shorter:h-11 rounded-2xl'} relative flex items-center justify-center snap-start
                   ${isSelected ? 'selected z-10' : ''}
                   ${fits ? '' : 'opacity-35 grayscale'}`}
               >
-                <PieceGlyph piece={piece} player={player} highlight={isSelected} size={42} skin={skin} />
-                <span className="absolute -bottom-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full font-display text-[10px] leading-[17px] text-white bg-[#4a3fd0] shadow-[0_2px_0_#2a1f8f,inset_0_1px_0_rgba(255,255,255,0.35)]">{piece.size}</span>
+                <PieceGlyph piece={piece} player={player} highlight={isSelected} size={grid ? Math.max(20, Math.floor(((gridW - 8 - 4 * (Math.ceil(pieces.length / 2) - 1)) / Math.max(1, Math.ceil(pieces.length / 2))) * 0.8)) : 42} skin={skin} />
+                <span className={`absolute ${grid ? "-bottom-1 -right-0.5 min-w-[14px] h-[14px] text-[8.5px] leading-[14px] px-0.5" : "-bottom-1 -right-1 min-w-[17px] h-[17px] text-[10px] leading-[17px] px-1"} rounded-full font-display text-white bg-[#4a3fd0] shadow-[0_2px_0_#2a1f8f,inset_0_1px_0_rgba(255,255,255,0.35)]`}>{piece.size}</span>
                 {isBridge && (
                   <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 font-display text-[8.5px] tracking-wide px-1.5 leading-[12px] rounded-full text-white bg-gradient-to-b from-[#a77bff] to-[#6938eb] ring-1 ring-white/80 shadow-[0_1.5px_0_#3f18a8]">BRIDGE</span>
                 )}

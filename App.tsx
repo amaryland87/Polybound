@@ -129,6 +129,22 @@ const CtrlTile: React.FC<{
   );
 };
 
+// MOCKUP: small control button that fits in the tray header line
+const MiniBtn: React.FC<{ onClick: () => void; icon: React.ReactNode; label: string; color: keyof typeof TILE; disabled?: boolean; badge?: React.ReactNode }> = ({ onClick, icon, label, color, disabled, badge }) => {
+  const [top, bottom, edge] = TILE[color];
+  const dark = color === 'white';
+  return (
+    <button onClick={onClick} disabled={disabled} className="group relative disabled:opacity-40">
+      <span className="relative h-[28px] px-2 rounded-xl flex items-center gap-1 transition-transform group-active:translate-y-[2px]"
+        style={{ background: `linear-gradient(180deg, ${top}, ${bottom})`, boxShadow: `0 2.5px 0 ${edge}, inset 0 1.5px 0 rgba(255,255,255,0.55)`, color: dark ? '#3b2fae' : 'white' }}>
+        <Svg className="h-4 w-4 shrink-0">{icon}</Svg>
+        <span className="font-display text-[11px] leading-none whitespace-nowrap" style={{ textShadow: dark ? 'none' : '0 1px 0 rgba(0,0,0,0.28)' }}>{label}</span>
+        {badge !== undefined && <span className="absolute -top-1.5 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full font-display text-[9px] leading-[15px] text-center bg-[#ffbe0b] text-[#6e3b00]">{badge}</span>}
+      </span>
+    </button>
+  );
+};
+
 type OnlineState = { status: OnlineLobby['status']; role?: 'host' | 'guest'; code?: string; error?: string };
 
 // A room code in the URL (?join=ABCDE) opens the online lobby with it filled in
@@ -1842,7 +1858,7 @@ const App: React.FC = () => {
 
       <div className="game-sheet w-[calc(100%+12px)] -mx-1.5 px-2.5 pt-2 flex flex-col items-center shrink-0 rounded-t-[22px] z-40">
       <div className="w-full max-w-[560px] flex flex-col gap-2 shrink-0">
-        <div className="flex justify-center items-center gap-1.5 w-full h-[44px]">
+        <div className="hidden justify-center items-center gap-1.5 w-full h-[44px]">
           {selectedPiece && humanCanAct ? (
             <>
               <CtrlTile onClick={handleRotate} compact color="blue" icon={<Svg className="h-5 w-5">{Icon.rotate}</Svg>} label="Rotate" title="Rotate (R / right-click / tap the piece)" />
@@ -1970,8 +1986,22 @@ const App: React.FC = () => {
           onPiecePointerDown={handleTrayPointerDown}
           disabled={!humanCanAct && !isAITurn}
           label={localPlayer ? 'Your pieces' : `${playerName(gameState.currentPlayer)} pieces`}
-          statusText={statusText}
+          statusText={selectedPiece && humanCanAct ? ' ' : statusText}
           skin={skinId}
+          grid
+          headerActions={selectedPiece && humanCanAct ? (
+            <div className="flex-1 flex justify-end gap-1">
+              <MiniBtn color="blue" onClick={handleRotate} icon={Icon.rotate} label="Rotate" />
+              <MiniBtn color="blue" onClick={handleFlip} icon={Icon.flip} label="Flip" />
+              <MiniBtn color="white" onClick={deselect} icon={Icon.cancel} label="Back" />
+              <MiniBtn color="green" onClick={confirmPlacement} disabled={!placement || !currentMoveIsValid} icon={Icon.check} label={placement ? 'Confirm' : 'Place'} />
+            </div>
+          ) : (
+            <div className="flex gap-1 shrink-0">
+              <MiniBtn color="blue" onClick={handleFreeUndo} disabled={!humanCanAct || undoStack.length === 0} icon={Icon.undo} label="Undo" />
+              <MiniBtn color="purple" onClick={askHint} disabled={!humanCanAct || hintBusy || gameState.gameOver} icon={Icon.spark} label="Ask AI" badge={hints.total || '+'} />
+            </div>
+          )}
         />
       </div>
       </div>
