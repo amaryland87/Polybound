@@ -81,7 +81,8 @@ These are the gaps between "runs on an iPhone" and "ready for review". Roughly i
 - [ ] **Pause on background.** Online games keep their clock running when the app is backgrounded;
       offline games already save. Hook `@capacitor/app`'s `appStateChange` to pause and resume.
 - [ ] **Sound check on device.** Web Audio starts after the first tap; make sure the first sounds
-      aren't swallowed, and that the game respects the silent switch the way you want.
+      aren't swallowed, that the game respects the silent switch the way you want, and that the
+      music (a looping AAC recording) loops without a gap and resumes after backgrounding.
 - [ ] **Privacy manifest.** Capacitor's packages include their own. If you add plugins or SDKs,
       check whether they need entries in a `PrivacyInfo.xcprivacy`.
 - [ ] **Store assets:** screenshots, an optional app preview video, and the privacy policy page.
