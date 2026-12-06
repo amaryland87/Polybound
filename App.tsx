@@ -1051,7 +1051,13 @@ const App: React.FC = () => {
     setBoosters(nextInv);
     setUsedBoosters(u => [...u, 'hammer']);
     setHammerMode(false);
-    setUndoStack([]);
+    // Keep undo history, but the smash is permanent: clear the rock from every snapshot too
+    setUndoStack(stack => stack.map(snap => {
+      if (snap.board[cell.y]?.[cell.x] !== ROCK) return snap;
+      const board = snap.board.map(row => [...row]);
+      board[cell.y][cell.x] = null;
+      return withScores({ ...snap, board });
+    }));
     setGameState(prev => {
       const nextBoard = prev.board.map(row => [...row]);
       nextBoard[cell.y][cell.x] = null;
