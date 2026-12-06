@@ -44,16 +44,49 @@ export const PieceGlyph = React.memo<{ piece: Piece; player: Player; size?: numb
   );
 });
 
+// Side button beside (never over) the scrolling row, so it's obvious the tray scrolls sideways
+const ScrollArrow: React.FC<{ dir: 1 | -1; enabled: boolean; onClick: () => void }> = ({ dir, enabled, onClick }) => {
+  const right = dir === 1;
+  return (
+    <button
+      type="button"
+      aria-label={right ? 'Scroll pieces right' : 'Scroll pieces left'}
+      aria-disabled={!enabled}
+      tabIndex={enabled ? 0 : -1}
+      onClick={() => enabled && onClick()}
+      className={`shrink-0 self-center w-[26px] h-[46px] shorter:h-[40px] rounded-[13px] flex items-center justify-center text-white
+        bg-gradient-to-b from-[#7d70ff] to-[#4a3fd0] ring-1 ring-white/70
+        shadow-[0_3px_0_#2a1f8f,inset_0_1px_0_rgba(255,255,255,0.45)]
+        transition-[opacity,transform,box-shadow] duration-150
+        ${enabled ? 'active:translate-y-[2px] active:shadow-[0_1px_0_#2a1f8f,inset_0_1px_0_rgba(255,255,255,0.45)]' : 'opacity-30 saturate-50 cursor-default'}`}
+    >
+      <svg viewBox="0 0 12 16" width="11" height="15" aria-hidden className="drop-shadow-[0_1px_0_rgba(42,31,143,0.6)]">
+        <path d={right ? 'M4 3l5 5-5 5' : 'M8 3L3 8l5 5'} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </button>
+  );
+};
+
 const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selectedPieceId, onSelectPiece, onPiecePointerDown, disabled, label, statusText, skin }) => {
   const colors = PLAYER_COLORS[player];
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
-  const twoRows = pieces.length > 6;
+  const [overflows, setOverflows] = useState(false);
 
   const updateScrollCue = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
+    // Once the row overflows, the arrow columns stay put (dimmed at an end) so the row never jumps around
+    setOverflows(el.scrollWidth - el.clientWidth > 4);
+    setCanScrollLeft(el.scrollLeft > 8);
     setCanScrollRight(el.scrollWidth - el.clientWidth - el.scrollLeft > 8);
+  }, []);
+
+  const scrollByPage = useCallback((dir: 1 | -1) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollBy({ left: dir * Math.max(120, el.clientWidth * 0.7), behavior: 'smooth' });
   }, []);
 
   useEffect(() => {
@@ -78,16 +111,18 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
         </span>
       </div>
 
-      <div className="relative">
+      <div className={`flex items-center ${overflows ? 'gap-2' : ''}`}>
+        {overflows && <ScrollArrow dir={-1} enabled={canScrollLeft} onClick={() => scrollByPage(-1)} />}
         <div
           ref={scrollRef}
           data-tray-scroll
           onScroll={updateScrollCue}
-          className={
-            twoRows
-              ? 'grid grid-rows-2 grid-flow-col auto-cols-max overflow-x-auto gap-x-2 gap-y-2.5 py-2.5 px-2.5 custom-scrollbar snap-x'
-              : 'flex overflow-x-auto gap-2 py-2.5 px-2.5 custom-scrollbar snap-x'
-          }
+          // Soft fade on any edge with more pieces past it, so cut-off pieces don't butt into the arrows
+          style={overflows ? (() => {
+            const m = `linear-gradient(90deg, ${canScrollLeft ? 'transparent 0, #000 16px' : '#000 0'}, ${canScrollRight ? '#000 calc(100% - 16px), transparent 100%' : '#000 100%'})`;
+            return { WebkitMaskImage: m, maskImage: m };
+          })() : undefined}
+          className="flex-1 min-w-0 flex overflow-x-auto gap-2 py-2.5 px-2.5 custom-scrollbar snap-x scroll-px-2.5"
         >
           {pieces.map((piece) => {
             const isSelected = selectedPieceId === piece.id;
@@ -103,11 +138,11 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
                 // Touch drags are handled in script: sideways swipes scroll the tray, anything else pulls the piece out
                 style={{ touchAction: 'none' }}
                 title={fits ? `${isBridge ? 'Bridge piece: dashed squares can hop over enemy squares' : `${piece.size}-square piece`}. Drag onto the board, tap again to rotate` : 'No legal placement right now'}
-                className={`piece-btn slot select-none flex-shrink-0 ${twoRows ? 'w-[48px] h-[48px] shorter:w-10 shorter:h-10' : 'w-[52px] h-[52px] shorter:w-11 shorter:h-11'} relative flex items-center justify-center rounded-2xl snap-start
+                className={`piece-btn slot select-none flex-shrink-0 w-[52px] h-[52px] shorter:w-11 shorter:h-11 relative flex items-center justify-center rounded-2xl snap-start
                   ${isSelected ? 'selected z-10' : ''}
                   ${fits ? '' : 'opacity-35 grayscale'}`}
               >
-                <PieceGlyph piece={piece} player={player} highlight={isSelected} size={twoRows ? 38 : 42} skin={skin} />
+                <PieceGlyph piece={piece} player={player} highlight={isSelected} size={42} skin={skin} />
                 <span className="absolute -bottom-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full font-display text-[10px] leading-[17px] text-white bg-[#4a3fd0] shadow-[0_2px_0_#2a1f8f,inset_0_1px_0_rgba(255,255,255,0.35)]">{piece.size}</span>
                 {isBridge && (
                   <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 font-display text-[8.5px] tracking-wide px-1.5 leading-[12px] rounded-full text-white bg-gradient-to-b from-[#a77bff] to-[#6938eb] ring-1 ring-white/80 shadow-[0_1.5px_0_#3f18a8]">BRIDGE</span>
@@ -121,15 +156,7 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
             </div>
           )}
         </div>
-        {canScrollRight && (
-          <div
-            aria-hidden
-            className="pointer-events-none absolute top-1 bottom-1 right-0 w-7 rounded-r-xl flex items-center justify-end pr-0.5"
-            style={{ background: 'linear-gradient(90deg, rgba(226,230,255,0), rgba(226,230,255,0.95) 70%)' }}
-          >
-            <span className="font-display text-[13px] text-[#4a3fd0]/80">›</span>
-          </div>
-        )}
+        {overflows && <ScrollArrow dir={1} enabled={canScrollRight} onClick={() => scrollByPage(1)} />}
       </div>
     </div>
   );
