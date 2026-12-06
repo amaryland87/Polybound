@@ -279,6 +279,8 @@
       }
       .game-sheet .tray { box-shadow: inset 0 2px 0 #fff, 0 4px 0 #1e1670; }
       .game-hud .score-card { background: linear-gradient(180deg, #5446d6, #3a2fae); }
+      /* Narrow phones: drop the pieces-left chip so the player's name has room */
+      @media (max-width: 379px) { .game-hud .hud-pieces { display: none; } }
       .turn-bar {
         padding-bottom: max(0.5rem, calc(env(safe-area-inset-bottom, 0px) - 18px));
         background-image:

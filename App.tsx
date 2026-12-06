@@ -105,41 +105,24 @@ const TILE: Record<string, [string, string, string]> = {
   white: ['#ffffff', '#dfe3ff', '#9ea6e3'],
 };
 
-// Sleek horizontal game control button sized for comfortable 44pt mobile touch targets
-const CtrlTile: React.FC<{
-  onClick: () => void; icon: React.ReactNode; label: string; color: keyof typeof TILE; disabled?: boolean; wide?: boolean; compact?: boolean; hero?: boolean;
-  pressed?: boolean; title?: string; badge?: React.ReactNode; pulse?: boolean; ariaLabel?: string;
-}> = ({ onClick, icon, label, color, disabled, wide, compact, hero, pressed, title, badge, pulse, ariaLabel }) => {
-  const [top, bottom, edge] = TILE[color];
-  const dark = color === 'white' || color === 'yellow';
+// Game control that sits in the piece tray's header line; icon-only unless showLabel, so the status text keeps room
+const MiniBtn: React.FC<{
+  onClick: () => void; icon?: React.ReactNode; emoji?: string; label: string; color?: keyof typeof TILE; gradient?: readonly string[]; disabled?: boolean;
+  showLabel?: boolean; title?: string; ariaLabel?: string; badge?: React.ReactNode; badgeDone?: boolean; pressed?: boolean; pulse?: boolean;
+}> = ({ onClick, icon, emoji, label, color = 'blue', gradient, disabled, showLabel, title, ariaLabel, badge, badgeDone, pressed, pulse }) => {
+  const [top, bottom, edge] = gradient ?? TILE[color];
+  const dark = !gradient && color === 'white';
   return (
-    <button onClick={onClick} disabled={disabled} title={title} aria-pressed={pressed} aria-label={ariaLabel}
-      className={`ctrl-tile group relative ${hero ? 'flex-[1.55]' : wide ? 'flex-[1.25]' : compact ? 'flex-[0.82]' : 'flex-1'} min-w-0 disabled:opacity-40`}>
-      <span className={`relative w-full h-[44px] px-1.5 rounded-2xl flex items-center justify-center gap-1 transition-transform group-active:translate-y-[3px] ${pulse ? 'confirm-ready' : ''} ${hero && pulse ? 'shine' : ''}`}
-        style={{
-          background: `linear-gradient(180deg, ${top}, ${bottom})`,
-          boxShadow: `0 3.5px 0 ${edge}, inset 0 2px 0 rgba(255,255,255,0.55)`,
-          color: dark ? (color === 'yellow' ? '#6e3b00' : '#3b2fae') : 'white',
-        }}>
-        <span className="shrink-0">{icon}</span>
-        <span className={`font-display ${hero ? 'text-[14px] tracking-wide' : 'text-[12px]'} leading-none whitespace-nowrap`} style={{ textShadow: dark ? 'none' : '0 1.5px 0 rgba(0,0,0,0.28)' }}>{label}</span>
-        {badge}
-      </span>
-    </button>
-  );
-};
-
-// MOCKUP: small control button that fits in the tray header line
-const MiniBtn: React.FC<{ onClick: () => void; icon: React.ReactNode; label: string; color: keyof typeof TILE; disabled?: boolean; badge?: React.ReactNode }> = ({ onClick, icon, label, color, disabled, badge }) => {
-  const [top, bottom, edge] = TILE[color];
-  const dark = color === 'white';
-  return (
-    <button onClick={onClick} disabled={disabled} className="group relative disabled:opacity-40">
-      <span className="relative h-[28px] px-2 rounded-xl flex items-center gap-1 transition-transform group-active:translate-y-[2px]"
-        style={{ background: `linear-gradient(180deg, ${top}, ${bottom})`, boxShadow: `0 2.5px 0 ${edge}, inset 0 1.5px 0 rgba(255,255,255,0.55)`, color: dark ? '#3b2fae' : 'white' }}>
-        <Svg className="h-4 w-4 shrink-0">{icon}</Svg>
-        <span className="font-display text-[11px] leading-none whitespace-nowrap" style={{ textShadow: dark ? 'none' : '0 1px 0 rgba(0,0,0,0.28)' }}>{label}</span>
-        {badge !== undefined && <span className="absolute -top-1.5 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full font-display text-[9px] leading-[15px] text-center bg-[#ffbe0b] text-[#6e3b00]">{badge}</span>}
+    <button onClick={onClick} disabled={disabled} title={title ?? label} aria-label={ariaLabel ?? label} aria-pressed={pressed}
+      className="group relative shrink-0 disabled:opacity-40">
+      <span className={`relative h-[34px] min-w-[36px] ${showLabel ? 'px-2.5' : 'px-1.5'} rounded-[12px] flex items-center justify-center gap-1 transition-transform group-active:translate-y-[2px] ${pressed ? 'ring-2 ring-[#3b2fae]' : ''} ${pulse ? 'confirm-ready' : ''}`}
+        style={{ background: `linear-gradient(180deg, ${top}, ${bottom})`, boxShadow: `0 3px 0 ${edge}, inset 0 1.5px 0 rgba(255,255,255,0.55)`, color: dark ? '#3b2fae' : 'white' }}>
+        <span className="shrink-0 flex" aria-hidden>{emoji ? <span className="text-[15px] leading-none">{emoji}</span> : <Svg className="h-[18px] w-[18px]">{icon}</Svg>}</span>
+        {showLabel && <span className="font-display text-[12px] leading-none whitespace-nowrap" style={{ textShadow: dark ? 'none' : '0 1px 0 rgba(0,0,0,0.28)' }}>{label}</span>}
+        {badge !== undefined && (
+          <span className={`absolute -top-1.5 -right-1.5 min-w-[16px] h-[16px] px-1 rounded-full font-display text-[9.5px] leading-[16px] text-center ${badgeDone ? 'bg-[#2fbf3a] text-white' : 'bg-[#ffbe0b] text-[#6e3b00]'}`}
+            style={{ boxShadow: '0 1.5px 0 rgba(0,0,0,0.25)' }} aria-hidden>{badge}</span>
+        )}
       </span>
     </button>
   );
@@ -1617,7 +1600,7 @@ const App: React.FC = () => {
         <div className="flex-1 min-w-0 flex flex-col gap-[3px]" aria-hidden>
           <div className={`flex items-center gap-1 text-[10px] sm:text-[11px] font-extrabold text-white/85 leading-none ${p === 2 ? 'justify-end' : ''}`}>
             <span className="truncate">{name}</span>
-            <span className="shrink-0 text-[9.5px] leading-[13px] text-white/90 bg-white/15 px-1.5 rounded-full">{pieces.length}◼</span>
+            <span className="hud-pieces shrink-0 text-[9.5px] leading-[13px] text-white/90 bg-white/15 px-1.5 rounded-full">{pieces.length}◼</span>
           </div>
           {gameState.timeLimit !== null && (
             <div className={`flex ${p === 2 ? 'justify-end' : ''}`}>
@@ -1866,125 +1849,6 @@ const App: React.FC = () => {
 
       <div className="game-sheet w-[calc(100%+12px)] -mx-1.5 px-2.5 pt-2 flex flex-col items-center shrink-0 rounded-t-[22px] z-40">
       <div className="w-full max-w-[560px] flex flex-col gap-2 shrink-0">
-        <div className="hidden justify-center items-center gap-1.5 w-full h-[44px]">
-          {selectedPiece && humanCanAct ? (
-            <>
-              <CtrlTile onClick={handleRotate} compact color="blue" icon={<Svg className="h-5 w-5">{Icon.rotate}</Svg>} label="Rotate" title="Rotate (R / right-click / tap the piece)" />
-              <CtrlTile onClick={handleFlip} compact color="blue" icon={<Svg className="h-5 w-5">{Icon.flip}</Svg>} label="Flip" title="Flip (F)" />
-              <CtrlTile onClick={deselect} compact color="white" icon={<Svg className="h-5 w-5">{Icon.cancel}</Svg>} label="Cancel" title="Put the piece back (Esc)" />
-              <CtrlTile onClick={confirmPlacement} disabled={!placement || !currentMoveIsValid} color="green" hero pulse={!!placement && currentMoveIsValid}
-                icon={<Svg className="h-5 w-5">{Icon.check}</Svg>} label={placement ? 'Confirm' : 'Place'} title="Confirm placement (Enter)" />
-            </>
-          ) : inLesson ? (
-            <div className="w-full flex items-center justify-between px-1">
-              <span className="text-[12px] font-extrabold text-white/75">
-                Tap or drag a piece onto the board
-              </span>
-              <button
-                onClick={() => lesson !== null && startLesson(lesson, track)}
-                className="btn3d btn-indigo btn-icon"
-                aria-label={puzzle ? 'Reset puzzle' : 'Reset lesson'}
-                title={puzzle ? 'Start this puzzle again' : 'Start this lesson again'}
-              >
-                <Svg className="h-5 w-5">{Icon.undo}</Svg>
-              </button>
-            </div>
-          ) : boostersAllowed ? (
-            <>
-              {BOOSTERS.map(b => {
-                const used = usedBoosters.includes(b.id);
-                const count = boosters[b.id];
-                const active = (b.id === 'hammer' && hammerMode) || pendingBooster === b.id;
-                const unavailable =
-                  (b.id === 'hammer' && !hasRocks) ||
-                  (b.id === 'undo' && undoStack.length === 0);
-                const disabled = !humanCanAct || used || count <= 0 || unavailable;
-                return (
-                  <button
-                    key={b.id}
-                    onClick={() => useBooster(b.id)}
-                    disabled={disabled && !active}
-                    title={`${b.name}: ${b.detail}`}
-                    aria-label={`${b.name}, ${used ? 'used on this level' : `${count} left`}`}
-                    aria-pressed={active}
-                    className="ctrl-tile group relative flex-1 min-w-0 disabled:opacity-40"
-                  >
-                    <span
-                      className={`relative w-full h-[44px] px-1 rounded-2xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 transition-transform group-active:translate-y-[3px] ${active ? 'ring-2 ring-white' : ''}`}
-                      style={{
-                        background: `linear-gradient(180deg, ${b.colors[0]}, ${b.colors[1]})`,
-                        boxShadow: `0 3.5px 0 ${b.colors[2]}, inset 0 2px 0 rgba(255,255,255,0.55)`,
-                        color: 'white',
-                      }}
-                    >
-                      <span className="text-[14px] sm:text-[15px] leading-none shrink-0" aria-hidden>{b.icon}</span>
-                      <span className="font-display text-[9.5px] sm:text-[11.5px] leading-none whitespace-nowrap" style={{ textShadow: '0 1.5px 0 rgba(0,0,0,0.22)' }}>
-                        {b.id === 'hammer' && hammerMode ? 'Cancel' : pendingBooster === b.id ? 'Confirm' : b.short}
-                      </span>
-                      <span
-                        className={`absolute -top-1.5 -right-1 min-w-[18px] h-[18px] px-1 rounded-full font-display text-[10.5px] leading-[18px] text-center ${
-                          used ? 'bg-[#2fbf3a] text-white' : 'bg-[#ffbe0b] text-[#6e3b00]'
-                        }`}
-                        style={{ boxShadow: '0 1.5px 0 rgba(0,0,0,0.25)' }}
-                        aria-hidden
-                      >
-                        {used ? '✓' : count}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
-              <button
-                onClick={askHint}
-                disabled={!humanCanAct || hintBusy || gameState.gameOver}
-                title="Ask the AI for its best move (one free a day)"
-                aria-label={`Ask AI for a hint, ${hints.total} left`}
-                className="ctrl-tile group relative flex-1 min-w-0 disabled:opacity-40"
-              >
-                <span
-                  className="relative w-full h-[44px] px-1 rounded-2xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 transition-transform group-active:translate-y-[3px]"
-                  style={{
-                    background: 'linear-gradient(180deg, #a6f07a, #36b04f)',
-                    boxShadow: '0 3.5px 0 #1c6e30, inset 0 2px 0 rgba(255,255,255,0.55)',
-                    color: 'white',
-                  }}
-                >
-                  <Svg className="h-4 w-4 shrink-0">{Icon.spark}</Svg>
-                  <span className="font-display text-[9.5px] sm:text-[11.5px] leading-none whitespace-nowrap" style={{ textShadow: '0 1.5px 0 rgba(0,0,0,0.22)' }}>
-                    {hintBusy ? '…' : 'Hint'}
-                  </span>
-                  <span
-                    className={`absolute -top-1.5 -right-1 min-w-[18px] h-[18px] px-1 rounded-full font-display text-[10.5px] leading-[18px] text-center ${hints.total ? 'bg-[#ffbe0b] text-[#6e3b00]' : 'bg-white text-[#5b4fd6]'}`}
-                    style={{ boxShadow: '0 1.5px 0 rgba(0,0,0,0.25)' }}
-                    aria-hidden
-                  >
-                    {hints.total || '+'}
-                  </span>
-                </span>
-              </button>
-            </>
-          ) : hintsAllowed ? (
-            <>
-              {freeUndoAllowed && (
-                <CtrlTile onClick={handleFreeUndo} disabled={!humanCanAct || undoStack.length === 0} color="blue"
-                  icon={<Svg className="h-5 w-5">{Icon.undo}</Svg>} label="Undo" title="Undo last move" />
-              )}
-              <CtrlTile onClick={askHint} disabled={!humanCanAct || hintBusy || gameState.gameOver} color="purple"
-                icon={<Svg className="h-5 w-5">{Icon.spark}</Svg>} label={hintBusy ? 'Thinking' : 'Ask AI'}
-                title="Ask the AI for its best move (one free a day)" ariaLabel={`Ask AI for a hint, ${hints.total} left`}
-                badge={
-                  <span className={`absolute -top-1.5 -right-1 min-w-[18px] h-[18px] px-1 rounded-full font-display text-[11px] leading-[18px] text-center ${hints.total ? 'bg-[#ffbe0b] text-[#6e3b00]' : 'bg-white text-[#5b4fd6]'}`} aria-hidden>
-                    {hints.total || '+'}
-                  </span>
-                } />
-            </>
-          ) : (
-            <span className="text-[12px] font-extrabold text-white/75 tracking-wide">
-              {isRemoteTurn ? (opponentLeft ? 'Opponent disconnected' : 'Waiting for opponent…') : 'Pick or drag a piece below'}
-            </span>
-          )}
-        </div>
-
         <PieceTray
           player={trayPlayer}
           pieces={trayPiecesWithSelected}
@@ -1994,23 +1858,51 @@ const App: React.FC = () => {
           onPiecePointerDown={handleTrayPointerDown}
           disabled={!humanCanAct && !isAITurn}
           label={localPlayer ? 'Your pieces' : `${playerName(gameState.currentPlayer)} pieces`}
-          statusText={selectedPiece && humanCanAct ? ' ' : statusText}
+          statusText={statusText}
           skin={skinId}
-          grid
           gridBudget={trayBudget}
           headerActions={selectedPiece && humanCanAct ? (
-            <div className="flex-1 flex justify-end gap-1">
-              <MiniBtn color="blue" onClick={handleRotate} icon={Icon.rotate} label="Rotate" />
-              <MiniBtn color="blue" onClick={handleFlip} icon={Icon.flip} label="Flip" />
-              <MiniBtn color="white" onClick={deselect} icon={Icon.cancel} label="Back" />
-              <MiniBtn color="green" onClick={confirmPlacement} disabled={!placement || !currentMoveIsValid} icon={Icon.check} label={placement ? 'Confirm' : 'Place'} />
-            </div>
-          ) : (
             <div className="flex gap-1 shrink-0">
-              <MiniBtn color="blue" onClick={handleFreeUndo} disabled={!humanCanAct || undoStack.length === 0} icon={Icon.undo} label="Undo" />
-              <MiniBtn color="purple" onClick={askHint} disabled={!humanCanAct || hintBusy || gameState.gameOver} icon={Icon.spark} label="Ask AI" badge={hints.total || '+'} />
+              <MiniBtn color="blue" onClick={handleRotate} icon={Icon.rotate} label="Rotate" title="Rotate (R / right-click / tap the piece)" />
+              <MiniBtn color="blue" onClick={handleFlip} icon={Icon.flip} label="Flip" title="Flip (F)" />
+              <MiniBtn color="white" onClick={deselect} icon={Icon.cancel} label="Put back" title="Put the piece back (Esc)" />
+              <MiniBtn color="green" onClick={confirmPlacement} disabled={!placement || !currentMoveIsValid} pulse={!!placement && currentMoveIsValid}
+                icon={Icon.check} label={placement ? 'Confirm' : 'Place'} showLabel title="Confirm placement (Enter)" />
             </div>
-          )}
+          ) : inLesson ? (
+            <MiniBtn color="purple" onClick={() => lesson !== null && startLesson(lesson, track)} icon={Icon.undo}
+              label={puzzle ? 'Reset puzzle' : 'Reset lesson'} showLabel title={puzzle ? 'Start this puzzle again' : 'Start this lesson again'} />
+          ) : boostersAllowed ? (
+            <div className="flex gap-1 shrink-0">
+              {BOOSTERS.map(b => {
+                const used = usedBoosters.includes(b.id);
+                const count = boosters[b.id];
+                const active = (b.id === 'hammer' && hammerMode) || pendingBooster === b.id;
+                const unavailable = (b.id === 'hammer' && !hasRocks) || (b.id === 'undo' && undoStack.length === 0);
+                const off = !humanCanAct || used || count <= 0 || unavailable;
+                return (
+                  <MiniBtn key={b.id} gradient={b.colors} onClick={() => useBooster(b.id)} disabled={off && !active} pressed={active}
+                    emoji={b.icon}
+                    label={b.id === 'hammer' && hammerMode ? 'Cancel' : pendingBooster === b.id ? 'Confirm' : b.short}
+                    showLabel={active} title={`${b.name}: ${b.detail}`}
+                    ariaLabel={`${b.name}, ${used ? 'used on this level' : `${count} left`}`}
+                    badge={used ? '✓' : count} badgeDone={used} />
+                );
+              })}
+              <MiniBtn color="green" onClick={askHint} disabled={!humanCanAct || hintBusy || gameState.gameOver} icon={Icon.spark}
+                label={hintBusy ? 'Thinking' : 'Hint'} title="Ask the AI for its best move (one free a day)"
+                ariaLabel={`Ask AI for a hint, ${hints.total} left`} badge={hints.total || '+'} />
+            </div>
+          ) : hintsAllowed ? (
+            <div className="flex gap-1 shrink-0">
+              {freeUndoAllowed && (
+                <MiniBtn color="blue" onClick={handleFreeUndo} disabled={!humanCanAct || undoStack.length === 0} icon={Icon.undo} label="Undo" showLabel title="Undo last move" />
+              )}
+              <MiniBtn color="purple" onClick={askHint} disabled={!humanCanAct || hintBusy || gameState.gameOver} icon={Icon.spark}
+                label={hintBusy ? 'Thinking' : 'Ask AI'} showLabel title="Ask the AI for its best move (one free a day)"
+                ariaLabel={`Ask AI for a hint, ${hints.total} left`} badge={hints.total || '+'} />
+            </div>
+          ) : undefined}
         />
       </div>
       </div>

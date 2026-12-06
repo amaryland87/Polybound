@@ -15,9 +15,8 @@ interface PieceTrayProps {
   label: string;
   statusText?: string;
   skin?: SkinId;
-  grid?: boolean; // all pieces at once, in as many rows as gives the biggest tiles, no scrolling
-  gridBudget?: number; // height in px the grid may take
-  headerActions?: React.ReactNode; // MOCKUP: small buttons in the header line
+  gridBudget?: number; // height in px the piece grid may take without shrinking the board
+  headerActions?: React.ReactNode; // game controls shown in the header line
 }
 
 export const PieceGlyph = React.memo<{ piece: Piece; player: Player; size?: number; highlight?: boolean; skin?: SkinId }>(({
@@ -57,7 +56,7 @@ const ScrollArrow: React.FC<{ dir: 1 | -1; enabled: boolean; onClick: () => void
       aria-disabled={!enabled}
       tabIndex={enabled ? 0 : -1}
       onClick={() => enabled && onClick()}
-      className={`shrink-0 self-center w-[26px] h-[46px] shorter:h-[40px] rounded-[13px] flex items-center justify-center text-white
+      className={`shrink-0 self-center w-[22px] h-[46px] shorter:h-[40px] rounded-[11px] flex items-center justify-center text-white
         bg-gradient-to-b from-[#7d70ff] to-[#4a3fd0] ring-1 ring-white/70
         shadow-[0_3px_0_#2a1f8f,inset_0_1px_0_rgba(255,255,255,0.45)]
         transition-[opacity,transform,box-shadow] duration-150
@@ -70,37 +69,37 @@ const ScrollArrow: React.FC<{ dir: 1 | -1; enabled: boolean; onClick: () => void
   );
 };
 
-const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selectedPieceId, onSelectPiece, onPiecePointerDown, disabled, label, statusText, skin, grid, gridBudget = 0, headerActions }) => {
+const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selectedPieceId, onSelectPiece, onPiecePointerDown, disabled, label, statusText, skin, gridBudget = 0, headerActions }) => {
   const colors = PLAYER_COLORS[player];
   const scrollRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
-  const [overflows, setOverflows] = useState(false);
-  const [gridW, setGridW] = useState(0);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [rowW, setRowW] = useState(0);
 
-  // Pick the row count giving the biggest square tiles that fit the width and the height budget (never fewer than two rows' worth)
-  const GX = 4, GY = 8, PADX = 8, PADY = 14;
+  // Tiles never drop below a comfortable touch size. Show every piece when they all fit at that size (picking the
+  // row count that gives the biggest tiles); otherwise use as many rows as the height allows and scroll sideways.
+  const MIN = 44, MAX = 58, GX = 6, GY = 10, PADX = 8, PADY = 14;
   const layout = (() => {
     const n = Math.max(1, pieces.length);
-    const fit = (rows: number) => {
+    const byH = (rows: number) => (gridBudget - PADY - GY * (rows - 1)) / rows;
+    let best: { rows: number; cols: number; tile: number } | null = null;
+    for (let rows = 1; rows <= 4; rows++) {
       const cols = Math.ceil(n / rows);
-      const byW = (gridW - PADX - GX * (cols - 1)) / cols;
-      const byH = (gridBudget - PADY - GY * (rows - 1)) / rows;
-      return { rows, cols, tile: Math.floor(Math.min(byW, byH, 58)) };
-    };
-    const twoRow = fit(2);
-    let best = { ...twoRow, tile: Math.floor(Math.min(58, (gridW - PADX - GX * (twoRow.cols - 1)) / twoRow.cols)) };
-    for (const rows of [3, 4]) { const f = fit(rows); if (f.tile > best.tile) best = f; }
-    return { ...best, tile: Math.max(26, best.tile) };
+      const tile = Math.floor(Math.min((rowW - PADX - GX * (cols - 1)) / cols, byH(rows), MAX));
+      if (tile >= MIN && (!best || tile > best.tile)) best = { rows, cols, tile };
+    }
+    if (best) return { ...best, scroll: false };
+    let rows = 1;
+    while (rows < 4 && byH(rows + 1) >= MIN) rows++;
+    // Stay near the minimum so more pieces are in view at once
+    return { rows, cols: Math.ceil(n / rows), tile: Math.max(MIN, Math.min(48, Math.floor(byH(rows)))), scroll: true };
   })();
 
   const updateScrollCue = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
-    // Once the row overflows, the arrow columns stay put (dimmed at an end) so the row never jumps around
-    setGridW(el.clientWidth);
-    if (grid) { setOverflows(false); return; }
-    setOverflows(el.scrollWidth - el.clientWidth > 4);
+    if (rowRef.current) setRowW(rowRef.current.clientWidth);
     setCanScrollLeft(el.scrollLeft > 8);
     setCanScrollRight(el.scrollWidth - el.clientWidth - el.scrollLeft > 8);
   }, []);
@@ -117,16 +116,17 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(updateScrollCue);
     ro.observe(el);
+    if (rowRef.current) ro.observe(rowRef.current);
     return () => ro.disconnect();
-  }, [pieces.length, updateScrollCue]);
+  }, [pieces.length, layout.scroll, layout.tile, layout.rows, updateScrollCue]);
 
   return (
     <div className={`tray w-full flex flex-col gap-0 px-2 pt-1.5 pb-1 rounded-[18px] transition-all duration-300 ${disabled ? 'opacity-60 pointer-events-none saturate-[.4]' : ''}`}
       style={{ ['--accent' as string]: colors.glow }}>
       <div className="flex justify-between items-center gap-2 px-1">
-        <span className="font-display text-[13px] leading-tight flex items-center gap-1.5 text-[#3b2fae] min-w-0" aria-live="polite">
+        <span className="font-display min-h-[34px] flex items-center gap-1.5 text-[#3b2fae] min-w-0" aria-live="polite">
           <span className="w-2.5 h-2.5 shrink-0 rounded-[3px]" style={{ background: colors.primary, boxShadow: `inset 0 -1.5px 0 ${colors.dark}, inset 0 1px 0 ${colors.light}` }} />
-          <span className="truncate leading-tight">{statusText || label}</span>
+          <span className="line-clamp-2 text-[12.5px] leading-[14px]" title={statusText || label}>{statusText || label}</span>
         </span>
         {headerActions ?? (
         <span className="text-[11px] font-extrabold text-[#7369c6] shrink-0">
@@ -134,18 +134,22 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
         </span>)}
       </div>
 
-      <div className={`flex items-center ${overflows ? 'gap-2' : ''}`}>
-        {overflows && <ScrollArrow dir={-1} enabled={canScrollLeft} onClick={() => scrollByPage(-1)} />}
+      <div ref={rowRef} className={`flex items-center ${layout.scroll ? 'gap-1' : ''}`}>
+        {layout.scroll && <ScrollArrow dir={-1} enabled={canScrollLeft} onClick={() => scrollByPage(-1)} />}
         <div
           ref={scrollRef}
           data-tray-scroll
           onScroll={updateScrollCue}
           // Soft fade on any edge with more pieces past it, so cut-off pieces don't butt into the arrows
-          style={grid ? { gridTemplateColumns: `repeat(${layout.cols}, ${layout.tile}px)` } : overflows ? (() => {
-            const m = `linear-gradient(90deg, ${canScrollLeft ? 'transparent 0, #000 16px' : '#000 0'}, ${canScrollRight ? '#000 calc(100% - 16px), transparent 100%' : '#000 100%'})`;
-            return { WebkitMaskImage: m, maskImage: m };
-          })() : undefined}
-          className={grid ? 'flex-1 min-w-0 grid justify-center gap-x-1 gap-y-2 pt-2 pb-1.5 px-1' : "flex-1 min-w-0 flex overflow-x-auto gap-2 py-2.5 px-2.5 custom-scrollbar snap-x scroll-px-2.5"}
+          style={{
+            columnGap: GX, rowGap: GY,
+            ...(layout.scroll ? (() => {
+              const m = `linear-gradient(90deg, ${canScrollLeft ? 'transparent 0, #000 14px' : '#000 0'}, ${canScrollRight ? '#000 calc(100% - 14px), transparent 100%' : '#000 100%'})`;
+              // Column-first, so swiping sideways brings in the later pieces
+              return { gridTemplateRows: `repeat(${layout.rows}, ${layout.tile}px)`, gridAutoFlow: 'column', gridAutoColumns: `${layout.tile}px`, WebkitMaskImage: m, maskImage: m };
+            })() : { gridTemplateColumns: `repeat(${layout.cols}, ${layout.tile}px)`, justifyContent: 'center' }),
+          }}
+          className={`flex-1 min-w-0 grid pt-2 pb-1.5 px-1 ${layout.scroll ? 'overflow-x-auto custom-scrollbar snap-x scroll-px-1' : ''}`}
         >
           {pieces.map((piece) => {
             const isSelected = selectedPieceId === piece.id;
@@ -159,16 +163,16 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
                 onClick={() => onSelectPiece(piece)}
                 onPointerDown={e => onPiecePointerDown(piece, e)}
                 // Touch drags are handled in script: sideways swipes scroll the tray, anything else pulls the piece out
-                style={grid ? { touchAction: 'none', width: layout.tile, height: layout.tile } : { touchAction: 'none' }}
+                style={{ touchAction: 'none', width: layout.tile, height: layout.tile }}
                 title={fits ? `${isBridge ? 'Bridge piece: dashed squares can hop over enemy squares' : `${piece.size}-square piece`}. Drag onto the board, tap again to rotate` : 'No legal placement right now'}
-                className={`piece-btn slot select-none flex-shrink-0 ${grid ? (layout.tile >= 40 ? 'rounded-2xl' : 'rounded-xl') : 'w-[52px] h-[52px] shorter:w-11 shorter:h-11 rounded-2xl'} relative flex items-center justify-center snap-start
+                className={`piece-btn slot select-none flex-shrink-0 rounded-2xl relative flex items-center justify-center snap-start
                   ${isSelected ? 'selected z-10' : ''}
                   ${fits ? '' : 'opacity-35 grayscale'}`}
               >
-                <PieceGlyph piece={piece} player={player} highlight={isSelected} size={grid ? Math.floor(layout.tile * 0.8) : 42} skin={skin} />
-                <span className={`absolute ${grid && layout.tile < 42 ? "-bottom-1 -right-0.5 min-w-[14px] h-[14px] text-[8.5px] leading-[14px] px-0.5" : "-bottom-1 -right-1 min-w-[17px] h-[17px] text-[10px] leading-[17px] px-1"} rounded-full font-display text-white bg-[#4a3fd0] shadow-[0_2px_0_#2a1f8f,inset_0_1px_0_rgba(255,255,255,0.35)]`}>{piece.size}</span>
+                <PieceGlyph piece={piece} player={player} highlight={isSelected} size={Math.floor(layout.tile * 0.8)} skin={skin} />
+                <span className={`absolute -bottom-1 -right-1 min-w-[17px] h-[17px] text-[10px] leading-[17px] px-1 rounded-full font-display text-white bg-[#4a3fd0] shadow-[0_2px_0_#2a1f8f,inset_0_1px_0_rgba(255,255,255,0.35)]`}>{piece.size}</span>
                 {isBridge && (
-                  <span className={`absolute ${grid ? "-top-1 text-[7.5px] px-1 leading-[10px]" : "-top-1.5 text-[8.5px] px-1.5 leading-[12px]"} left-1/2 -translate-x-1/2 font-display tracking-wide rounded-full text-white bg-gradient-to-b from-[#a77bff] to-[#6938eb] ring-1 ring-white/80 shadow-[0_1.5px_0_#3f18a8]`}>BRIDGE</span>
+                  <span className={`absolute -top-1.5 text-[8px] px-1.5 leading-[11px] left-1/2 -translate-x-1/2 font-display tracking-wide rounded-full text-white bg-gradient-to-b from-[#a77bff] to-[#6938eb] ring-1 ring-white/80 shadow-[0_1.5px_0_#3f18a8]`}>BRIDGE</span>
                 )}
               </button>
             );
@@ -179,7 +183,7 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
             </div>
           )}
         </div>
-        {overflows && <ScrollArrow dir={1} enabled={canScrollRight} onClick={() => scrollByPage(1)} />}
+        {layout.scroll && <ScrollArrow dir={1} enabled={canScrollRight} onClick={() => scrollByPage(1)} />}
       </div>
     </div>
   );
