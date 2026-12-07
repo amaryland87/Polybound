@@ -1588,7 +1588,7 @@ const App: React.FC = () => {
         style={{ ['--accent' as string]: colors.glow, ['--accent-solid' as string]: colors.primary }}
         aria-label={`${name}, ${colors.name}: ${gameState.scores[p]} points, ${pieces.length} pieces left${active ? ', to move' : ''}`}>
         {active && (
-          <span className="turn-chip absolute -top-2.5 left-1/2 -translate-x-1/2 px-2.5 rounded-full font-display text-[10px] leading-[16px] text-white whitespace-nowrap z-10 tracking-wide"
+          <span className="turn-chip absolute -top-3 left-1/2 -translate-x-1/2 px-2.5 rounded-full font-display text-[10px] leading-[13px] text-white whitespace-nowrap z-10 tracking-wide"
             style={{ background: colors.primary, boxShadow: `0 2px 0 ${colors.dark}, inset 0 1px 0 rgba(255,255,255,0.45)` }} aria-hidden>
             {localPlayer === p ? 'YOUR TURN' : 'TURN'}
           </span>
@@ -1669,7 +1669,7 @@ const App: React.FC = () => {
         {renderScoreCard(1)}
         <span className="hidden sm:inline font-display text-lg text-[#ffd23f] txt-pop" aria-hidden>VS</span>
         {renderScoreCard(2)}
-        <button onClick={() => setShowPause(true)} className="btn3d btn-indigo btn-icon !w-10 !h-10 !rounded-xl" aria-label={isOnline ? 'Menu' : 'Pause'}>
+        <button onClick={() => setShowPause(true)} className="btn3d btn-indigo btn-icon !w-10 !h-9 !rounded-xl self-start" aria-label={isOnline ? 'Menu' : 'Pause'}>
           <svg viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5" aria-hidden><rect x="4.5" y="3.5" width="4" height="13" rx="1.5" /><rect x="11.5" y="3.5" width="4" height="13" rx="1.5" /></svg>
         </button>
       </div>
@@ -1677,7 +1677,7 @@ const App: React.FC = () => {
       {!inLesson && (() => {
         const c1 = gameState.breakdown[1].core, c2 = gameState.breakdown[2].core;
         return (
-          <div className="w-full max-w-[560px] mt-1 flex items-center gap-1.5 shrink-0 font-display text-[11px] leading-none"
+          <div className="w-full max-w-[560px] mt-2 flex items-center gap-1.5 shrink-0 font-display text-[11px] leading-none"
             role="img" aria-label={`Core: ${playerName(1)} ${c1} squares, ${playerName(2)} ${c2} squares, out of 16`}>
             <span className="w-4 text-right text-white txt-pop tabular-nums" aria-hidden>{c1}</span>
             <div className="well flex-1 flex gap-[2px] h-[9px] p-[2px] rounded-full" aria-hidden>
