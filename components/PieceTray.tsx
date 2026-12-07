@@ -77,9 +77,9 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
   const rowRef = useRef<HTMLDivElement>(null);
   const [rowW, setRowW] = useState(0);
 
-  // Tiles never drop below a comfortable touch size. Show every piece when they all fit at that size (picking the
+  // Tiles never drop below a comfortable size. Show every piece when they all fit at that size (picking the
   // row count that gives the biggest tiles); otherwise use as many rows as the height allows and scroll sideways.
-  const MIN = 44, MAX = 58, GX = 6, GY = 10, PADX = 8, PADY = 14;
+  const MIN = 52, MAX = 58, GX = 6, GY = 10, PADX = 8, PADY = 18;
   const layout = (() => {
     const n = Math.max(1, pieces.length);
     const byH = (rows: number) => (gridBudget - PADY - GY * (rows - 1)) / rows;
@@ -90,10 +90,11 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
       if (tile >= MIN && (!best || tile > best.tile)) best = { rows, cols, tile };
     }
     if (best) return { ...best, scroll: false };
-    let rows = 1;
-    while (rows < 4 && byH(rows + 1) >= MIN) rows++;
-    // Stay near the minimum so more pieces are in view at once
-    return { rows, cols: Math.ceil(n / rows), tile: Math.max(MIN, Math.min(48, Math.floor(byH(rows)))), scroll: true };
+    // Scrolling: at least two rows of comfortable tiles; if the height budget is short the board gives up a little room
+    const SCROLL_TILE = 54;
+    let rows = 2;
+    while (rows < 4 && byH(rows + 1) >= SCROLL_TILE) rows++;
+    return { rows, cols: Math.ceil(n / rows), tile: Math.max(SCROLL_TILE, Math.min(MAX, Math.floor(byH(rows)))), scroll: true };
   })();
 
   const updateScrollCue = useCallback(() => {
@@ -149,7 +150,7 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
               return { gridTemplateRows: `repeat(${layout.rows}, ${layout.tile}px)`, gridAutoFlow: 'column', gridAutoColumns: `${layout.tile}px`, WebkitMaskImage: m, maskImage: m };
             })() : { gridTemplateColumns: `repeat(${layout.cols}, ${layout.tile}px)`, justifyContent: 'center' }),
           }}
-          className={`flex-1 min-w-0 grid pt-2 pb-1.5 px-1 ${layout.scroll ? 'overflow-x-auto custom-scrollbar snap-x scroll-px-1' : ''}`}
+          className={`flex-1 min-w-0 grid pt-3 pb-1.5 px-1 ${layout.scroll ? 'overflow-x-auto custom-scrollbar snap-x scroll-px-1' : ''}`}
         >
           {pieces.map((piece) => {
             const isSelected = selectedPieceId === piece.id;
