@@ -65,8 +65,8 @@ function immediateGain(
   let surrounds = 0;
   for (const id of checkSurroundings(after, newHistory)) {
     if (before.has(id)) continue;
-    // Boxing in one of your own pieces scores for the opponent
-    surrounds += newHistory.find(p => p.instanceId === id)?.playerId === opponent ? 1 : -1;
+    // Boxing in an opponent piece scores; closing in your own piece seals it for no points
+    if (newHistory.find(p => p.instanceId === id)?.playerId === opponent) surrounds += 1;
   }
   // Each placed square scores a point
   return { points: move.piece.size + core + surrounds * 2, core, surrounds };

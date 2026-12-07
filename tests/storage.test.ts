@@ -121,6 +121,14 @@ describe('storage', () => {
     setRaw({ schemaVersion: 1, mode: 'Hard', state: { ...validState, surrounded: [123] }, undo: [] });
     expect(loadGame()).toBeNull();
 
+    // Saves from before sealed pieces existed load with an empty list; a bad list is rejected
+    const { sealed: _sealed, ...oldState } = validState;
+    setRaw({ schemaVersion: 1, mode: 'Hard', state: oldState, undo: [] });
+    expect(loadGame()?.state.sealed).toEqual([]);
+
+    setRaw({ schemaVersion: 1, mode: 'Hard', state: { ...validState, sealed: [123] }, undo: [] });
+    expect(loadGame()).toBeNull();
+
     // Corrupted undo entry
     setRaw({ schemaVersion: 1, mode: 'Hard', state: validState, undo: [{ broken: true }] });
     expect(loadGame()).toBeNull();

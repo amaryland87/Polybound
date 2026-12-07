@@ -1849,6 +1849,7 @@ const App: React.FC = () => {
             isValid={currentMoveIsValid}
             invalid={invalidReason}
             gain={previewGain}
+            opponentName={playerName(opponentOf(gameState.currentPlayer))}
             lastPlacement={gameState.lastPlacement}
             recent={recentMoves}
             anchors={showHints ? anchors : null}

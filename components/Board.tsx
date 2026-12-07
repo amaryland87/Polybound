@@ -30,6 +30,7 @@ interface BoardProps {
   isValid: boolean;
   invalid: InvalidReason | null; // why the preview doesn't fit, to point at the problem
   gain: MoveGain | null;         // what the preview would score
+  opponentName?: string;         // who could fill a gap the preview leaves, e.g. the rival's name
   lastPlacement: PlacedPiece | null;
   recent?: PlacedPiece[]; // the opponent's last few placements, oldest first, outlined so they're easy to spot
   anchors: Point[] | null;
@@ -448,6 +449,7 @@ const Board: React.FC<BoardProps> = ({
   isValid,
   invalid,
   gain,
+  opponentName,
   lastPlacement,
   recent = [],
   anchors,
@@ -656,11 +658,17 @@ const Board: React.FC<BoardProps> = ({
     if (gain.enclose) parts.push(`Enclose +${gain.enclose}`);
     const main = `+${gain.total}`;
     const sub = parts.join(' · ');
-    const warn = gain.gift > 0 ? `${PLAYER_COLORS[opponentOf(currentPlayer)].name} +${gain.gift}` : '';
+    // A piece left with one open side: the opponent can fill that gap and box it in for +2
+    const rival = opponentName ?? PLAYER_COLORS[opponentOf(currentPlayer)].name;
+    const atRisk = gain.exposed.length * 2 + gain.gift;
+    const warn = atRisk > 0 ? `Leaves a gap: ${rival} +${atRisk}` : '';
     const label = [main, sub, warn].filter(Boolean).join('  ');
     const width = 20 + main.length * 13 + (sub ? 8 + sub.length * 8.6 : 0) + (warn ? 8 + warn.length * 8.6 : 0);
-    const below = minY < 2;
-    const y = below ? (Math.max(...previewCells.map(c => c.y)) + 1) * C + 6 : minY * C - 34;
+    // Keep the pill clear of the preview and of any gap it warns about
+    const marked = [...previewCells, ...gain.exposed.flatMap(e => [e.gap, ...e.cells])];
+    const top = Math.min(minY, ...marked.map(c => c.y));
+    const below = top < 2;
+    const y = below ? (Math.max(...marked.map(c => c.y)) + 1) * C + 6 : top * C - 34;
     const x = Math.max(4, Math.min(SIZE - width - 4, cx - width / 2));
     gainPill = (
       <g pointerEvents="none" className="fade-in" aria-label={`Worth ${label}`}>
@@ -836,7 +844,7 @@ const Board: React.FC<BoardProps> = ({
           </g>
         )}
 
-        {/* Last open side of a piece: whoever fills it scores the enclosure */}
+        {/* Last open side of a piece: if the opponent fills it, they box the piece in for +2 */}
         {threats && (
           <g pointerEvents="none">
             {threats.map(({ gap, owner }) => {
@@ -932,6 +940,28 @@ const Board: React.FC<BoardProps> = ({
           </g>
         )}
 
+        {/* Pieces the preview would leave with one open side, and the gap the opponent could fill */}
+        {gain && isValid && previewCells.length > 0 && gain.exposed.length > 0 && (
+          <g pointerEvents="none" className="fade-in">
+            {gain.exposed.map(({ instanceId, gap, cells }) => {
+              const scorer = PLAYER_COLORS[opponentOf(currentPlayer)];
+              return (
+                <g key={`x-${instanceId}`}>
+                  {cells.map(({ x, y }) => (
+                    <rect key={`${x}-${y}`} x={x * C + 2} y={y * C + 2} width={C - 4} height={C - 4} rx={R + 1}
+                      fill="none" stroke="#ff4d6d" strokeWidth={2.5} strokeDasharray="5 3" />
+                  ))}
+                  <g className="threat-pulse">
+                    <rect x={gap.x * C + 4} y={gap.y * C + 4} width={C - 8} height={C - 8} rx={R}
+                      fill={scorer.primary} fillOpacity={0.25} stroke={scorer.primary} strokeWidth={2.5} strokeDasharray="4 3" />
+                    <text x={gap.x * C + C / 2} y={gap.y * C + C / 2 + 4} textAnchor="middle" fontFamily="'Lilita One', sans-serif"
+                      fontSize={13} fill="white" stroke={scorer.dark} strokeWidth={3} paintOrder="stroke">+2</text>
+                  </g>
+                </g>
+              );
+            })}
+          </g>
+        )}
         {gainPill}
 
         {/* Score effects */}

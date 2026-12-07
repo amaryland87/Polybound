@@ -3,7 +3,7 @@
 // Every access is guarded because storage can be unavailable (private mode, blocked site data).
 import { GameState, Piece, PlacedPiece, Player, ROCK, Square } from '../types';
 import { PIECES_TEMPLATE } from '../constants';
-import { checkSurroundings, withScores } from './gameLogic';
+import { replayEnclosures, withScores } from './gameLogic';
 import { unlockedIds } from './cosmetics';
 import { achievedIds } from './achievements';
 import type { BoosterId } from './boosters';
@@ -141,6 +141,9 @@ function isValidGameState(s: unknown): s is GameState {
   if (!Array.isArray(g.player2Pieces) || !g.player2Pieces.every(isValidPiece)) return false;
   if (!Array.isArray(g.placedHistory) || !g.placedHistory.every(isValidPlacedPiece)) return false;
   if (!Array.isArray(g.surrounded) || !g.surrounded.every(id => typeof id === 'string')) return false;
+  // Saves from before sealed pieces existed have no list: treat it as empty
+  if (g.sealed === undefined) g.sealed = [];
+  if (!Array.isArray(g.sealed) || !g.sealed.every(id => typeof id === 'string')) return false;
   if (!g.timers || typeof g.timers !== 'object') return false;
   const timers = g.timers as Record<string, unknown>;
   if (typeof timers[1] !== 'number' || typeof timers[2] !== 'number') return false;
@@ -220,7 +223,7 @@ function rehydrateUndo(entry: CompactUndoEntry, current: GameState): GameState |
       p2Ids.add(restored.id);
     }
   }
-  const surrounded = checkSurroundings(board, history);
+  const { surrounded, sealed } = replayEnclosures(board, history);
   return withScores({
     board,
     currentPlayer: entry.p,
@@ -231,6 +234,7 @@ function rehydrateUndo(entry: CompactUndoEntry, current: GameState): GameState |
     player2Pieces: p2,
     placedHistory: history,
     surrounded,
+    sealed,
     gameOver: false,
     endReason: null,
     winner: null,

@@ -3,7 +3,8 @@
 import { Cell, GameState, Player, Point } from '../types';
 import { applyMove, bridgedSquares, getOrientations, hasPlaced, isValidMove, normalizeShape, shapeKey } from './gameLogic';
 
-export const PROTOCOL_VERSION = 1;
+// 2: pieces closed in by their own owner are sealed and score for nobody
+export const PROTOCOL_VERSION = 2;
 
 export type NetMessage =
   | { t: 'hello'; v: number }

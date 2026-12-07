@@ -50,9 +50,10 @@ describe('rocks', () => {
     expect(isValidMove(piece('B-1').shape, { x: 0, y: 13 }, 1, s.board, true)).toBe(true);
     const after = applyMove(s, piece('1-1'), { x: 0, y: 13 });
     expect(after.board[12][0]).toBe(ROCK);
-    // The single square in the corner is boxed in by the board edge and two rocks
+    // The single square in the corner is closed in by the board edge and two rocks: Crimson sealed it, so nobody scores
     expect(checkSurroundings(after.board, after.placedHistory)).toHaveLength(1);
-    expect(after.breakdown[2].surround).toBe(2);
+    expect(after.sealed).toHaveLength(1);
+    expect(after.breakdown[2].surround).toBe(0);
   });
 });
 
@@ -77,7 +78,21 @@ describe('moveGain', () => {
   it('splits a move into squares, Core and enclosures', () => {
     const s = stateWith([{ player: 1, cells: [[4, 9]] }]);
     const g = moveGain(s, piece('2-1'), { x: 5, y: 8 }); // both squares in the Core
-    expect(g).toEqual({ total: 4, core: 2, enclose: 0, gift: 0 });
+    expect(g).toEqual({ total: 4, core: 2, enclose: 0, gift: 0, sealed: 0, exposed: [] });
+  });
+
+  it('flags a piece the move leaves with one open side', () => {
+    // Crimson puts a square in the corner beside a Cobalt square: one side is left open
+    const s = stateWith([{ player: 2, cells: [[1, 0]] }]);
+    const g = moveGain(s, piece('1-1'), { x: 0, y: 0 });
+    expect(g.gift).toBe(0);
+    expect(g.exposed).toEqual([expect.objectContaining({ gap: { x: 0, y: 1 }, cells: [{ x: 0, y: 0 }] })]);
+  });
+
+  it('counts sealing your own piece without giving the opponent points', () => {
+    const s = stateWith([{ player: 2, cells: [[4, 5], [6, 5], [5, 4], [5, 6]] }]);
+    const g = moveGain(s, piece('1-1'), { x: 5, y: 5 });
+    expect(g).toMatchObject({ gift: 0, sealed: 1, exposed: [] });
   });
 });
 

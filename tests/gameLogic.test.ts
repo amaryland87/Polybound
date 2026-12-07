@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PIECES_TEMPLATE } from '../constants';
 import {
-  applyMove, calculateScores, checkSurroundings, clampOrigin, createInitialState, finishGame, findAllValidMoves,
+  applyMove, calculateScores, checkSurroundings, replayEnclosures, clampOrigin, createInitialState, finishGame, findAllValidMoves,
   bridgedSquares, getAnchors, getOrientations, isValidMove, originAround, pivotOf, canPlayerMove, analyzeTurnMoves,
 } from '../utils/gameLogic';
 import { emptyBoard, piece, stateWith } from './helpers';
@@ -149,21 +149,46 @@ describe('enclosure', () => {
     expect(checkSurroundings(s.board, s.placedHistory, 2)).toEqual(['t0']);
   });
 
-  it('scores enclosures for whoever closes them, including self-enclosure', () => {
+  it('scores boxing in the other side, and seals pieces their owner closes in', () => {
     // Cobalt monomino in the corner with one side still open
     let s = stateWith([{ player: 2, cells: [[13, 0]] }, { player: 1, cells: [[13, 1]] }, { player: 1, cells: [[11, 2]] }]);
     s = applyMove(s, { ...piece('1-1') }, { x: 12, y: 0 }); // not a legal Crimson move (edge), but applyMove trusts callers
     expect(s.surrounded).toContain('t0');
     expect(s.breakdown[1].surround).toBe(2);
 
-    // Cobalt closes the last gap around its own piece: Crimson still gets the points
+    // Cobalt closes the last gap around its own piece: it's sealed and nobody scores
     let own = stateWith([
       { player: 2, cells: [[13, 0]] }, { player: 1, cells: [[13, 1]] }, { player: 2, cells: [[12, 1]] },
     ], 2);
     own = applyMove(own, { ...piece('1-1') }, { x: 12, y: 0 });
-    expect(own.surrounded).toContain('t0');
-    expect(own.breakdown[1].surround).toBe(2);
+    expect(own.surrounded).toEqual([]);
+    expect(own.sealed).toEqual(expect.arrayContaining(['t0']));
+    expect(own.breakdown[1].surround).toBe(0);
     expect(own.breakdown[2].surround).toBe(0);
+
+    // A sealed piece stays sealed: later moves never score it
+    const later = applyMove({ ...own, currentPlayer: 1 }, { ...piece('1-1') }, { x: 0, y: 13 });
+    expect(later.surrounded).not.toContain('t0');
+    expect(later.breakdown[1].surround).toBe(0);
+  });
+
+  it('seals a piece placed straight into a closed pocket', () => {
+    // Crimson drops a single square into a hole walled in by Cobalt: no points for Cobalt
+    let s = stateWith([{ player: 2, cells: [[4, 5], [6, 5], [5, 4], [5, 6]] }]);
+    s = applyMove(s, { ...piece('1-1') }, { x: 5, y: 5 });
+    expect(s.sealed).toHaveLength(1);
+    expect(s.breakdown[2].surround).toBe(0);
+  });
+
+  it('replays a game to tell boxed-in pieces from sealed ones', () => {
+    let s = stateWith([{ player: 2, cells: [[13, 0]] }, { player: 1, cells: [[13, 1]] }, { player: 1, cells: [[11, 2]] }]);
+    s = applyMove(s, { ...piece('1-1') }, { x: 12, y: 0 });
+    let own = stateWith([
+      { player: 2, cells: [[13, 0]] }, { player: 1, cells: [[13, 1]] }, { player: 2, cells: [[12, 1]] },
+    ], 2);
+    own = applyMove(own, { ...piece('1-1') }, { x: 12, y: 0 });
+    expect(replayEnclosures(s.board, s.placedHistory)).toEqual({ surrounded: s.surrounded, sealed: s.sealed });
+    expect(replayEnclosures(own.board, own.placedHistory)).toEqual({ surrounded: own.surrounded, sealed: own.sealed });
   });
 });
 

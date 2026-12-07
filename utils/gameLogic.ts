@@ -301,6 +301,73 @@ export function checkSurroundings(board: Board, history: PlacedPiece[], owner?: 
   return surroundedIds;
 }
 
+// Sorts pieces that became enclosed on a move. Pieces of the side that just moved are sealed: they
+// closed themselves in and score for nobody. The other side's pieces are boxed in and score +2 for the mover.
+export function classifyEnclosures(
+  board: Board, history: PlacedPiece[], mover: Player, surrounded: string[], sealed: string[]
+): { surrounded: string[]; sealed: string[]; boxedIn: string[]; sealedNow: string[] } {
+  const known = new Set([...surrounded, ...sealed]);
+  const boxedIn: string[] = [];
+  const sealedNow: string[] = [];
+  for (const id of checkSurroundings(board, history)) {
+    if (known.has(id)) continue;
+    const owner = history.find(h => h.instanceId === id)?.playerId;
+    (owner === mover ? sealedNow : boxedIn).push(id);
+  }
+  return { surrounded: [...surrounded, ...boxedIn], sealed: [...sealed, ...sealedNow], boxedIn, sealedNow };
+}
+
+// Replays a game's moves in order to work out which enclosed pieces score and which are sealed
+export function replayEnclosures(board: Board, history: PlacedPiece[]): { surrounded: string[]; sealed: string[] } {
+  const replayed: Board = board.map(row => row.map(v => (v === ROCK ? ROCK : null)));
+  let surrounded: string[] = [];
+  let sealed: string[] = [];
+  const done: PlacedPiece[] = [];
+  for (const piece of history) {
+    for (const c of piece.shape) {
+      const x = c.x + piece.origin.x, y = c.y + piece.origin.y;
+      if (replayed[y]?.[x] === null) replayed[y][x] = piece.playerId;
+    }
+    done.push(piece);
+    ({ surrounded, sealed } = classifyEnclosures(replayed, done, piece.playerId, surrounded, sealed));
+  }
+  return { surrounded, sealed };
+}
+
+// The mover's pieces left with exactly one open side by a move: the opponent can fill that gap for +2
+export interface Exposure {
+  instanceId: string;
+  gap: Point;
+  cells: Point[];
+}
+
+function openSides(piece: PlacedPiece, board: Board): { cells: Point[]; open: Map<string, Point> } {
+  const cells = ownedCells(piece, board);
+  const open = new Map<string, Point>();
+  for (const { x, y } of cells) {
+    for (const [dx, dy] of ORTHO) {
+      const nx = x + dx, ny = y + dy;
+      if (inBounds(nx, ny, board.length) && board[ny][nx] === null) open.set(`${nx},${ny}`, { x: nx, y: ny });
+    }
+  }
+  return { cells, open };
+}
+
+export function newExposures(before: GameState, after: GameState, mover: Player): Exposure[] {
+  const settled = new Set([...after.surrounded, ...after.sealed]);
+  const prior = new Map(before.placedHistory.map(p => [p.instanceId, p]));
+  const out: Exposure[] = [];
+  for (const piece of after.placedHistory) {
+    if (piece.playerId !== mover || settled.has(piece.instanceId)) continue;
+    const { cells, open } = openSides(piece, after.board);
+    if (open.size !== 1 || !cells.length) continue;
+    const old = prior.get(piece.instanceId);
+    if (old && openSides(old, before.board).open.size === 1) continue; // already exposed before this move
+    out.push({ instanceId: piece.instanceId, gap: [...open.values()][0], cells });
+  }
+  return out;
+}
+
 export function calculateScores(
   board: Board,
   player1Pieces: Piece[],
@@ -367,6 +434,7 @@ export function createInitialState(timeLimit: number | null, firstPlayer: Player
     player2Pieces: [...(variant.pieces2 ?? variant.pieces ?? PIECES_TEMPLATE)],
     placedHistory: [],
     surrounded: [],
+    sealed: [],
     gameOver: false,
     endReason: null,
     winner: null,
@@ -414,14 +482,15 @@ export function placePiece(state: GameState, piece: Piece, origin: Point): GameS
     instanceId: `p${player}-${piece.id}-${state.turn}`,
   };
   const placedHistory = [...state.placedHistory, placed];
-  // Either player's pieces can be boxed in, including by the mover's own pieces; the other side scores
-  const newlySurrounded = checkSurroundings(board, placedHistory).filter(id => !state.surrounded.includes(id));
+  // Boxing in the other side's pieces scores; closing in your own pieces seals them for no points
+  const { surrounded, sealed } = classifyEnclosures(board, placedHistory, player, state.surrounded, state.sealed ?? []);
 
   return withScores({
     ...state,
     board,
     placedHistory,
-    surrounded: [...state.surrounded, ...newlySurrounded],
+    surrounded,
+    sealed,
     player1Pieces: player === 1 ? state.player1Pieces.filter(p => p.id !== piece.id) : state.player1Pieces,
     player2Pieces: player === 2 ? state.player2Pieces.filter(p => p.id !== piece.id) : state.player2Pieces,
     lastPlacement: placed,
@@ -437,7 +506,9 @@ export interface MoveGain {
   total: number;
   core: number;
   enclose: number;
-  gift: number; // points the opponent gains, from the mover boxing in their own piece
+  gift: number; // points the opponent gains straight away (none under the current rules)
+  sealed: number; // the mover's own pieces this move closes in, which score for nobody
+  exposed: Exposure[]; // the mover's pieces left with one open side the opponent could fill for +2
 }
 
 export function moveGain(state: GameState, piece: Piece, origin: Point): MoveGain {
@@ -449,6 +520,8 @@ export function moveGain(state: GameState, piece: Piece, origin: Point): MoveGai
     core: now[p].core - before[p].core,
     enclose: now[p].surround - before[p].surround,
     gift: now[o].total - before[o].total,
+    sealed: after.sealed.length - (state.sealed ?? []).length,
+    exposed: newExposures(state, after, p),
   };
 }
 
