@@ -138,6 +138,22 @@ const BURST_SPARKS = Array.from({ length: 8 }, (_, i) => ({
 const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChange, levelUpAnim, onLevelUpDone }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const nodeRefs = useRef<(HTMLDivElement | null)[]>([]);
+  // The next-level bubble is shrunk to fit the room beside its node on narrow screens.
+  const bubbleRef = useRef<HTMLDivElement | null>(null);
+  const [bubbleFit, setBubbleFit] = useState({ room: NaN, scale: 1 });
+  useLayoutEffect(() => {
+    const el = bubbleRef.current;
+    if (!el) return;
+    const room = Number(el.dataset.room);
+    const natural = el.offsetWidth; // layout width, ignores transforms
+    if (!natural || !Number.isFinite(room)) return;
+    // The map's 3D tilt enlarges nodes near the bottom; include that factor.
+    const tilt = el.getBoundingClientRect().width / (natural * bubbleFit.scale) || 1;
+    const scale = Math.min(1, Math.max(0.6, (room - 2) / (natural * tilt)));
+    if (Math.abs(scale - bubbleFit.scale) > 0.005 || room !== bubbleFit.room) {
+      setBubbleFit({ room, scale });
+    }
+  });
   const travelerRef = useRef<HTMLDivElement>(null);
   const trail1Ref = useRef<HTMLDivElement>(null);
   const trail2Ref = useRef<HTMLDivElement>(null);
@@ -793,7 +809,14 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
             rimColor = '#f7f9ff';
           }
 
-          const rivalOnLeft = p.x > w * 0.52;
+          // The next-level bubble goes on whichever side of the node has more room,
+          // and is scaled down to fit that room so it never runs off the screen edge.
+          const bubbleGap = 14; // matches mr-3.5 / ml-3.5
+          const bubbleEdge = 8;
+          const roomLeft = p.x - size / 2 - bubbleGap - bubbleEdge;
+          const roomRight = w - (p.x + size / 2) - bubbleGap - bubbleEdge;
+          const rivalOnLeft = roomLeft > roomRight;
+          const bubbleRoom = Math.max(0, rivalOnLeft ? roomLeft : roomRight);
 
           return (
             <div
@@ -920,9 +943,15 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
                 >
                   <div
                     className={`relative flex items-center gap-2 ${
-                      rivalOnLeft ? 'flex-row-reverse pl-3 pr-1.5' : 'pl-1.5 pr-3.5'
+                      rivalOnLeft ? 'flex-row-reverse pl-4 pr-1.5' : 'pl-1.5 pr-4'
                     } py-1.5 rounded-full bg-white whitespace-nowrap`}
+                    ref={el => {
+                      bubbleRef.current = el;
+                      if (el) el.dataset.room = String(bubbleRoom);
+                    }}
                     style={{
+                      transform: bubbleFit.scale < 1 ? `scale(${bubbleFit.scale})` : undefined,
+                      transformOrigin: rivalOnLeft ? 'right center' : 'left center',
                       boxShadow:
                         '0 5px 0 rgba(48, 28, 128, 0.26), 0 10px 20px rgba(30, 14, 88, 0.24), inset 0 2px 0 #ffffff',
                     }}
