@@ -1,0 +1,110 @@
+{
+  "appPolicies" : {
+    "eula" : "",
+    "policies" : [
+      {
+        "locale" : "en_US",
+        "policyText" : "",
+        "policyURL" : ""
+      }
+    ]
+  },
+  "identifier" : "6F1D2A3B",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6F1D2A01",
+      "localizations" : [
+        {
+          "description" : "5 AI Hints",
+          "displayName" : "5 Hints",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "polybound.hints.5",
+      "referenceName" : "5 Hints",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "2.99",
+      "familyShareable" : false,
+      "internalID" : "6F1D2A02",
+      "localizations" : [
+        {
+          "description" : "20 AI Hints",
+          "displayName" : "20 Hints",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "polybound.hints.20",
+      "referenceName" : "20 Hints",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6F1D2A03",
+      "localizations" : [
+        {
+          "description" : "Refill to 5 Lives",
+          "displayName" : "Lives Refill",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "polybound.lives.refill",
+      "referenceName" : "Lives Refill",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "1.99",
+      "familyShareable" : false,
+      "internalID" : "6F1D2A04",
+      "localizations" : [
+        {
+          "description" : "+2 of each booster",
+          "displayName" : "Booster Pack",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "polybound.boosters.starter",
+      "referenceName" : "Booster Pack",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "4.99",
+      "familyShareable" : false,
+      "internalID" : "6F1D2A05",
+      "localizations" : [
+        {
+          "description" : "+6 of each booster",
+          "displayName" : "Mega Booster Pack",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "polybound.boosters.mega",
+      "referenceName" : "Mega Booster Pack",
+      "type" : "Consumable"
+    }
+  ],
+  "settings" : {
+    "_applicationInternalID" : "",
+    "_developerTeamID" : "",
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_US",
+    "_storefront" : "USA",
+    "_storeKitErrors" : [
+
+    ]
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}
