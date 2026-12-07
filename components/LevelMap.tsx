@@ -934,15 +934,17 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
               )}
 
               {/* Glossy Rival Badge floating cleanly beside the active level */}
+              {/* w-max: the wrapper sits outside its node with no width to spare, and Safari
+                  would otherwise squeeze the bubble narrower than its text. */}
               {next && (
                 <div
-                  className={`absolute top-1/2 -translate-y-1/2 z-[5] pointer-events-none ${
+                  className={`absolute top-1/2 -translate-y-1/2 z-[5] w-max pointer-events-none ${
                     rivalOnLeft ? 'right-full mr-3.5' : 'left-full ml-3.5'
                   }`}
                   aria-hidden
                 >
                   <div
-                    className={`relative flex items-center gap-2 ${
+                    className={`relative flex w-max items-center gap-2 ${
                       rivalOnLeft ? 'flex-row-reverse pl-4 pr-1.5' : 'pl-1.5 pr-4'
                     } py-1.5 rounded-full bg-white whitespace-nowrap`}
                     ref={el => {
