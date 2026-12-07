@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import { Player, Piece, Point, GameState, ROCK } from './types';
-import { PLAYER_COLORS } from './constants';
+import { PIECES_TEMPLATE, PLAYER_COLORS } from './constants';
 import {
   rotatePiece, flipPiece, normalizeShape, isValidMove, applyMove, createInitialState, finishGame,
   getAnchors, hasPlaced, opponentOf, clampOrigin, originAround, pivotOf, ownedCells, isInCore, withScores,
@@ -38,7 +38,7 @@ import { GameCenterPlayer, initGameCenter, reportGameCenterAchievements, submitG
 import { identifyRevenueCatUser, initRevenueCat } from './utils/revenuecat';
 import { myWeek, weekLine } from './utils/weekly';
 import { achievementTitle, achievementReward, totalStars as sumStars } from './utils/achievements';
-import { getLevel, goalMet, goalProgress, goalText, GoalStatus, levelStars, costsLifeOnFinish, LEVEL_COUNT, WORLDS } from './utils/levels';
+import { getLevel, quickHand, goalMet, goalProgress, goalText, GoalStatus, levelStars, costsLifeOnFinish, LEVEL_COUNT, WORLDS } from './utils/levels';
 import { rivalAvatar } from './utils/ladder';
 import LevelIntro from './components/LevelIntro';
 import AchievementsModal from './components/AchievementsModal';
@@ -499,13 +499,14 @@ const App: React.FC = () => {
   const coinFlip = (): Player => (Math.random() < 0.5 ? 1 : 2);
   const announceFirst = useRef(false);
 
-  const beginOnlineGame = (timeLimit: number | null, first: Player) => {
+  const beginOnlineGame = (timeLimit: number | null, first: Player, size: number, pieceIds: string[]) => {
+    const pieces = PIECES_TEMPLATE.filter(p => pieceIds.includes(p.id));
     gameIdRef.current += 1;
     setGameId(gameIdRef.current);
     setMode('Online');
     setLesson(null);
     resetUi();
-    loadState(createInitialState(timeLimit, first));
+    loadState(createInitialState(timeLimit, first, [], { size, pieces: pieces.length ? pieces : PIECES_TEMPLATE }));
     announceFirst.current = true;
     setUndoStack([]);
     setOnline(o => ({ ...o, status: 'playing', error: undefined }));
@@ -515,8 +516,10 @@ const App: React.FC = () => {
   // Host only: start a game (or rematch) and tell the guest
   const hostStart = (timeLimit: number | null) => {
     const first = coinFlip();
-    linkRef.current?.send({ t: 'start', timeLimit, first });
-    beginOnlineGame(timeLimit, first);
+    const size = prefs.boardSize;
+    const pieces = quickHand(prefs.handSize).map(p => p.id);
+    linkRef.current?.send({ t: 'start', timeLimit, first, size, pieces });
+    beginOnlineGame(timeLimit, first, size, pieces);
   };
 
   // Network events arrive outside React, so they go through a ref that always sees the latest render
@@ -538,11 +541,15 @@ const App: React.FC = () => {
           if (online.role !== 'host') break;
           if (online.status === 'hosting') hostStart(prefs.timeLimit);
           else if (!stateRef.current.placedHistory.length && !stateRef.current.gameOver) {
-            linkRef.current?.send({ t: 'start', timeLimit: stateRef.current.timeLimit, first: stateRef.current.currentPlayer });
+            const st = stateRef.current;
+            linkRef.current?.send({
+              t: 'start', timeLimit: st.timeLimit, first: st.currentPlayer,
+              size: st.board.length, pieces: st.player1Pieces.map(p => p.id),
+            });
           }
           break;
         case 'start':
-          if (online.role === 'guest') beginOnlineGame(msg.timeLimit, msg.first);
+          if (online.role === 'guest') beginOnlineGame(msg.timeLimit, msg.first, msg.size, msg.pieces);
           break;
         case 'move': {
           const next = applyRemoteMove(stateRef.current, msg, remote);
@@ -1357,7 +1364,7 @@ const App: React.FC = () => {
       }
     } else {
       loadState(createInitialState(challenge ? null : timeLimit, first, challenge?.rocks ?? [],
-        challenge ? { size: challenge.size, pieces: challenge.pieces } : {}));
+        challenge ? { size: challenge.size, pieces: challenge.pieces } : { size: prefs.boardSize, pieces: quickHand(prefs.handSize) }));
     }
     announceFirst.current = !challenge;
     setUndoStack([]);

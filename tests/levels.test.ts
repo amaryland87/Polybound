@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { LEVEL_COUNT, WORLDS, costsLifeOnFinish, getLevel, homesConnected, levelStars } from '../utils/levels';
+import { LEVEL_COUNT, WORLDS, costsLifeOnFinish, getLevel, quickHand, homesConnected, levelStars } from '../utils/levels';
 import { applyMove, canPlayerMove, createInitialState, isInCore } from '../utils/gameLogic';
 import { getAIMove } from '../utils/aiLogic';
+import { QUICK_HAND_SIZES } from '../constants';
 
 const all = Array.from({ length: LEVEL_COUNT }, (_, i) => getLevel(i));
 
@@ -83,4 +84,18 @@ describe('levels', () => {
       expect(s.gameOver).toBe(true);
     }
   }, 60000);
+});
+
+describe('quickHand', () => {
+  it('deals the requested number of distinct pieces, always with the 1 and the 2', () => {
+    for (const n of QUICK_HAND_SIZES) {
+      for (let k = 0; k < 20; k++) {
+        const hand = quickHand(n);
+        const ids = hand.map(p => p.id);
+        expect(new Set(ids).size).toBe(n);
+        expect(ids).toContain('1-1');
+        expect(ids).toContain('2-1');
+      }
+    }
+  });
 });

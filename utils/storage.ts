@@ -2,7 +2,7 @@
 // unlocks) and menu preferences.
 // Every access is guarded because storage can be unavailable (private mode, blocked site data).
 import { GameState, Piece, PlacedPiece, Player, ROCK, Square } from '../types';
-import { PIECES_TEMPLATE } from '../constants';
+import { PIECES_TEMPLATE, QUICK_BOARD_SIZES, QUICK_HAND_SIZES } from '../constants';
 import { replayEnclosures, withScores } from './gameLogic';
 import { unlockedIds } from './cosmetics';
 import { achievedIds } from './achievements';
@@ -35,6 +35,8 @@ export type Stats = Record<Mode, Record3>;
 export interface Prefs {
   mode: Mode;
   timeLimit: number | null;
+  boardSize: number; // Quick Match board side length
+  handSize: number;  // Quick Match pieces per player
   showHints: boolean;
   tutorialDone: boolean;
   theme: string;
@@ -323,6 +325,8 @@ export function recordResult(mode: Mode, result: keyof Record3): Stats {
 export const DEFAULT_PREFS: Prefs = {
   mode: 'Medium',
   timeLimit: 360,
+  boardSize: 14,
+  handSize: PIECES_TEMPLATE.length,
   showHints: true,
   tutorialDone: false,
   theme: 'midnight',
@@ -337,6 +341,8 @@ export function loadPrefs(): Prefs {
   const prefs = { ...DEFAULT_PREFS, ...known } as Prefs;
   // The daily and ladder modes are started from their own buttons, never from the setup screen
   if (prefs.mode === 'Ladder' || prefs.mode === 'Daily') prefs.mode = DEFAULT_PREFS.mode;
+  if (!QUICK_BOARD_SIZES.includes(prefs.boardSize)) prefs.boardSize = DEFAULT_PREFS.boardSize;
+  if (!QUICK_HAND_SIZES.includes(prefs.handSize)) prefs.handSize = DEFAULT_PREFS.handSize;
   return prefs;
 }
 export const savePrefs = (prefs: Prefs) => write(KEYS.prefs, prefs);

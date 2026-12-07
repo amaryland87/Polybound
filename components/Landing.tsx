@@ -8,6 +8,7 @@ import { CODE_LENGTH, normalizeCode } from '../utils/online';
 import { publicUrl, shareOrCopy } from '../utils/native';
 import { LivesSnapshot, formatLifeTimer } from '../utils/lives';
 import { myWeek, weekTotal } from '../utils/weekly';
+import { PIECES_TEMPLATE, QUICK_BOARD_SIZES, QUICK_HAND_SIZES } from '../constants';
 
 const MODES: { id: Mode; label: string; blurb: string }[] = [
   { id: 'PvP', label: 'Local 1v1', blurb: 'Pass and play' },
@@ -115,31 +116,33 @@ const OnlinePanel: React.FC<{ lobby: OnlineLobby }> = ({ lobby }) => {
     }
   };
 
+  // Kept to two short rows so the whole Quick Match tab still fits on one phone screen
   if (lobby.status === 'hosting') {
     return (
-      <div className="text-center space-y-3" aria-live="polite">
+      <div className="text-center space-y-2" aria-live="polite">
         {lobby.code ? (
           <>
-            <div className={sectionLabel}>Room code</div>
-            <div className="panel-light rounded-2xl py-2 font-display text-4xl tracking-[0.3em] select-all">{lobby.code}</div>
-            <button onClick={copy} className="btn3d btn-blue w-full py-3 rounded-2xl font-display text-lg">
-              {copied ? 'Link copied!' : 'Share invite link'}
-            </button>
+            <div className="flex gap-2">
+              <div className="flex-1 min-w-0 panel-light rounded-2xl py-2 font-display text-3xl tracking-[0.3em] select-all" aria-label={`Room code ${lobby.code}`}>{lobby.code}</div>
+              <button onClick={copy} className="btn3d btn-blue px-4 rounded-2xl font-display text-lg shrink-0">
+                {copied ? 'Copied!' : 'Share link'}
+              </button>
+            </div>
             <p className="text-xs text-slate-200 flex items-center justify-center gap-2">
               <span className="thinking-dot" /> Waiting for your friend to join…
+              <button onClick={lobby.onCancel} className="font-display text-sm text-slate-200 hover:text-white underline underline-offset-2">Cancel</button>
             </p>
           </>
         ) : (
           <p className="text-xs text-slate-200">Creating a room…</p>
         )}
-        <button onClick={lobby.onCancel} className="font-display text-sm text-slate-200 hover:text-white py-1">Cancel</button>
       </div>
     );
   }
 
   if (lobby.status === 'joining') {
     return (
-      <div className="text-center space-y-3" aria-live="polite">
+      <div className="text-center space-y-2" aria-live="polite">
         <p className="text-xs text-slate-200 flex items-center justify-center gap-2">
           <span className="thinking-dot" /> Connecting to {lobby.joinCode}…
         </p>
@@ -149,22 +152,23 @@ const OnlinePanel: React.FC<{ lobby: OnlineLobby }> = ({ lobby }) => {
   }
 
   return (
-    <div className="space-y-3">
-      <button onClick={lobby.onHost} className="btn3d btn-green shine w-full py-3 sm:py-4 font-display text-2xl rounded-2xl">
-        CREATE GAME
-      </button>
-      <form className="flex gap-2" onSubmit={e => { e.preventDefault(); lobby.onJoin(); }}>
-        <label htmlFor="join-code" className="sr-only">Room code</label>
-        <input id="join-code" value={lobby.joinCode} onChange={e => lobby.setJoinCode(normalizeCode(e.target.value))}
-          placeholder="Room code" autoComplete="off" spellCheck={false} maxLength={CODE_LENGTH}
-          className="flex-1 min-w-0 px-4 py-3 rounded-2xl bg-white text-[#3b2fae] font-display text-lg tracking-[0.3em] uppercase shadow-[inset_0_3px_0_rgba(59,47,174,0.18)] placeholder:tracking-normal placeholder:text-[#a59ee8]" />
-        <button type="submit" disabled={lobby.joinCode.length !== CODE_LENGTH}
-          className="btn3d btn-blue px-5 rounded-2xl font-display text-lg">
-          JOIN
+    <div className="space-y-2">
+      <div className="flex gap-2">
+        <button onClick={lobby.onHost} className="btn3d btn-green shine px-3.5 py-3 font-display text-lg sm:text-xl rounded-2xl shrink-0">
+          CREATE
         </button>
-      </form>
+        <form className="flex gap-2 flex-1 min-w-0" onSubmit={e => { e.preventDefault(); lobby.onJoin(); }}>
+          <label htmlFor="join-code" className="sr-only">Room code</label>
+          <input id="join-code" value={lobby.joinCode} onChange={e => lobby.setJoinCode(normalizeCode(e.target.value))}
+            placeholder="Code" autoComplete="off" spellCheck={false} maxLength={CODE_LENGTH}
+            className="flex-1 min-w-0 px-3 py-3 rounded-2xl bg-white text-[#3b2fae] font-display text-lg tracking-[0.2em] uppercase shadow-[inset_0_3px_0_rgba(59,47,174,0.18)] placeholder:tracking-normal placeholder:text-[#a59ee8]" />
+          <button type="submit" disabled={lobby.joinCode.length !== CODE_LENGTH}
+            className="btn3d btn-blue px-3.5 rounded-2xl font-display text-lg shrink-0">
+            JOIN
+          </button>
+        </form>
+      </div>
       {lobby.error && <p role="alert" className="text-xs font-extrabold text-[#ffb3bd]">{lobby.error}</p>}
-      <p className="text-[11px] text-slate-300">Moves go directly between your browsers. The time limit above is set by whoever creates the game.</p>
     </div>
   );
 };
@@ -192,13 +196,13 @@ const Setup: React.FC<{
       <div className="flex items-center justify-between mb-2">
         <h1 className="font-display text-2xl sm:text-3xl text-white txt-pop">Quick Match</h1>
       </div>
-      <div className="panel p-3.5 sm:p-5 rounded-[26px] space-y-3 sm:space-y-4 text-left">
+      <div className="panel p-3.5 sm:p-5 rounded-[26px] space-y-2.5 sm:space-y-4 text-left">
         <fieldset className="space-y-1.5" disabled={lobbyBusy}>
           <legend className={`${sectionLabel} mb-1.5`}>Opponent</legend>
           <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
             {MODES.map(m => (
               <button key={m.id} aria-pressed={prefs.mode === m.id} onClick={() => onPrefs({ mode: m.id })}
-                className={`py-2 px-3 sm:py-2.5 sm:px-3.5 ${choice(prefs.mode === m.id)} ${m.id === 'Online' ? 'col-span-2' : ''}`}>
+                className={`py-1.5 px-3 sm:py-2.5 sm:px-3.5 ${choice(prefs.mode === m.id)} ${m.id === 'Online' ? 'col-span-2' : ''}`}>
                 <div className="font-display text-[15.5px] sm:text-[17px] leading-tight">{m.label}</div>
                 <div className={`text-[10.5px] sm:text-[11px] font-bold mt-0.5 leading-tight ${prefs.mode === m.id ? 'text-[#8a4b00]' : 'text-white/70'}`} style={{ textShadow: 'none' }}>{m.blurb}</div>
               </button>
@@ -219,7 +223,39 @@ const Setup: React.FC<{
           </div>
         </fieldset>
 
-        <p className="text-[11.5px] text-slate-200 text-center">A coin flip decides who moves first.</p>
+        <div className="grid grid-cols-[3fr_4fr] gap-3">
+          <fieldset className="space-y-1.5 min-w-0" disabled={lobbyBusy}>
+            <legend className={`${sectionLabel} mb-1.5`}>Board</legend>
+            <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
+              {QUICK_BOARD_SIZES.map(n => (
+                <button key={n} aria-pressed={prefs.boardSize === n} aria-label={`${n} by ${n} board`} onClick={() => onPrefs({ boardSize: n })}
+                  className={`py-2 sm:py-2.5 font-display text-base sm:text-lg ${choice(prefs.boardSize === n)} !text-center`}>
+                  {n}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="space-y-1.5 min-w-0" disabled={lobbyBusy}>
+            <legend className={`${sectionLabel} mb-1.5`}>Pieces each</legend>
+            <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+              {QUICK_HAND_SIZES.map(n => {
+                const all = n >= PIECES_TEMPLATE.length;
+                return (
+                  <button key={n} aria-pressed={prefs.handSize === n} aria-label={all ? 'All pieces' : `${n} pieces`} onClick={() => onPrefs({ handSize: n })}
+                    className={`py-2 sm:py-2.5 font-display text-base sm:text-lg ${choice(prefs.handSize === n)} !text-center`}>
+                    {all ? 'All' : n}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+        </div>
+
+        <p className="text-[11.5px] text-slate-200 text-center">
+          {prefs.mode === 'Online'
+            ? 'Whoever creates the game picks these settings.'
+            : 'A coin flip decides who moves first.'}
+        </p>
 
         {prefs.mode === 'Online'
           ? <OnlinePanel lobby={online} />

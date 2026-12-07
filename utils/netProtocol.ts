@@ -4,11 +4,12 @@ import { Cell, GameState, Player, Point } from '../types';
 import { applyMove, bridgedSquares, getOrientations, hasPlaced, isValidMove, normalizeShape, shapeKey } from './gameLogic';
 
 // 2: pieces closed in by their own owner are sealed and score for nobody
-export const PROTOCOL_VERSION = 2;
+// 3: the host picks the board size and the starting hand
+export const PROTOCOL_VERSION = 3;
 
 export type NetMessage =
   | { t: 'hello'; v: number }
-  | { t: 'start'; timeLimit: number | null; first: Player }
+  | { t: 'start'; timeLimit: number | null; first: Player; size: number; pieces: string[] }
   | { t: 'move'; turn: number; pieceId: string; shape: Cell[]; origin: Point; clock: number }
   | { t: 'resign' }
   | { t: 'timeout' }
@@ -25,7 +26,9 @@ export function parseMessage(data: unknown): NetMessage | null {
       return typeof data.v === 'number' ? { t: 'hello', v: data.v } : null;
     case 'start':
       return isPlayer(data.first) && (data.timeLimit === null || typeof data.timeLimit === 'number')
-        ? { t: 'start', first: data.first, timeLimit: data.timeLimit }
+        && Number.isInteger(data.size) && (data.size as number) >= 6 && (data.size as number) <= 20
+        && Array.isArray(data.pieces) && data.pieces.length > 0 && data.pieces.every(id => typeof id === 'string')
+        ? { t: 'start', first: data.first, timeLimit: data.timeLimit, size: data.size as number, pieces: data.pieces as string[] }
         : null;
     case 'move':
       if (typeof data.turn !== 'number' || typeof data.pieceId !== 'string' || typeof data.clock !== 'number') return null;
