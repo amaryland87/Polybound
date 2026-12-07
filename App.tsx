@@ -115,11 +115,11 @@ const MiniBtn: React.FC<{
   return (
     <button onClick={onClick} disabled={disabled} title={title ?? label} aria-label={ariaLabel ?? label} aria-pressed={pressed}
       className="group relative shrink-0 disabled:opacity-40">
-      <span className={`relative h-[34px] min-w-[36px] ${showLabel ? 'px-2.5' : image ? 'px-1' : 'px-1.5'} rounded-[12px] flex items-center justify-center gap-1 transition-transform group-active:translate-y-[2px] ${pressed ? 'ring-2 ring-[#3b2fae]' : ''} ${pulse ? 'confirm-ready' : ''}`}
+      <span className={`relative h-[34px] min-w-[36px] ${showLabel ? (image ? 'pl-1.5 pr-2.5' : 'px-2.5') : image ? 'px-0.5' : 'px-1.5'} rounded-[12px] flex items-center justify-center gap-1 transition-transform group-active:translate-y-[2px] ${pressed ? 'ring-2 ring-[#3b2fae]' : ''} ${pulse ? 'confirm-ready' : ''}`}
         style={{ background: `linear-gradient(180deg, ${top}, ${bottom})`, boxShadow: `0 3px 0 ${edge}, inset 0 1.5px 0 rgba(255,255,255,0.55)`, color: dark ? '#3b2fae' : 'white' }}>
         <span className="shrink-0 flex" aria-hidden>
           {image ? (
-            <img src={image} alt="" draggable={false} className={`${showLabel ? 'w-[22px] h-[22px]' : 'w-[26px] h-[26px]'} rounded-[6px] drop-shadow-[0_1.5px_1px_rgba(0,0,0,0.28)]`} />
+            <img src={image} alt="" draggable={false} className={`${showLabel ? 'w-[26px] h-[26px] rounded-[7px]' : 'w-[31px] h-[31px] rounded-[10px]'}`} />
           ) : emoji ? (
             <span className="text-[15px] leading-none">{emoji}</span>
           ) : (
