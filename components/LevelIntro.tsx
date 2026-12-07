@@ -100,8 +100,8 @@ const LevelIntro: React.FC<{
       </div>
 
       {level.goal && (
-        <div className="flex items-center gap-2 p-3 rounded-2xl mb-3 bg-gradient-to-b from-[#fff071] to-[#ffbe0b] text-[#6e3b00] shadow-[0_4px_0_#c27a00]">
-          <span className="text-xl" aria-hidden>🎯</span>
+        <div className="flex items-center gap-2.5 p-3 rounded-2xl mb-3 bg-gradient-to-b from-[#fff071] to-[#ffbe0b] text-[#6e3b00] shadow-[0_4px_0_#c27a00]">
+          <img src="./ui/target.png" alt="" aria-hidden draggable={false} className="w-9 h-9 shrink-0 rounded-xl shadow-[0_2px_0_rgba(0,0,0,0.2)]" />
           <span className="text-left">
             <span className="block font-display text-[15px] leading-tight">Goal</span>
             <span className="block text-[13px] font-extrabold">Win and {goalText(level.goal).toLowerCase()}</span>
@@ -111,8 +111,13 @@ const LevelIntro: React.FC<{
 
       <ul className="flex flex-wrap gap-1.5 justify-center mb-3">
         {levelModifiers(level).map(m => (
-          <li key={m.text} className="px-2.5 py-1 rounded-full bg-white/12 text-[12px] font-extrabold text-white">
-            <span aria-hidden className="mr-1">{m.icon}</span>{m.text}
+          <li key={m.text} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/12 text-[12px] font-extrabold text-white">
+            {m.icon === '🪨' ? (
+              <img src="./ui/rock.png" alt="" aria-hidden draggable={false} className="w-4 h-4 shrink-0 rounded-[4px]" />
+            ) : (
+              <span aria-hidden>{m.icon}</span>
+            )}
+            <span>{m.text}</span>
           </li>
         ))}
       </ul>

@@ -455,7 +455,7 @@ const Landing: React.FC<LandingProps> = ({
           aria-label="Daily Bonus Wheel — free spin ready!"
           title="Daily Bonus Wheel"
         >
-          <span aria-hidden>🎡</span>
+          <img src="./ui/wheel.png" alt="" aria-hidden draggable={false} className="w-7 h-7 shrink-0 rounded-[8px] drop-shadow-[0_1.5px_1px_rgba(0,0,0,0.28)]" />
           <span
             className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-0.5 rounded-full bg-gradient-to-b from-[#ff5e78] to-[#e01e41] text-white font-display text-[10px] leading-[16px] text-center"
             style={{ boxShadow: '0 1.5px 0 #8f0b23, 0 0 0 2px #ffffff' }}
@@ -547,7 +547,7 @@ const Landing: React.FC<LandingProps> = ({
               onClick={onSpin}
               className={`btn3d ${canSpin ? 'btn-yellow shine' : 'btn-indigo'} w-full rounded-2xl px-4 py-3 flex items-center gap-3 text-left`}
             >
-              <span className="w-10 h-10 rounded-xl bg-white/25 flex items-center justify-center text-2xl shrink-0" aria-hidden>🎡</span>
+              <img src="./ui/wheel.png" alt="" aria-hidden draggable={false} className="w-11 h-11 rounded-xl shrink-0 shadow-[0_2px_0_rgba(0,0,0,0.22)]" />
               <span className="flex-1 min-w-0">
                 <span className="block font-display text-lg leading-tight">Daily Bonus Wheel</span>
                 <span className={`block text-[12px] font-bold ${canSpin ? 'text-[#8a4b00]' : 'text-white/80'}`} style={{ textShadow: 'none' }}>

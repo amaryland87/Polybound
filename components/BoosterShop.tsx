@@ -58,9 +58,13 @@ const BoosterShop: React.FC<{
             disabled={!!busy || !available}
             className="btn3d btn-white w-full flex items-center gap-3 p-3 rounded-2xl text-left disabled:opacity-60"
           >
-            <span className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center text-xl bg-gradient-to-b from-[#ff9ed8] to-[#f23d9b] shadow-[0_3px_0_#a81965]" aria-hidden>
-              🎁
-            </span>
+            <img
+              src={pack.id.includes('mega') ? './ui/pack-mega.png' : './ui/pack-starter.png'}
+              alt=""
+              aria-hidden
+              draggable={false}
+              className="w-11 h-11 shrink-0 rounded-xl shadow-[0_3px_0_rgba(0,0,0,0.22)]"
+            />
             <span className="flex-1 min-w-0">
               <span className="block font-display text-lg leading-tight text-[#3b2fae]">{pack.title}</span>
               <span className="block text-[11px] font-extrabold text-[#5b4fd6]/90" style={{ textShadow: 'none' }}>{pack.detail}</span>

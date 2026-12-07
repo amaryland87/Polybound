@@ -62,9 +62,13 @@ const HintShop: React.FC<{ balance: HintBalance; onBought: () => void; onClose: 
       ) : (
         <>
           <div className="w-full p-3.5 rounded-2xl well mb-4 text-left flex items-center gap-3">
-            <span className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center font-display text-xl text-[#6e3b00] bg-gradient-to-b from-[#fff071] to-[#ffbe0b] shadow-[0_3px_0_#b56b00]" aria-hidden>
-              ✨
-            </span>
+            <img
+              src="./boosters/hint.png"
+              alt=""
+              aria-hidden
+              draggable={false}
+              className="w-11 h-11 shrink-0 rounded-xl shadow-[0_3px_0_rgba(0,0,0,0.22)]"
+            />
             <span className="flex-1 min-w-0">
               <span className="block font-display text-[16px] text-white leading-tight">Free hints &amp; rewards</span>
               <span className="block text-[12px] font-bold text-slate-200 leading-snug">
