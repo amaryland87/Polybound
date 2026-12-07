@@ -10,7 +10,8 @@ const move = (overrides: Record<string, unknown> = {}) => ({
 describe('parseMessage', () => {
   it('accepts well-formed messages and drops unknown fields', () => {
     expect(parseMessage({ t: 'resign', extra: 1 })).toEqual({ t: 'resign' });
-    expect(parseMessage({ t: 'start', timeLimit: null, first: 2 })).toEqual({ t: 'start', timeLimit: null, first: 2 });
+    expect(parseMessage({ t: 'start', timeLimit: null, first: 2, size: 10, pieces: ['1-1', '2-1'] }))
+      .toEqual({ t: 'start', timeLimit: null, first: 2, size: 10, pieces: ['1-1', '2-1'] });
     expect(parseMessage(move())).toMatchObject({ t: 'move', pieceId: '5-1' });
   });
 
@@ -18,7 +19,9 @@ describe('parseMessage', () => {
     expect(parseMessage(null)).toBeNull();
     expect(parseMessage('move')).toBeNull();
     expect(parseMessage({ t: 'nope' })).toBeNull();
-    expect(parseMessage({ t: 'start', timeLimit: 60, first: 3 })).toBeNull();
+    expect(parseMessage({ t: 'start', timeLimit: 60, first: 3, size: 14, pieces: ['1-1'] })).toBeNull();
+    expect(parseMessage({ t: 'start', timeLimit: 60, first: 1 })).toBeNull();
+    expect(parseMessage({ t: 'start', timeLimit: 60, first: 1, size: 14, pieces: [] })).toBeNull();
     expect(parseMessage({ ...move(), origin: { x: 'a', y: 1 } })).toBeNull();
     expect(parseMessage({ ...move(), shape: [{ x: 0.5, y: 0 }] })).toBeNull();
   });

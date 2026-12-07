@@ -182,6 +182,18 @@ function makeHand(rand: () => number, count: number, withBridge: boolean): Piece
   return PIECES_TEMPLATE.filter(p => ids.includes(p.id)).map(p => byId(p.id));
 }
 
+// Quick Match hand of `count` pieces (the full set at PIECES_TEMPLATE.length). Hands up to 13 use the
+// level recipe; bigger ones drop random pieces from the full set, always keeping the 1 and the 2.
+export function quickHand(count: number, rand: () => number = Math.random): Piece[] {
+  const total = PIECES_TEMPLATE.length;
+  if (count >= total) return [...PIECES_TEMPLATE];
+  if (count <= 13) return makeHand(rand, Math.max(3, count), count >= 9);
+  const pool = PIECES_TEMPLATE.map(p => p.id).filter(id => id !== '1-1' && id !== '2-1');
+  const drop = new Set<string>();
+  while (drop.size < total - count) drop.add(pool.splice(Math.floor(rand() * pool.length), 1)[0]);
+  return PIECES_TEMPLATE.filter(p => !drop.has(p.id));
+}
+
 // Extra pieces for the rival, from what isn't in its hand yet (big ones first)
 function extraPieces(rand: () => number, hand: Piece[], k: number): Piece[] {
   if (k <= 0) return hand;

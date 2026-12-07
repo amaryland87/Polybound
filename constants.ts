@@ -42,6 +42,10 @@ export const PIECES_TEMPLATE: Piece[] = [
   }
 ];
 
+// Quick Match setup choices: board side length and how many pieces each player starts with
+export const QUICK_BOARD_SIZES = [10, 12, 14];
+export const QUICK_HAND_SIZES = [9, 12, 15, PIECES_TEMPLATE.length]; // the last is the full set
+
 export const PLAYER_COLORS = {
   1: {
     name: 'Crimson',
