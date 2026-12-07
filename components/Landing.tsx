@@ -276,7 +276,10 @@ const DailyCard: React.FC<{ daily: DailyChallenge; progress: Progress; onPlay: (
                 <span aria-hidden>·</span>
                 <span className="whitespace-nowrap">{daily.pieces.length} pieces</span>
                 <span aria-hidden>·</span>
-                <span className="whitespace-nowrap">vs {daily.rival.name}</span>
+                <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                  <img src={daily.rival.avatar} alt="" aria-hidden draggable={false} className="w-4 h-4 rounded-[4px] shrink-0" />
+                  vs {daily.rival.name}
+                </span>
               </>
             )}
           </span>
