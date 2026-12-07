@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Piece, Player } from '../types';
 import { PLAYER_COLORS } from '../constants';
 import { SkinBlock, SkinDefs } from './Board';
@@ -76,10 +76,16 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
   const [canScrollRight, setCanScrollRight] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
   const [rowW, setRowW] = useState(0);
+  // The tray never gets shorter during a game (rows dropping off as pieces run out), so the board never changes size
+  const [lockedH, setLockedH] = useState(0);
+  useLayoutEffect(() => {
+    const h = scrollRef.current?.offsetHeight ?? 0;
+    if (h > lockedH) setLockedH(h);
+  });
 
-  // Tiles never drop below a comfortable touch size. Show every piece when they all fit at that size (picking the
+  // Tiles never drop below a comfortable size. Show every piece when they all fit at that size (picking the
   // row count that gives the biggest tiles); otherwise use as many rows as the height allows and scroll sideways.
-  const MIN = 44, MAX = 58, GX = 6, GY = 10, PADX = 8, PADY = 14;
+  const MIN = 52, MAX = 58, GX = 6, GY = 10, PADX = 8, PADY = 18;
   const layout = (() => {
     const n = Math.max(1, pieces.length);
     const byH = (rows: number) => (gridBudget - PADY - GY * (rows - 1)) / rows;
@@ -90,10 +96,11 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
       if (tile >= MIN && (!best || tile > best.tile)) best = { rows, cols, tile };
     }
     if (best) return { ...best, scroll: false };
-    let rows = 1;
-    while (rows < 4 && byH(rows + 1) >= MIN) rows++;
-    // Stay near the minimum so more pieces are in view at once
-    return { rows, cols: Math.ceil(n / rows), tile: Math.max(MIN, Math.min(48, Math.floor(byH(rows)))), scroll: true };
+    // Scrolling: at least two rows of comfortable tiles; if the height budget is short the board gives up a little room
+    const SCROLL_TILE = 54;
+    let rows = 2;
+    while (rows < 4 && byH(rows + 1) >= SCROLL_TILE) rows++;
+    return { rows, cols: Math.ceil(n / rows), tile: Math.max(SCROLL_TILE, Math.min(MAX, Math.floor(byH(rows)))), scroll: true };
   })();
 
   const updateScrollCue = useCallback(() => {
@@ -142,14 +149,14 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
           onScroll={updateScrollCue}
           // Soft fade on any edge with more pieces past it, so cut-off pieces don't butt into the arrows
           style={{
-            columnGap: GX, rowGap: GY,
+            columnGap: GX, rowGap: GY, minHeight: lockedH || undefined, alignContent: 'center',
             ...(layout.scroll ? (() => {
               const m = `linear-gradient(90deg, ${canScrollLeft ? 'transparent 0, #000 14px' : '#000 0'}, ${canScrollRight ? '#000 calc(100% - 14px), transparent 100%' : '#000 100%'})`;
               // Column-first, so swiping sideways brings in the later pieces
               return { gridTemplateRows: `repeat(${layout.rows}, ${layout.tile}px)`, gridAutoFlow: 'column', gridAutoColumns: `${layout.tile}px`, WebkitMaskImage: m, maskImage: m };
             })() : { gridTemplateColumns: `repeat(${layout.cols}, ${layout.tile}px)`, justifyContent: 'center' }),
           }}
-          className={`flex-1 min-w-0 grid pt-2 pb-1.5 px-1 ${layout.scroll ? 'overflow-x-auto custom-scrollbar snap-x scroll-px-1' : ''}`}
+          className={`flex-1 min-w-0 grid pt-3 pb-1.5 px-1 ${layout.scroll ? 'overflow-x-auto custom-scrollbar snap-x scroll-px-1' : ''}`}
         >
           {pieces.map((piece) => {
             const isSelected = selectedPieceId === piece.id;
