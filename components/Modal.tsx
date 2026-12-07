@@ -52,7 +52,7 @@ const Modal: React.FC<{ title: string; onClose?: () => void; children: React.Rea
       onClick={onClose}
     >
       <div role="dialog" aria-modal="true" aria-labelledby={id}
-        className="relative w-full max-w-lg panel rounded-[28px] max-h-[88vh] flex flex-col pop-in text-left" onClick={e => e.stopPropagation()}>
+        className="relative w-full max-w-lg panel rounded-[28px] modal-panel flex flex-col pop-in text-left" onClick={e => e.stopPropagation()}>
         <div className="absolute -top-5 left-1/2 -translate-x-1/2 z-10">
           <h2 id={id} className="ribbon font-display text-2xl text-white txt-pop whitespace-nowrap">{title}</h2>
         </div>
@@ -61,7 +61,7 @@ const Modal: React.FC<{ title: string; onClose?: () => void; children: React.Rea
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={4} d="M6 18L18 6M6 6l12 12" />
           </svg>
         </button>
-        <div className="overflow-y-auto p-5 pt-9 sm:p-6 sm:pt-10">
+        <div className="modal-scroll p-5 pt-9 sm:p-6 sm:pt-10">
           {children}
           {footer}
         </div>
