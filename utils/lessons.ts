@@ -80,7 +80,7 @@ export const LESSONS: Lesson[] = [
   {
     title: 'Enclosing',
     goal: 'The Cobalt square in the top-right corner has two open sides left. Close both with one piece to enclose it.',
-    success: 'A piece with every edge touching another square or the board edge is enclosed, and its opponent scores +2. Watch out: this counts your own pieces too.',
+    success: 'A piece with every edge touching another square or the board edge is enclosed, and you score +2 for boxing in theirs. Closing in your own piece just seals it, but leave it one open side and your opponent can box it in.',
     hand: ['3-2', '1-1', '2-1'],
     setup: [
       { player: 2, cells: [[13, 0]] },
@@ -116,6 +116,7 @@ export function lessonState(lesson: Lesson): GameState {
     board,
     placedHistory,
     surrounded,
+    sealed: [],
     player1Pieces,
     player2Pieces: [],
     breakdown,

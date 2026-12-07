@@ -47,7 +47,8 @@ export interface GameState {
   player1Pieces: Piece[];
   player2Pieces: Piece[];
   placedHistory: PlacedPiece[];
-  surrounded: string[]; // instanceIds of pieces that have been fully surrounded
+  surrounded: string[]; // instanceIds of pieces boxed in by the opponent (each scores +2 for the opponent)
+  sealed: string[];     // instanceIds of pieces their owner closed in themselves (score for nobody)
   gameOver: boolean;
   endReason: EndReason | null;
   winner: Player | 'Draw' | null;

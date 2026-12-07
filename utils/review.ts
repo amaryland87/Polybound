@@ -2,7 +2,7 @@
 // move, and the points a player left on the table compared with the best move available each turn.
 import { GameState, PlacedPiece, Player, Piece, ROCK } from '../types';
 import { PIECES_TEMPLATE } from '../constants';
-import { Board, calculateScores, checkSurroundings, isInCore, opponentOf } from './gameLogic';
+import { Board, calculateScores, classifyEnclosures, isInCore, opponentOf } from './gameLogic';
 import { bestImmediateGain, scoreMove } from './aiLogic';
 
 export interface ReplayStep {
@@ -10,7 +10,7 @@ export interface ReplayStep {
   player: Player;
   piece: PlacedPiece;
   gain: number;    // mover's points from this move
-  gift: number;    // opponent's points from this move (own piece boxed in)
+  gift: number;    // opponent's points from this move (none under the current rules)
   core: number;    // Core squares taken
   enclosed: number; // opponent pieces enclosed by this move
   scores: { 1: number; 2: number }; // after the move
@@ -34,6 +34,7 @@ export function replay(state: GameState): ReplayStep[] {
   const board = startingBoard(state.board);
   const history: PlacedPiece[] = [];
   let surrounded: string[] = [];
+  let sealed: string[] = [];
   let prev = { 1: 0, 2: 0 };
   const steps: ReplayStep[] = [];
   const start = { 1: startingHand(state, 1).length, 2: startingHand(state, 2).length };
@@ -45,8 +46,9 @@ export function replay(state: GameState): ReplayStep[] {
       if (board[y][x] === null) board[y][x] = piece.playerId;
     }
     history.push(piece);
-    const newly = checkSurroundings(board, history).filter(id => !surrounded.includes(id));
-    surrounded = [...surrounded, ...newly];
+    const enclosed = classifyEnclosures(board, history, piece.playerId, surrounded, sealed);
+    ({ surrounded, sealed } = enclosed);
+    const newly = enclosed.boxedIn;
     const b = calculateScores(board, fakeHand(handSize(history, 1, index + 1)), fakeHand(handSize(history, 2, index + 1)), history, surrounded);
     const scores = { 1: b[1].total, 2: b[2].total };
     const p = piece.playerId, o = opponentOf(p);

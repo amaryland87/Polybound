@@ -115,7 +115,7 @@ const RulesModal: React.FC<{ onClose: () => void; onTutorial?: () => void }> = (
             <ul className="list-disc pl-5 space-y-1">
               <li><b>+1</b> for each square you place on the board.</li>
               <li><b>+1</b> more for each of your squares in the Core, so Core squares count double.</li>
-              <li><b>+2</b> for each opponent piece that ends up enclosed, with every edge touching a square, a rock or the board edge. With hints on, a dashed <b>+2</b> marks the last open side of a piece. Careful: if one of <i>your</i> pieces gets boxed in, even by your own move, your opponent scores it.</li>
+              <li><b>+2</b> for each opponent piece that ends up enclosed, with every edge touching a square, a rock or the board edge. With hints on, a dashed <b>+2</b> marks the last open side of a piece. If you close in one of <i>your</i> pieces yourself, it's sealed and nobody scores it. But leave it one open side and your opponent can fill that gap for <b>+2</b>.</li>
               <li><b>+3</b> bonus for placing all of your pieces.</li>
             </ul>
           </section>
