@@ -44,7 +44,7 @@ const BoosterShop: React.FC<{
             title={`${b.name}: ${b.detail}`}
             className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/15 text-white font-display text-[13px]"
           >
-            <span aria-hidden>{b.icon}</span>
+            <img src={b.image} alt="" aria-hidden draggable={false} className="w-[18px] h-[18px] shrink-0 rounded-[4px]" />
             <span>{boosters[b.id]}</span>
           </span>
         ))}
