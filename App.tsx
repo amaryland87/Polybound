@@ -978,6 +978,20 @@ const App: React.FC = () => {
     showToast('Last move undone');
   }, [freeUndoAllowed, humanCanAct, undoStack, showToast]);
 
+  // Undo asks for a second tap, so a stray tap can't take a move back
+  const [undoArmed, setUndoArmed] = useState(false);
+  useEffect(() => {
+    if (!undoArmed) return;
+    const t = setTimeout(() => setUndoArmed(false), 3000);
+    return () => clearTimeout(t);
+  }, [undoArmed]);
+  useEffect(() => { setUndoArmed(false); }, [gameState.placedHistory.length, selectedPiece]);
+  const tapUndo = useCallback(() => {
+    if (!undoArmed) { setUndoArmed(true); return; }
+    setUndoArmed(false);
+    handleFreeUndo();
+  }, [undoArmed, handleFreeUndo]);
+
   // Saga-level boosters (Rock Breaker, Pocket 1×1, Bonus Bridge) — Saga campaign only, 1 of each per level
   const boostersAllowed = !inLesson && mode === 'Ladder' && !gameState.gameOver;
   const hasRocks = useMemo(() => gameState.board.some(row => row.some(v => v === ROCK)), [gameState.board]);
@@ -993,11 +1007,20 @@ const App: React.FC = () => {
       return;
     }
     if (id === 'undo') {
-      setPendingBooster(null);
       if (undoStack.length === 0) {
+        setPendingBooster(null);
         showToast('No move to undo yet');
         return;
       }
+      // Second tap confirms, like the other boosters
+      if (pendingBooster !== 'undo') {
+        sfx.tap();
+        setHammerMode(false);
+        setPendingBooster('undo');
+        showToast('Tap Undo again to take back your last move');
+        return;
+      }
+      setPendingBooster(null);
       const nextInv = spendBooster('undo');
       if (!nextInv) return;
       const snapshot = undoStack[undoStack.length - 1];
@@ -1896,7 +1919,9 @@ const App: React.FC = () => {
           ) : hintsAllowed ? (
             <div className="flex gap-1 shrink-0">
               {freeUndoAllowed && (
-                <MiniBtn color="blue" onClick={handleFreeUndo} disabled={!humanCanAct || undoStack.length === 0} icon={Icon.undo} label="Undo" showLabel title="Undo last move" />
+                <MiniBtn color={undoArmed ? 'red' : 'blue'} onClick={tapUndo} disabled={!humanCanAct || undoStack.length === 0} pressed={undoArmed}
+                  icon={undoArmed ? Icon.check : Icon.undo} label={undoArmed ? 'Undo?' : 'Undo'} showLabel
+                  title={undoArmed ? 'Tap again to undo your last move' : 'Undo last move'} ariaLabel={undoArmed ? 'Confirm undo' : 'Undo last move'} />
               )}
               <MiniBtn color="purple" onClick={askHint} disabled={!humanCanAct || hintBusy || gameState.gameOver} icon={Icon.spark}
                 label={hintBusy ? 'Thinking' : 'Ask AI'} showLabel title="Ask the AI for its best move (one free a day)"
