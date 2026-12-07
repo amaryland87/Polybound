@@ -27,7 +27,7 @@ import { PUZZLES, puzzleMovesMade } from './utils/puzzles';
 import HintShop from './components/HintShop';
 import { hintBalance, spendHint, addHints } from './utils/hints';
 import {
-  BOOSTERS, BoosterId, BoosterInventory, loadBoosters, spendBooster, awardBoosters,
+  BOOSTERS, HINT_ICON_IMAGE, BoosterId, BoosterInventory, loadBoosters, spendBooster, awardBoosters,
   leastHeldBooster, formatBoosterGrant, makePocketPiece, makeBridgePiece, canSpinToday,
 } from './utils/boosters';
 import SpinWheelModal from './components/SpinWheelModal';
@@ -115,7 +115,7 @@ const CtrlTile: React.FC<{
   return (
     <button onClick={onClick} disabled={disabled} title={title} aria-pressed={pressed} aria-label={ariaLabel}
       className={`ctrl-tile group relative ${hero ? 'flex-[1.55]' : wide ? 'flex-[1.25]' : compact ? 'flex-[0.82]' : 'flex-1'} min-w-0 disabled:opacity-40`}>
-      <span className={`relative w-full h-[44px] px-1.5 rounded-2xl flex items-center justify-center gap-1 transition-transform group-active:translate-y-[3px] ${pulse ? 'confirm-ready' : ''} ${hero && pulse ? 'shine' : ''}`}
+      <span className={`relative w-full h-[44px] px-1.5 rounded-2xl flex items-center justify-center gap-1 transition-transform group-active:translate-y-[3px] ${pressed ? 'ring-2 ring-white' : ''} ${pulse ? 'confirm-ready' : ''} ${hero && pulse ? 'shine' : ''}`}
         style={{
           background: `linear-gradient(180deg, ${top}, ${bottom})`,
           boxShadow: `0 3.5px 0 ${edge}, inset 0 2px 0 rgba(255,255,255,0.55)`,
@@ -201,6 +201,7 @@ const App: React.FC = () => {
   const [usedBoosters, setUsedBoosters] = useState<BoosterId[]>([]);
   const [hammerMode, setHammerMode] = useState(false);
   const [pendingBooster, setPendingBooster] = useState<BoosterId | null>(null);
+  const [pendingHint, setPendingHint] = useState(false);
   const [boosterReward, setBoosterReward] = useState<string | null>(null);
   const [showSpin, setShowSpin] = useState(false);
   const [canSpin, setCanSpin] = useState(() => canSpinToday());
@@ -407,6 +408,7 @@ const App: React.FC = () => {
     setPlacement(null);
     setHammerMode(false);
     setPendingBooster(null);
+    setPendingHint(false);
     setIsAIThinking(false);
     setToast(null);
     setEffects([]);
@@ -895,6 +897,7 @@ const App: React.FC = () => {
     setPlacement(null);
     setConfirmResign(false);
     setPendingBooster(null);
+    setPendingHint(false);
     submittedTurnRef.current = null;
   }, [gameState.turn, gameState.currentPlayer, gameState.player1Pieces, gameState.player2Pieces]);
 
@@ -935,9 +938,20 @@ const App: React.FC = () => {
     const now = hintBalance();
     setHints(now);
     if (now.total === 0) {
+      setPendingHint(false);
       setShowShop(true);
       return;
     }
+    // Require a quick second tap to confirm spending an AI hint before computing/showing it
+    if (!pendingHint) {
+      sfx.tap();
+      setHammerMode(false);
+      setPendingBooster(null);
+      setPendingHint(true);
+      showToast(boostersAllowed ? 'Tap Hint again to use 1 AI Hint' : 'Tap Ask AI again to use 1 AI Hint');
+      return;
+    }
+    setPendingHint(false);
     const capturedId = gameIdRef.current;
     const s = stateRef.current;
     const me = s.currentPlayer;
@@ -982,9 +996,11 @@ const App: React.FC = () => {
       return;
     }
     if (boosters[id] <= 0) {
+      setPendingHint(false);
       setShowBoosterShop(true);
       return;
     }
+    setPendingHint(false);
     if (id === 'undo') {
       setPendingBooster(null);
       if (undoStack.length === 0) {
@@ -1070,6 +1086,7 @@ const App: React.FC = () => {
     if ((!humanCanAct && !isAITurn) || performance.now() < suppressTrayClickUntil.current) return;
     setHammerMode(false);
     setPendingBooster(null);
+    setPendingHint(false);
     setSelectedPiece(prev => {
       if (prev?.id === piece.id) {
         sfx.rotate();
@@ -1122,6 +1139,7 @@ const App: React.FC = () => {
         dragging = true;
         sfx.select();
         setPendingBooster(null);
+        setPendingHint(false);
         setSelectedPiece(dragPiece);
         setHoverCell(null);
         setTrayDragPiece(dragPiece);
@@ -1220,6 +1238,7 @@ const App: React.FC = () => {
       else if (key === 'escape') {
         if (hammerMode) setHammerMode(false);
         else if (pendingBooster) setPendingBooster(null);
+        else if (pendingHint) setPendingHint(false);
         else if (placement) setPlacement(null);
         else deselect();
       }
@@ -1233,7 +1252,7 @@ const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [view, showRules, showPause, handleRotate, handleFlip, placement, selectedPiece, deselect, confirmPlacement, nudge, toggleHints, hammerMode, pendingBooster]);
+  }, [view, showRules, showPause, handleRotate, handleFlip, placement, selectedPiece, deselect, confirmPlacement, nudge, toggleHints, hammerMode, pendingBooster, pendingHint]);
 
   // ---- Starting and leaving games ----
 
@@ -1892,7 +1911,13 @@ const App: React.FC = () => {
                         color: 'white',
                       }}
                     >
-                      <span className="text-[14px] sm:text-[15px] leading-none shrink-0" aria-hidden>{b.icon}</span>
+                      <img
+                        src={b.image}
+                        alt=""
+                        aria-hidden
+                        draggable={false}
+                        className="w-[22px] h-[22px] sm:w-[26px] sm:h-[26px] shrink-0 rounded-[6px] drop-shadow-[0_1.5px_1px_rgba(0,0,0,0.28)]"
+                      />
                       <span className="font-display text-[9.5px] sm:text-[11.5px] leading-none whitespace-nowrap" style={{ textShadow: '0 1.5px 0 rgba(0,0,0,0.22)' }}>
                         {b.id === 'hammer' && hammerMode ? 'Cancel' : pendingBooster === b.id ? 'Confirm' : b.short}
                       </span>
@@ -1914,19 +1939,26 @@ const App: React.FC = () => {
                 disabled={!humanCanAct || hintBusy || gameState.gameOver}
                 title="Ask the AI for its best move (one free a day)"
                 aria-label={`Ask AI for a hint, ${hints.total} left`}
+                aria-pressed={pendingHint}
                 className="ctrl-tile group relative flex-1 min-w-0 disabled:opacity-40"
               >
                 <span
-                  className="relative w-full h-[44px] px-1 rounded-2xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 transition-transform group-active:translate-y-[3px]"
+                  className={`relative w-full h-[44px] px-1 rounded-2xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 transition-transform group-active:translate-y-[3px] ${pendingHint ? 'ring-2 ring-white' : ''}`}
                   style={{
                     background: 'linear-gradient(180deg, #a6f07a, #36b04f)',
                     boxShadow: '0 3.5px 0 #1c6e30, inset 0 2px 0 rgba(255,255,255,0.55)',
                     color: 'white',
                   }}
                 >
-                  <Svg className="h-4 w-4 shrink-0">{Icon.spark}</Svg>
+                  <img
+                    src={HINT_ICON_IMAGE}
+                    alt=""
+                    aria-hidden
+                    draggable={false}
+                    className="w-[22px] h-[22px] sm:w-[26px] sm:h-[26px] shrink-0 rounded-[6px] drop-shadow-[0_1.5px_1px_rgba(0,0,0,0.28)]"
+                  />
                   <span className="font-display text-[9.5px] sm:text-[11.5px] leading-none whitespace-nowrap" style={{ textShadow: '0 1.5px 0 rgba(0,0,0,0.22)' }}>
-                    {hintBusy ? '…' : 'Hint'}
+                    {hintBusy ? '…' : pendingHint ? 'Confirm' : 'Hint'}
                   </span>
                   <span
                     className={`absolute -top-1.5 -right-1 min-w-[18px] h-[18px] px-1 rounded-full font-display text-[10.5px] leading-[18px] text-center ${hints.total ? 'bg-[#ffbe0b] text-[#6e3b00]' : 'bg-white text-[#5b4fd6]'}`}
@@ -1945,7 +1977,8 @@ const App: React.FC = () => {
                   icon={<Svg className="h-5 w-5">{Icon.undo}</Svg>} label="Undo" title="Undo last move" />
               )}
               <CtrlTile onClick={askHint} disabled={!humanCanAct || hintBusy || gameState.gameOver} color="purple"
-                icon={<Svg className="h-5 w-5">{Icon.spark}</Svg>} label={hintBusy ? 'Thinking' : 'Ask AI'}
+                pressed={pendingHint}
+                icon={<img src={HINT_ICON_IMAGE} alt="" aria-hidden draggable={false} className="w-[24px] h-[24px] shrink-0 rounded-[6px] drop-shadow-[0_1.5px_1px_rgba(0,0,0,0.28)]" />} label={hintBusy ? 'Thinking' : pendingHint ? 'Confirm' : 'Ask AI'}
                 title="Ask the AI for its best move (one free a day)" ariaLabel={`Ask AI for a hint, ${hints.total} left`}
                 badge={
                   <span className={`absolute -top-1.5 -right-1 min-w-[18px] h-[18px] px-1 rounded-full font-display text-[11px] leading-[18px] text-center ${hints.total ? 'bg-[#ffbe0b] text-[#6e3b00]' : 'bg-white text-[#5b4fd6]'}`} aria-hidden>

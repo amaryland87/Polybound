@@ -182,15 +182,19 @@ const SpinWheelModal: React.FC<{
                     <path d={wedgePath(130, 130, 112, start, start + SLICE_DEG)} fill={p.color} stroke="#ffffff" strokeWidth="2.5" />
                     {/* Keep icon & label upright by counter-rotating against the wheel angle */}
                     <g transform={`translate(${ix} ${iy}) rotate(${-angle})`}>
-                      <text
-                        x={0}
-                        y={-7}
-                        textAnchor="middle"
-                        dominantBaseline="central"
-                        fontSize="21"
-                      >
-                        {p.icon}
-                      </text>
+                      {p.image ? (
+                        <image href={p.image} x={-13} y={-23} width={26} height={26} />
+                      ) : (
+                        <text
+                          x={0}
+                          y={-7}
+                          textAnchor="middle"
+                          dominantBaseline="central"
+                          fontSize="21"
+                        >
+                          {p.icon}
+                        </text>
+                      )}
                       <text
                         x={0}
                         y={12}
@@ -220,8 +224,13 @@ const SpinWheelModal: React.FC<{
         {/* Result banner */}
         {won && (
           <div className="pop-in w-full mt-3 mb-1 px-4 py-2.5 rounded-2xl bg-gradient-to-b from-[#fff071] to-[#ffbe0b] text-[#6e3b00] shadow-[0_4px_0_#c27a00]">
-            <div className="font-display text-xl leading-tight">
-              {won.icon} {won.label} &amp; +1 ♥ Life!
+            <div className="font-display text-xl leading-tight flex items-center justify-center gap-1.5">
+              {won.image ? (
+                <img src={won.image} alt="" aria-hidden draggable={false} className="w-6 h-6 shrink-0 rounded-[5px]" />
+              ) : (
+                <span>{won.icon}</span>
+              )}
+              <span>{won.label} &amp; +1 ♥ Life!</span>
             </div>
           </div>
         )}
@@ -247,7 +256,7 @@ const SpinWheelModal: React.FC<{
               title={`${b.name}: ${b.detail}`}
               className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/15 text-white font-display text-[12px]"
             >
-              <span aria-hidden>{b.icon}</span>
+              <img src={b.image} alt="" aria-hidden draggable={false} className="w-[18px] h-[18px] shrink-0 rounded-[4px]" />
               <span>{boosters[b.id]}</span>
             </span>
           ))}

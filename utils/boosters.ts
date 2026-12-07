@@ -15,8 +15,11 @@ export interface BoosterMeta {
   short: string;
   detail: string;
   icon: string;
+  image: string;
   colors: [string, string, string]; // [top, bottom, edge]
 }
+
+export const HINT_ICON_IMAGE = './boosters/hint.png';
 
 export const BOOSTERS: BoosterMeta[] = [
   {
@@ -25,6 +28,7 @@ export const BOOSTERS: BoosterMeta[] = [
     short: 'Undo',
     detail: 'Take back your last move',
     icon: '↩',
+    image: './boosters/undo.png',
     colors: ['#c9a4ff', '#8152ff', '#4c24b8'],
   },
   {
@@ -33,6 +37,7 @@ export const BOOSTERS: BoosterMeta[] = [
     short: 'Smash',
     detail: 'Tap any rock on the board to smash it open',
     icon: '🔨',
+    image: './boosters/hammer.png',
     colors: ['#ffc466', '#ff7416', '#b5430a'],
   },
   {
@@ -41,6 +46,7 @@ export const BOOSTERS: BoosterMeta[] = [
     short: '+1×1',
     detail: 'Add an extra single-square piece to your hand',
     icon: '◆',
+    image: './boosters/pocket.png',
     colors: ['#ff9ed8', '#f23d9b', '#a81965'],
   },
   {
@@ -49,6 +55,7 @@ export const BOOSTERS: BoosterMeta[] = [
     short: '+Bridge',
     detail: 'Add an extra bridge piece to your hand',
     icon: '🌉',
+    image: './boosters/bridge.png',
     colors: ['#8fd8ff', '#2f9ff0', '#1a5ea3'],
   },
 ];
@@ -149,17 +156,18 @@ export interface SpinPrize {
   label: string;
   short: string;
   icon: string;
+  image?: string;
   color: string;
   grant?: Partial<BoosterInventory>;
   hints?: number;
 }
 
 export const SPIN_PRIZES: SpinPrize[] = [
-  { id: 'hammer', label: '+1 Rock Breaker', short: 'Smash', icon: '🔨', color: '#ff7416', grant: { hammer: 1 } },
-  { id: 'undo', label: '+1 Undo', short: 'Undo', icon: '↩', color: '#8152ff', grant: { undo: 1 } },
-  { id: 'pocket', label: '+1 Pocket 1×1', short: '+1×1', icon: '◆', color: '#f23d9b', grant: { pocket: 1 } },
-  { id: 'bridge', label: '+1 Bonus Bridge', short: 'Bridge', icon: '🌉', color: '#2f9ff0', grant: { bridge: 1 } },
-  { id: 'hint', label: '+1 Ask AI Hint', short: 'Ask AI', icon: '✨', color: '#2eb844', hints: 1 },
+  { id: 'hammer', label: '+1 Rock Breaker', short: 'Smash', icon: '🔨', image: './boosters/hammer.png', color: '#ff7416', grant: { hammer: 1 } },
+  { id: 'undo', label: '+1 Undo', short: 'Undo', icon: '↩', image: './boosters/undo.png', color: '#8152ff', grant: { undo: 1 } },
+  { id: 'pocket', label: '+1 Pocket 1×1', short: '+1×1', icon: '◆', image: './boosters/pocket.png', color: '#f23d9b', grant: { pocket: 1 } },
+  { id: 'bridge', label: '+1 Bonus Bridge', short: 'Bridge', icon: '🌉', image: './boosters/bridge.png', color: '#2f9ff0', grant: { bridge: 1 } },
+  { id: 'hint', label: '+1 Ask AI Hint', short: 'Ask AI', icon: '✨', image: HINT_ICON_IMAGE, color: '#2eb844', hints: 1 },
   { id: 'pack', label: '+1 Undo & +1 Rock Breaker', short: '×2 Pack', icon: '🎁', color: '#f59f00', grant: { undo: 1, hammer: 1 } },
 ];
 
