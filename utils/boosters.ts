@@ -168,7 +168,7 @@ export const SPIN_PRIZES: SpinPrize[] = [
   { id: 'pocket', label: '+1 Pocket 1×1', short: '+1×1', icon: '◆', image: './boosters/pocket.png', color: '#f23d9b', grant: { pocket: 1 } },
   { id: 'bridge', label: '+1 Bonus Bridge', short: 'Bridge', icon: '🌉', image: './boosters/bridge.png', color: '#2f9ff0', grant: { bridge: 1 } },
   { id: 'hint', label: '+1 Ask AI Hint', short: 'Ask AI', icon: '✨', image: HINT_ICON_IMAGE, color: '#2eb844', hints: 1 },
-  { id: 'pack', label: '+1 Undo & +1 Rock Breaker', short: '×2 Pack', icon: '🎁', color: '#f59f00', grant: { undo: 1, hammer: 1 } },
+  { id: 'pack', label: '+1 Undo & +1 Rock Breaker', short: '×2 Pack', icon: '🎁', image: './ui/gift.png', color: '#f59f00', grant: { undo: 1, hammer: 1 } },
 ];
 
 export function lastSpinDate(): string | null {

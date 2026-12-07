@@ -77,7 +77,7 @@ const Summary: React.FC<SummaryProps> = props => {
   if (props.boosterReward) {
     rewardChips.push({
       key: 'booster',
-      icon: <span aria-hidden>🎁</span>,
+      icon: <img src="./ui/gift.png" alt="" aria-hidden draggable={false} className="w-5 h-5 shrink-0 rounded-[5px]" />,
       label: props.boosterReward,
       bg: 'bg-gradient-to-b from-[#ff9ed8] to-[#f23d9b]',
       text: 'text-white',
@@ -95,7 +95,7 @@ const Summary: React.FC<SummaryProps> = props => {
   outcome?.achieved.forEach(id => {
     rewardChips.push({
       key: `ach-${id}`,
-      icon: <span aria-hidden>🏆</span>,
+      icon: <img src="./ui/trophy.png" alt="" aria-hidden draggable={false} className="w-5 h-5 shrink-0 rounded-[5px]" />,
       label: achievementTitle(id),
       bg: 'bg-gradient-to-b from-[#7fd6ff] to-[#2f8fe0]',
       text: 'text-white',

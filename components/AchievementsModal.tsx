@@ -14,7 +14,13 @@ const AchievementsModal: React.FC<{ progress: Progress; onClose?: () => void; pa
       <ul className="space-y-2.5">
         {list.map(({ a, value, done }) => (
           <li key={a.id} className={`flex items-center gap-3 p-3 rounded-2xl ${done ? 'bg-gradient-to-b from-[#fff071] to-[#ffbe0b] text-[#6e3b00]' : 'well text-white'}`}>
-            <span className={`w-9 h-9 shrink-0 rounded-xl flex items-center justify-center text-lg ${done ? 'bg-white/60' : 'bg-white/10 grayscale opacity-70'}`} aria-hidden>🏆</span>
+            <img
+              src="./ui/trophy.png"
+              alt=""
+              aria-hidden
+              draggable={false}
+              className={`w-10 h-10 shrink-0 rounded-xl ${done ? 'shadow-[0_2px_0_rgba(0,0,0,0.2)]' : 'grayscale opacity-55'}`}
+            />
             <span className="flex-1 min-w-0">
               <span className="block font-display text-[16px] leading-tight">{a.title}</span>
               <span className={`block text-[12px] font-bold ${done ? 'text-[#8a4b00]' : 'text-slate-300'}`}>{a.detail}</span>
