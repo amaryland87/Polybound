@@ -956,16 +956,13 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
                       </>
                     ) : (
                       <>
-                        <span
-                          className="relative z-[1] w-8 h-8 rounded-full flex items-center justify-center font-display text-[15px] text-white shrink-0"
-                          style={{
-                            background: `linear-gradient(180deg, color-mix(in srgb, ${level.rival.color} 45%, white), ${level.rival.color})`,
-                            boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.55), 0 2px 0 rgba(0,0,0,0.18)',
-                            textShadow: '0 1.5px 0 rgba(0,0,0,0.25)',
-                          }}
-                        >
-                          {level.rival.name[0]}
-                        </span>
+                        <img
+                          src={level.rival.avatar}
+                          alt=""
+                          aria-hidden
+                          draggable={false}
+                          className="relative z-[1] w-9 h-9 rounded-[10px] shrink-0 shadow-[0_2px_0_rgba(0,0,0,0.2)]"
+                        />
                         <span className="relative z-[1] flex flex-col leading-tight">
                           <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#7265c9]">
                             {level.boss ? 'Boss Fight' : 'Up Next'}

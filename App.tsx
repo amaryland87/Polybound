@@ -39,6 +39,7 @@ import { identifyRevenueCatUser, initRevenueCat } from './utils/revenuecat';
 import { myWeek, weekLine } from './utils/weekly';
 import { achievementTitle, achievementReward, totalStars as sumStars } from './utils/achievements';
 import { getLevel, goalMet, goalProgress, goalText, GoalStatus, levelStars, costsLifeOnFinish, LEVEL_COUNT, WORLDS } from './utils/levels';
+import { rivalAvatar } from './utils/ladder';
 import LevelIntro from './components/LevelIntro';
 import AchievementsModal from './components/AchievementsModal';
 import WeeklyBoard from './components/WeeklyBoard';
@@ -1624,15 +1625,10 @@ const App: React.FC = () => {
     const totalPts = Math.max(1, gameState.scores[1] + gameState.scores[2]);
     const sharePct = Math.round((gameState.scores[p] / totalPts) * 100);
     const name = playerName(p);
+    const avatar = p === 2 ? rivalAvatar(name) : undefined;
     const emblem = p === 1
       ? <span className="w-2.5 h-2.5 rounded-full bg-white/90 shadow-[0_1px_2px_rgba(0,0,0,0.3)]" />
-      : name === 'Pip'
-        ? <span className="text-[15px] leading-none" aria-hidden>🐣</span>
-        : name === 'Bastion'
-          ? <span className="text-[15px] leading-none" aria-hidden>🛡️</span>
-          : name === 'Oracle'
-            ? <span className="text-[15px] leading-none" aria-hidden>🔮</span>
-            : <span className="w-3 h-3 rounded-full border-[3px] border-white/90 shadow-[0_1px_2px_rgba(0,0,0,0.3)]" />;
+      : <span className="w-3 h-3 rounded-full border-[3px] border-white/90 shadow-[0_1px_2px_rgba(0,0,0,0.3)]" />;
     return (
       <div key={`score-${p}`} className={`score-card relative flex-1 min-w-0 flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-2xl ${p === 2 ? 'flex-row-reverse text-right' : ''} ${active ? 'active' : 'opacity-75'}`}
         style={{ ['--accent' as string]: colors.glow, ['--accent-solid' as string]: colors.primary }}
@@ -1643,10 +1639,15 @@ const App: React.FC = () => {
             {localPlayer === p ? 'YOUR TURN' : 'TURN'}
           </span>
         )}
-        <span className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 rounded-[9px] sm:rounded-[11px] flex items-center justify-center" aria-hidden
-          style={{ background: `linear-gradient(180deg, ${colors.light}, ${colors.primary} 55%, ${colors.dark})`, boxShadow: `inset 0 -3px 0 ${colors.dark}, inset 0 2px 0 rgba(255,255,255,0.55), 0 2px 4px rgba(0,0,0,0.28)` }}>
-          {emblem}
-        </span>
+        {avatar ? (
+          <img src={avatar} alt="" aria-hidden draggable={false}
+            className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 rounded-[9px] sm:rounded-[11px] shadow-[0_2px_4px_rgba(0,0,0,0.32)]" />
+        ) : (
+          <span className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 rounded-[9px] sm:rounded-[11px] flex items-center justify-center" aria-hidden
+            style={{ background: `linear-gradient(180deg, ${colors.light}, ${colors.primary} 55%, ${colors.dark})`, boxShadow: `inset 0 -3px 0 ${colors.dark}, inset 0 2px 0 rgba(255,255,255,0.55), 0 2px 4px rgba(0,0,0,0.28)` }}>
+            {emblem}
+          </span>
+        )}
         <div className="flex-1 min-w-0 flex flex-col gap-[3px]" aria-hidden>
           <div className={`flex items-center gap-1 text-[10px] sm:text-[11px] font-extrabold text-white/85 leading-none ${p === 2 ? 'justify-end' : ''}`}>
             <span className="truncate">{name}</span>

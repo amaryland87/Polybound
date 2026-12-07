@@ -87,10 +87,12 @@ const LevelIntro: React.FC<{
       </div>
 
       <div className="flex items-center gap-3 p-3 rounded-2xl well mb-3">
-        <span className="w-12 h-12 shrink-0 rounded-full flex items-center justify-center font-display text-2xl text-white"
-          style={{ background: `linear-gradient(180deg, color-mix(in srgb, ${r.color} 55%, white), ${r.color})`, boxShadow: '0 3px 0 rgba(0,0,0,0.25), inset 0 2px 0 rgba(255,255,255,0.45), 0 0 0 3px white' }}>
-          {r.name[0]}
-        </span>
+        <img
+          src={r.avatar}
+          alt={r.name}
+          draggable={false}
+          className="w-14 h-14 shrink-0 rounded-2xl shadow-[0_3px_0_rgba(0,0,0,0.28)]"
+        />
         <span className="flex-1 min-w-0 text-left">
           <span className="block font-display text-lg text-white leading-tight">{level.boss ? `Boss: ${r.name}` : r.name} <span className="text-[12px] font-sans font-extrabold text-[#fff071]">{r.title}</span></span>
           <span className="block text-[12px] font-bold text-slate-200">{r.taunt}</span>
