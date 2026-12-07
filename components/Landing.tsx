@@ -28,7 +28,12 @@ export const modeLabel = (mode: Mode) =>
   mode === 'PvP' ? 'Local 1v1' : mode === 'Online' ? 'Online' : mode === 'Ladder' ? 'Ladder' : mode === 'Daily' ? 'Daily challenge' : `${mode} AI`;
 
 export const Flame: React.FC<{ lit: boolean; className?: string }> = ({ lit, className = 'w-5 h-5' }) => (
-  <svg viewBox="0 0 20 20" className={`${className} ${lit ? 'flame' : ''}`} aria-hidden>
+  <svg viewBox="0 0 20 20" className={`${className} ${lit ? 'flame' : ''}`} overflow="visible" aria-hidden>
+    {/* Glow drawn as a soft stroke behind the flame, instead of a drop-shadow filter re-rendered every frame */}
+    {lit && (
+      <path d="M10 1.5c.6 2.6 2.4 3.9 3.8 5.6 1.3 1.6 2.2 3.3 2.2 5.4A6 6 0 014 12.5c0-2 .9-3.6 2.1-4.8.3 1.3 1 2.3 2 2.8C8 7.6 8.5 4.3 10 1.5z"
+        fill="none" stroke="rgba(255,190,11,0.45)" strokeWidth={3.5} strokeLinejoin="round" />
+    )}
     <path d="M10 1.5c.6 2.6 2.4 3.9 3.8 5.6 1.3 1.6 2.2 3.3 2.2 5.4A6 6 0 014 12.5c0-2 .9-3.6 2.1-4.8.3 1.3 1 2.3 2 2.8C8 7.6 8.5 4.3 10 1.5z"
       fill={lit ? '#ff7416' : 'rgba(255,255,255,0.35)'} />
     <path d="M10 9.5c.4 1.4 1.6 2 2 3.4A2.6 2.6 0 0110 16a2.6 2.6 0 01-2.6-2.6c0-1.3.9-2.2 1.6-2.8.1.6.4 1 .9 1.2-.2-1 .1-1.9.1-2.3z"

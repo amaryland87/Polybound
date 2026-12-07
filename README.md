@@ -11,6 +11,8 @@ A tactical two-player polyomino game on a 14×14 grid. Play a friend on the same
 
 Other scripts: `npm test` runs the unit tests (Vitest), `npm run typecheck` runs TypeScript, and `npm run build` makes a production build in `dist/`.
 
+**Music:** the background playlist is composed in code (`utils/lofiSynth.ts`) but the game plays a recording of it, `public/music/lofi-loop.m4a`, because synthesizing every note live drains the battery. After changing the synth, run `npm run render-music` to re-record it (needs Playwright with Chromium and `ffmpeg`).
+
 ## Rules in brief
 
 - Your first piece must touch your home row (Crimson: bottom, Cobalt: top).

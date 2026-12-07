@@ -1,8 +1,13 @@
 import { haptic, hapticSequence, Feel } from './native';
 import { kvGet, kvSet } from './kv';
+import { MUSIC_GAIN, VINYL_GAIN, LOFI_TRACKS, STEPS_PER_TRACK, MusicBus, createMusicBus, playStep, stepSeconds } from './lofiSynth';
+import { LOFI_LOOP } from './lofiLoop';
 
-// Procedural WebAudio sound effects + 4-track original Lo-Fi puzzle background playlist,
-// so the game ships with zero external audio files and works offline & in iOS.
+// Procedural WebAudio sound effects + a 4-track original Lo-Fi background playlist.
+// The playlist is synthesized by utils/lofiSynth.ts, but the app plays a pre-rendered recording of it
+// (public/music/lofi-loop.m4a): one looping buffer instead of creating oscillators for every note keeps
+// the phone cool. The live synth is only a fallback if the recording can't be loaded or decoded.
+// When nothing is playing, the audio context is suspended so the audio hardware can sleep.
 let ctx: AudioContext | null = null;
 let muted = false;
 let musicMuted = false;
@@ -49,347 +54,138 @@ export function setMuted(value: boolean) {
   muted = value;
   kvSet('polybound-muted', value ? '1' : '0');
   if (value) {
-    clearMusicTimer();
-    updateMusicGain();
-    if (ctx && ctx.state === 'running') {
-      void ctx.suspend().catch(() => {});
-    }
-  } else {
-    if (!isHidden()) {
-      if (ctx && ctx.state === 'suspended') {
-        void ctx.resume().then(() => {
-          updateMusicGain();
-          if (!muted && !musicMuted && musicRunning && musicTimer === null) scheduleNextStep();
-        }).catch(() => {});
-      }
-      if (!musicMuted) startMusic();
-    }
-    updateMusicGain();
+    syncMusic(true);
+    if (ctx && ctx.state === 'running') void ctx.suspend().catch(() => {});
+  } else if (!isHidden()) {
+    if (!musicMuted) startMusic();
+    else resumeThenSync();
   }
 }
 
 export function setMusicMuted(value: boolean) {
   musicMuted = value;
   kvSet('polybound-music-muted', value ? '1' : '0');
-  if (value) {
-    clearMusicTimer();
-  } else if (!muted && !isHidden()) {
-    startMusic();
+  if (!value && !muted && !isHidden()) startMusic();
+  else syncMusic();
+}
+
+// ── Music playback ───────────────────────────────────────────────────────────
+
+let musicRunning = false; // the app wants music (true after the first tap)
+let gestureHooked = false;
+
+const musicOn = () => musicRunning && !muted && !musicMuted && !isHidden();
+
+// Recorded loop
+let loopBuffer: AudioBuffer | null = null;
+let loopLoad: Promise<void> | null = null;
+let loopPlayer: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+let loopStartedAt = 0; // context time the current source started
+let loopPos = 0; // where in the loop (seconds) the current source started, so music resumes where it left off
+let useLiveSynth = false; // the recording failed to load: synthesize live instead
+
+function loadLoop(audio: AudioContext): Promise<void> {
+  if (!loopLoad) {
+    loopLoad = fetch(LOFI_LOOP.url)
+      .then(r => {
+        if (!r.ok) throw new Error(`music ${r.status}`);
+        return r.arrayBuffer();
+      })
+      .then(data => audio.decodeAudioData(data))
+      .then(buf => {
+        // Very old Safari only has the callback form of decodeAudioData and resolves to nothing here
+        if (!buf) throw new Error('decode');
+        loopBuffer = buf;
+      })
+      .catch(() => { useLiveSynth = true; });
   }
-  updateMusicGain();
+  return loopLoad;
 }
 
-// ── 4-Track Lo-Fi Playlist (cycles smoothly through all four) ────────────────
-interface LofiTrack {
-  id: string;
-  bpm: number;
-  swing: number;
-  leadType: 'rhodes' | 'flute' | 'bell' | 'chip';
-  chords: number[][];
-  bass: number[];
-  melody: number[][];
-  drums: { kick: number[]; snare: number[]; hat: number[] };
+function startLoop(audio: AudioContext, buffer: AudioBuffer) {
+  const gain = audio.createGain();
+  gain.gain.setValueAtTime(0.0001, audio.currentTime);
+  gain.gain.setTargetAtTime(LOFI_LOOP.gain, audio.currentTime, 0.25);
+  gain.connect(audio.destination);
+  const src = audio.createBufferSource();
+  src.buffer = buffer;
+  src.loop = true;
+  src.loopStart = LOFI_LOOP.loopStart;
+  src.loopEnd = LOFI_LOOP.loopStart + LOFI_LOOP.loopSeconds;
+  src.connect(gain);
+  src.start(audio.currentTime, LOFI_LOOP.loopStart + loopPos);
+  loopStartedAt = audio.currentTime;
+  loopPlayer = { src, gain };
 }
 
-const LOFI_TRACKS: LofiTrack[] = [
-  // 1. Sky Terrace — warm ambient electric-piano jazz
-  {
-    id: 'sky-terrace',
-    bpm: 76,
-    swing: 0.04,
-    leadType: 'rhodes',
-    chords: [
-      [261.63, 329.63, 392.00, 493.88, 587.33], // Cmaj9
-      [220.00, 261.63, 329.63, 392.00, 493.88], // Am9
-      [174.61, 220.00, 261.63, 329.63, 392.00], // Fmaj7
-      [196.00, 246.94, 329.63, 349.23, 440.00], // G13
-    ],
-    bass: [130.81, 110.00, 87.31, 98.00],
-    melody: [
-      [783.99, 0, 0, 659.25, 0, 587.33, 659.25, 0, 523.25, 0, 0, 0, 493.88, 0, 523.25, 0],
-      [659.25, 0, 0, 587.33, 0, 523.25, 0, 493.88, 440.00, 0, 0, 523.25, 0, 587.33, 0, 0],
-      [659.25, 0, 783.99, 0, 880.00, 0, 783.99, 0, 659.25, 0, 587.33, 0, 523.25, 0, 0, 0],
-      [587.33, 0, 659.25, 0, 783.99, 0, 659.25, 587.33, 523.25, 0, 493.88, 0, 440.00, 0, 493.88, 0],
-    ],
-    drums: { kick: [0, 7, 10], snare: [4, 12], hat: [0, 2, 4, 6, 8, 10, 12, 14] },
-  },
-  // 2. Amber Breeze — mellow swung flute-synth groove
-  {
-    id: 'amber-breeze',
-    bpm: 84,
-    swing: 0.06,
-    leadType: 'flute',
-    chords: [
-      [174.61, 220.00, 261.63, 329.63], // Fmaj7
-      [164.81, 207.65, 261.63, 293.66], // E7#5
-      [220.00, 261.63, 329.63, 392.00], // Am9
-      [196.00, 233.08, 293.66, 349.23], // Gm9
-    ],
-    bass: [87.31, 82.41, 110.00, 98.00],
-    melody: [
-      [659.25, 0, 523.25, 587.33, 659.25, 0, 880.00, 0, 783.99, 0, 659.25, 0, 523.25, 0, 0, 0],
-      [622.25, 0, 659.25, 0, 830.61, 0, 659.25, 0, 587.33, 0, 523.25, 0, 493.88, 0, 523.25, 0],
-      [659.25, 0, 783.99, 0, 880.00, 0, 1046.5, 0, 880.00, 0, 783.99, 659.25, 587.33, 0, 0, 0],
-      [698.46, 0, 587.33, 0, 523.25, 0, 587.33, 659.25, 523.25, 0, 0, 440.00, 523.25, 0, 587.33, 0],
-    ],
-    drums: { kick: [0, 6, 10], snare: [4, 12, 15], hat: [0, 2, 4, 6, 8, 10, 12, 14] },
-  },
-  // 3. Starlight Chimes — cozy music-box lullaby
-  {
-    id: 'starlight-chimes',
-    bpm: 72,
-    swing: 0.03,
-    leadType: 'bell',
-    chords: [
-      [196.00, 246.94, 293.66, 369.99], // Gmaj7
-      [246.94, 293.66, 369.99, 440.00], // Bm7
-      [261.63, 329.63, 392.00, 493.88], // Cmaj9
-      [261.63, 311.13, 392.00, 440.00], // Cm6
-    ],
-    bass: [98.00, 123.47, 130.81, 130.81],
-    melody: [
-      [783.99, 0, 739.99, 0, 659.25, 0, 587.33, 0, 493.88, 0, 587.33, 0, 659.25, 0, 0, 0],
-      [739.99, 0, 0, 659.25, 0, 587.33, 0, 493.88, 587.33, 0, 659.25, 0, 739.99, 0, 0, 0],
-      [783.99, 0, 880.00, 0, 987.77, 0, 880.00, 0, 783.99, 0, 659.25, 0, 587.33, 0, 0, 0],
-      [622.25, 0, 659.25, 0, 783.99, 0, 659.25, 0, 622.25, 0, 587.33, 0, 493.88, 0, 0, 0],
-    ],
-    drums: { kick: [0, 8], snare: [4, 12], hat: [2, 6, 10, 14] },
-  },
-  // 4. Prism Rooftop — warm 8-bit lo-fi chillhop
-  {
-    id: 'prism-rooftop',
-    bpm: 86,
-    swing: 0.05,
-    leadType: 'chip',
-    chords: [
-      [293.66, 369.99, 440.00, 554.37], // Dmaj9
-      [246.94, 293.66, 369.99, 440.00], // Bm7
-      [164.81, 196.00, 246.94, 293.66, 369.99], // Em9
-      [220.00, 277.18, 329.63, 392.00], // A13
-    ],
-    bass: [146.83, 123.47, 82.41, 110.00],
-    melody: [
-      [587.33, 0, 739.99, 0, 880.00, 0, 739.99, 880.00, 987.77, 0, 880.00, 0, 739.99, 0, 0, 0],
-      [739.99, 0, 659.25, 0, 587.33, 0, 493.88, 0, 587.33, 0, 659.25, 0, 739.99, 0, 0, 0],
-      [659.25, 0, 739.99, 0, 783.99, 0, 987.77, 0, 880.00, 0, 739.99, 0, 659.25, 0, 587.33, 0],
-      [554.37, 0, 659.25, 0, 739.99, 0, 880.00, 0, 739.99, 0, 659.25, 0, 554.37, 0, 0, 0],
-    ],
-    drums: { kick: [0, 3, 8, 10], snare: [4, 12], hat: [0, 2, 4, 6, 8, 10, 12, 14] },
-  },
-];
+function stopLoop(audio: AudioContext, immediate: boolean) {
+  if (!loopPlayer) return;
+  const { src, gain } = loopPlayer;
+  loopPlayer = null;
+  loopPos = (loopPos + audio.currentTime - loopStartedAt) % LOFI_LOOP.loopSeconds;
+  const now = audio.currentTime;
+  gain.gain.cancelScheduledValues(now);
+  gain.gain.setTargetAtTime(0, now, immediate ? 0.01 : 0.12);
+  try { src.stop(now + (immediate ? 0.05 : 0.6)); } catch { /* already stopped */ }
+}
 
-// Each track plays 2 full 4-bar phrases (8 bars = 128 sixteenth-note steps) before advancing
-const STEPS_PER_TRACK = 128;
-const MUSIC_GAIN = 0.24;
-const VINYL_GAIN = 0.14;
+// Brings playback in line with musicOn(). `immediate` skips the fade (muting, going to the background).
+function syncMusic(immediate = false) {
+  const audio = ctx;
+  if (!audio) return;
+  if (useLiveSynth) {
+    syncLiveSynth(audio);
+  } else if (musicOn()) {
+    if (!loopBuffer) {
+      void loadLoop(audio).then(() => syncMusic());
+      return;
+    }
+    if (!loopPlayer) startLoop(audio, loopBuffer);
+  } else {
+    stopLoop(audio, immediate);
+  }
+  if (!musicOn()) scheduleIdleSuspend(1000);
+}
 
-let musicMaster: GainNode | null = null;
-let vinylGain: GainNode | null = null;
-let noiseBuffer: AudioBuffer | null = null;
+// Resume the context (if it was suspended) before starting anything, so new sources don't queue up silently
+function resumeThenSync() {
+  const audio = getCtx();
+  if (!audio) return;
+  if (audio.state === 'suspended' && !muted && !isHidden()) void audio.resume().then(() => syncMusic(), () => {});
+  else syncMusic();
+}
+
+// Suspend the context once nothing has played for a while: a running context keeps the audio hardware awake
+// even when silent. Any sound effect resumes it (see getCtx).
+const IDLE_SUSPEND_MS = 4000;
+let idleTimer: number | null = null;
+function scheduleIdleSuspend(soundMs: number) {
+  if (typeof window === 'undefined') return;
+  if (idleTimer !== null) clearTimeout(idleTimer);
+  idleTimer = window.setTimeout(() => {
+    idleTimer = null;
+    if (ctx && ctx.state === 'running' && !musicOn() && !loopPlayer) void ctx.suspend().catch(() => {});
+  }, soundMs + IDLE_SUSPEND_MS);
+}
+
+// Live synth fallback: schedules each 16th note just before it plays
+let liveBus: MusicBus | null = null;
 let musicTimer: number | null = null;
 let trackIndex = 0;
 let stepIndex = 0;
-let musicRunning = false;
-let gestureHooked = false;
 
-function ensureMusicBus(audio: AudioContext): GainNode {
-  if (musicMaster) return musicMaster;
-  const master = audio.createGain();
-  const hidden = typeof document !== 'undefined' && document.hidden;
-  master.gain.setValueAtTime(muted || musicMuted || hidden ? 0 : MUSIC_GAIN, audio.currentTime);
-
-  // Warm lo-fi tape low-pass filter
-  const lp = audio.createBiquadFilter();
-  lp.type = 'lowpass';
-  lp.frequency.setValueAtTime(2050, audio.currentTime);
-  lp.Q.setValueAtTime(0.7, audio.currentTime);
-
-  // Cozy stereo-feel ambient echo
-  const delay = audio.createDelay(1.0);
-  delay.delayTime.setValueAtTime(0.34, audio.currentTime);
-  const fb = audio.createGain();
-  fb.gain.setValueAtTime(0.24, audio.currentTime);
-  const wet = audio.createGain();
-  wet.gain.setValueAtTime(0.22, audio.currentTime);
-
-  master.connect(lp);
-  lp.connect(audio.destination);
-  lp.connect(delay);
-  delay.connect(fb).connect(delay);
-  delay.connect(wet).connect(audio.destination);
-
-  // Shared noise buffer for brushed lo-fi snare & hi-hat
-  const nLen = audio.sampleRate * 2;
-  noiseBuffer = audio.createBuffer(1, nLen, audio.sampleRate);
-  const nData = noiseBuffer.getChannelData(0);
-  for (let i = 0; i < nLen; i++) nData[i] = Math.random() * 2 - 1;
-
-  // Subtle warm vinyl crackle loop
-  const vLen = audio.sampleRate * 3;
-  const vBuf = audio.createBuffer(1, vLen, audio.sampleRate);
-  const vd = vBuf.getChannelData(0);
-  for (let i = 0; i < vLen; i++) {
-    vd[i] = (Math.random() * 2 - 1) * 0.011 + (Math.random() < 0.0004 ? (Math.random() * 2 - 1) * 0.3 : 0);
+function syncLiveSynth(audio: AudioContext) {
+  const on = musicOn();
+  if (on && !liveBus) liveBus = createMusicBus(audio, 0, 0);
+  if (liveBus) {
+    const now = audio.currentTime;
+    for (const [node, level] of [[liveBus.master, MUSIC_GAIN], [liveBus.vinylGain, VINYL_GAIN]] as const) {
+      node.gain.cancelScheduledValues(now);
+      node.gain.setTargetAtTime(on ? level : 0, now, 0.25);
+    }
   }
-  const vinyl = audio.createBufferSource();
-  vinyl.buffer = vBuf;
-  vinyl.loop = true;
-  const vFilter = audio.createBiquadFilter();
-  vFilter.type = 'bandpass';
-  vFilter.frequency.setValueAtTime(1800, audio.currentTime);
-  vinylGain = audio.createGain();
-  vinylGain.gain.setValueAtTime(muted || musicMuted || hidden ? 0 : VINYL_GAIN, audio.currentTime);
-  vinyl.connect(vFilter).connect(vinylGain).connect(audio.destination);
-  vinyl.start();
-
-  musicMaster = master;
-  return master;
-}
-
-function updateMusicGain() {
-  if (!ctx || !musicMaster) return;
-  const on = !muted && !musicMuted && !isHidden() && musicRunning;
-  const now = ctx.currentTime;
-  musicMaster.gain.cancelScheduledValues(now);
-  musicMaster.gain.setTargetAtTime(on ? MUSIC_GAIN : 0, now, 0.25);
-  if (vinylGain) {
-    vinylGain.gain.cancelScheduledValues(now);
-    vinylGain.gain.setTargetAtTime(on ? VINYL_GAIN : 0, now, 0.25);
-  }
-}
-
-function playRhodesChord(audio: AudioContext, bus: GainNode, freqs: number[], time: number, dur: number) {
-  freqs.forEach((f, idx) => {
-    const osc = audio.createOscillator();
-    const tine = audio.createOscillator();
-    const g = audio.createGain();
-    const tg = audio.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(f * (1 + (idx % 2 === 0 ? 0.0018 : -0.0015)), time);
-    tine.type = 'triangle';
-    tine.frequency.setValueAtTime(f * 2, time);
-    tg.gain.setValueAtTime(0.14, time);
-    tg.gain.exponentialRampToValueAtTime(0.001, time + 0.18);
-
-    const onset = time + idx * 0.014;
-    g.gain.setValueAtTime(0.0001, time);
-    g.gain.linearRampToValueAtTime(0.085, onset + 0.025);
-    g.gain.exponentialRampToValueAtTime(0.001, time + dur);
-
-    osc.connect(g);
-    tine.connect(tg).connect(g);
-    g.connect(bus);
-    osc.start(onset);
-    tine.start(onset);
-    osc.stop(time + dur + 0.08);
-    tine.stop(time + dur + 0.08);
-  });
-}
-
-function playBass(audio: AudioContext, bus: GainNode, freq: number, time: number, dur: number) {
-  const osc = audio.createOscillator();
-  const g = audio.createGain();
-  osc.type = 'triangle';
-  osc.frequency.setValueAtTime(freq, time);
-  g.gain.setValueAtTime(0.0001, time);
-  g.gain.linearRampToValueAtTime(0.24, time + 0.02);
-  g.gain.exponentialRampToValueAtTime(0.001, time + dur);
-  osc.connect(g).connect(bus);
-  osc.start(time);
-  osc.stop(time + dur + 0.05);
-}
-
-function playLead(audio: AudioContext, bus: GainNode, freq: number, time: number, dur: number, style: LofiTrack['leadType']) {
-  const osc = audio.createOscillator();
-  const g = audio.createGain();
-  if (style === 'chip') {
-    osc.type = 'square';
-    const f = audio.createBiquadFilter();
-    f.type = 'lowpass';
-    f.frequency.setValueAtTime(1150, time);
-    osc.frequency.setValueAtTime(freq, time);
-    g.gain.setValueAtTime(0.0001, time);
-    g.gain.linearRampToValueAtTime(0.065, time + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.001, time + dur);
-    osc.connect(f).connect(g).connect(bus);
-  } else if (style === 'flute') {
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(freq * 0.992, time);
-    osc.frequency.exponentialRampToValueAtTime(freq, time + 0.035);
-    g.gain.setValueAtTime(0.0001, time);
-    g.gain.linearRampToValueAtTime(0.11, time + 0.028);
-    g.gain.exponentialRampToValueAtTime(0.001, time + dur);
-    osc.connect(g).connect(bus);
-  } else if (style === 'bell') {
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(freq, time);
-    const hi = audio.createOscillator();
-    const hg = audio.createGain();
-    hi.type = 'sine';
-    hi.frequency.setValueAtTime(freq * 3, time);
-    hg.gain.setValueAtTime(0.03, time);
-    hg.gain.exponentialRampToValueAtTime(0.0005, time + 0.22);
-    g.gain.setValueAtTime(0.0001, time);
-    g.gain.linearRampToValueAtTime(0.11, time + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.001, time + dur * 1.4);
-    osc.connect(g);
-    hi.connect(hg).connect(g);
-    g.connect(bus);
-    hi.start(time);
-    hi.stop(time + dur * 1.45);
-  } else {
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(freq, time);
-    g.gain.setValueAtTime(0.0001, time);
-    g.gain.linearRampToValueAtTime(0.115, time + 0.016);
-    g.gain.exponentialRampToValueAtTime(0.001, time + dur * 1.3);
-    osc.connect(g).connect(bus);
-  }
-  osc.start(time);
-  osc.stop(time + dur * 1.5);
-}
-
-function playKick(audio: AudioContext, bus: GainNode, time: number) {
-  const osc = audio.createOscillator();
-  const g = audio.createGain();
-  osc.type = 'sine';
-  osc.frequency.setValueAtTime(125, time);
-  osc.frequency.exponentialRampToValueAtTime(42, time + 0.11);
-  g.gain.setValueAtTime(0.32, time);
-  g.gain.exponentialRampToValueAtTime(0.001, time + 0.16);
-  osc.connect(g).connect(bus);
-  osc.start(time);
-  osc.stop(time + 0.18);
-}
-
-function playSnare(audio: AudioContext, bus: GainNode, time: number, ghost: boolean) {
-  if (!noiseBuffer) return;
-  const src = audio.createBufferSource();
-  src.buffer = noiseBuffer;
-  const bp = audio.createBiquadFilter();
-  bp.type = 'bandpass';
-  bp.frequency.setValueAtTime(1100, time);
-  const g = audio.createGain();
-  g.gain.setValueAtTime(ghost ? 0.045 : 0.11, time);
-  g.gain.exponentialRampToValueAtTime(0.001, time + 0.11);
-  src.connect(bp).connect(g).connect(bus);
-  src.start(time);
-  src.stop(time + 0.12);
-}
-
-function playHat(audio: AudioContext, bus: GainNode, time: number, accent: boolean) {
-  if (!noiseBuffer) return;
-  const src = audio.createBufferSource();
-  src.buffer = noiseBuffer;
-  const hp = audio.createBiquadFilter();
-  hp.type = 'highpass';
-  hp.frequency.setValueAtTime(5200, time);
-  const g = audio.createGain();
-  g.gain.setValueAtTime(accent ? 0.032 : 0.018, time);
-  g.gain.exponentialRampToValueAtTime(0.001, time + 0.045);
-  src.connect(hp).connect(g).connect(bus);
-  src.start(time);
-  src.stop(time + 0.055);
+  if (!on) clearMusicTimer();
+  else if (musicTimer === null) scheduleNextStep();
 }
 
 function clearMusicTimer() {
@@ -401,66 +197,33 @@ function clearMusicTimer() {
 
 function scheduleNextStep() {
   musicTimer = null;
-  if (!musicRunning || muted || musicMuted || isHidden()) return;
-  const tr = LOFI_TRACKS[trackIndex % LOFI_TRACKS.length];
-  const stepSec = 60 / tr.bpm / 4;
-
+  if (!musicOn() || !liveBus) return;
   if (ctx && ctx.state === 'running') {
-    const bus = ensureMusicBus(ctx);
-    const bar = Math.floor(stepIndex / 16) % tr.chords.length;
-    const s = stepIndex % 16;
-    const swingOffset = s % 2 === 1 ? stepSec * tr.swing * 2.5 : 0;
-    const t = ctx.currentTime + 0.04 + swingOffset;
-
-    if (s === 0) {
-      playRhodesChord(ctx, bus, tr.chords[bar], t, stepSec * 15);
-      playBass(ctx, bus, tr.bass[bar], t, stepSec * 8);
-    } else if (s === 10) {
-      playBass(ctx, bus, tr.bass[bar] * 1.5, t, stepSec * 5);
-    }
-
-    const note = tr.melody[bar][s];
-    if (note > 0) playLead(ctx, bus, note, t, stepSec * 3.2, tr.leadType);
-    if (tr.drums.kick.includes(s)) playKick(ctx, bus, t);
-    if (tr.drums.snare.includes(s)) playSnare(ctx, bus, t, s === 15);
-    if (tr.drums.hat.includes(s)) playHat(ctx, bus, t, s % 4 === 0);
-
+    playStep(ctx, liveBus, trackIndex, stepIndex, ctx.currentTime + 0.04);
     stepIndex++;
     if (stepIndex >= STEPS_PER_TRACK) {
       stepIndex = 0;
       trackIndex = (trackIndex + 1) % LOFI_TRACKS.length;
     }
   }
-
   // Schedule next 16th note using the active track's BPM so tempo transitions stay tight
-  if (!musicRunning || muted || musicMuted || isHidden()) return;
-  const nextTrack = LOFI_TRACKS[trackIndex % LOFI_TRACKS.length];
-  const nextStepMs = (60 / nextTrack.bpm / 4) * 1000;
-  musicTimer = window.setTimeout(scheduleNextStep, nextStepMs);
+  musicTimer = window.setTimeout(scheduleNextStep, stepSeconds(LOFI_TRACKS[trackIndex]) * 1000);
 }
 
 export function startMusic() {
   if (muted || musicMuted || isHidden()) return;
-  const audio = getCtx();
-  if (!audio) return;
-  ensureMusicBus(audio);
   musicRunning = true;
-  updateMusicGain();
-  if (musicTimer === null) {
-    scheduleNextStep();
-  }
+  resumeThenSync();
 }
 
 export function stopMusic() {
   musicRunning = false;
-  clearMusicTimer();
-  updateMusicGain();
+  syncMusic();
 }
 
 export function suspendAudioForBackground() {
   backgrounded = true;
-  clearMusicTimer();
-  updateMusicGain();
+  syncMusic(true);
   if (ctx && ctx.state === 'running') {
     void ctx.suspend().catch(() => {});
   }
@@ -468,22 +231,9 @@ export function suspendAudioForBackground() {
 
 export function resumeAudioFromBackground() {
   backgrounded = false;
-  if (muted) return;
-  if (ctx && ctx.state === 'suspended') {
-    void ctx.resume().then(() => {
-      updateMusicGain();
-      if (!muted && !musicMuted && !isHidden()) {
-        if (musicRunning && musicTimer === null) scheduleNextStep();
-        else if (!musicRunning) startMusic();
-      }
-    }).catch(() => {});
-  } else {
-    updateMusicGain();
-    if (!muted && !musicMuted && !isHidden()) {
-      if (ctx && !musicRunning) startMusic();
-      else if (musicRunning && musicTimer === null) scheduleNextStep();
-    }
-  }
+  if (muted || !ctx) return;
+  if (!musicMuted) musicRunning = true;
+  resumeThenSync();
 }
 
 // Start the Lo-Fi playlist automatically on the user's first tap/keypress
@@ -494,6 +244,7 @@ export function initAudioOnGesture() {
   const unlock = () => {
     getCtx();
     if (!muted && !musicMuted && !isHidden()) startMusic();
+    else scheduleIdleSuspend(0);
     window.removeEventListener('pointerdown', unlock);
     window.removeEventListener('keydown', unlock);
   };
@@ -526,6 +277,7 @@ function tone(freq: number, duration: number, type: OscillatorType = 'sine', gai
     osc.connect(amp).connect(audio.destination);
     osc.start(t);
     osc.stop(t + duration + 0.05);
+    scheduleIdleSuspend((delay + duration) * 1000);
   } catch {
     // audio not available
   }

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Piece, Player } from '../types';
 import { PLAYER_COLORS } from '../constants';
 import { SkinBlock, SkinDefs } from './Board';
@@ -15,6 +15,8 @@ interface PieceTrayProps {
   label: string;
   statusText?: string;
   skin?: SkinId;
+  gridBudget?: number; // height in px the piece grid may take without shrinking the board
+  headerActions?: React.ReactNode; // game controls shown in the header line
 }
 
 export const PieceGlyph = React.memo<{ piece: Piece; player: Player; size?: number; highlight?: boolean; skin?: SkinId }>(({
@@ -44,16 +46,75 @@ export const PieceGlyph = React.memo<{ piece: Piece; player: Player; size?: numb
   );
 });
 
-const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selectedPieceId, onSelectPiece, onPiecePointerDown, disabled, label, statusText, skin }) => {
+// Side button beside (never over) the scrolling row, so it's obvious the tray scrolls sideways
+const ScrollArrow: React.FC<{ dir: 1 | -1; enabled: boolean; onClick: () => void }> = ({ dir, enabled, onClick }) => {
+  const right = dir === 1;
+  return (
+    <button
+      type="button"
+      aria-label={right ? 'Scroll pieces right' : 'Scroll pieces left'}
+      aria-disabled={!enabled}
+      tabIndex={enabled ? 0 : -1}
+      onClick={() => enabled && onClick()}
+      className={`shrink-0 self-center w-[22px] h-[46px] shorter:h-[40px] rounded-[11px] flex items-center justify-center text-white
+        bg-gradient-to-b from-[#7d70ff] to-[#4a3fd0] ring-1 ring-white/70
+        shadow-[0_3px_0_#2a1f8f,inset_0_1px_0_rgba(255,255,255,0.45)]
+        transition-[opacity,transform,box-shadow] duration-150
+        ${enabled ? 'active:translate-y-[2px] active:shadow-[0_1px_0_#2a1f8f,inset_0_1px_0_rgba(255,255,255,0.45)]' : 'opacity-30 saturate-50 cursor-default'}`}
+    >
+      <svg viewBox="0 0 12 16" width="11" height="15" aria-hidden className="drop-shadow-[0_1px_0_rgba(42,31,143,0.6)]">
+        <path d={right ? 'M4 3l5 5-5 5' : 'M8 3L3 8l5 5'} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </button>
+  );
+};
+
+const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selectedPieceId, onSelectPiece, onPiecePointerDown, disabled, label, statusText, skin, gridBudget = 0, headerActions }) => {
   const colors = PLAYER_COLORS[player];
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
-  const twoRows = pieces.length > 6;
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [rowW, setRowW] = useState(0);
+  // The tray never gets shorter during a game (rows dropping off as pieces run out), so the board never changes size
+  const [lockedH, setLockedH] = useState(0);
+  useLayoutEffect(() => {
+    const h = scrollRef.current?.offsetHeight ?? 0;
+    if (h > lockedH) setLockedH(h);
+  });
+
+  // Tiles never drop below a comfortable size. Show every piece when they all fit at that size (picking the
+  // row count that gives the biggest tiles); otherwise use as many rows as the height allows and scroll sideways.
+  const MIN = 52, MAX = 58, GX = 6, GY = 10, PADX = 8, PADY = 18;
+  const layout = (() => {
+    const n = Math.max(1, pieces.length);
+    const byH = (rows: number) => (gridBudget - PADY - GY * (rows - 1)) / rows;
+    let best: { rows: number; cols: number; tile: number } | null = null;
+    for (let rows = 1; rows <= 4; rows++) {
+      const cols = Math.ceil(n / rows);
+      const tile = Math.floor(Math.min((rowW - PADX - GX * (cols - 1)) / cols, byH(rows), MAX));
+      if (tile >= MIN && (!best || tile > best.tile)) best = { rows, cols, tile };
+    }
+    if (best) return { ...best, scroll: false };
+    // Scrolling: at least two rows of comfortable tiles; if the height budget is short the board gives up a little room
+    const SCROLL_TILE = 54;
+    let rows = 2;
+    while (rows < 4 && byH(rows + 1) >= SCROLL_TILE) rows++;
+    return { rows, cols: Math.ceil(n / rows), tile: Math.max(SCROLL_TILE, Math.min(MAX, Math.floor(byH(rows)))), scroll: true };
+  })();
 
   const updateScrollCue = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
+    if (rowRef.current) setRowW(rowRef.current.clientWidth);
+    setCanScrollLeft(el.scrollLeft > 8);
     setCanScrollRight(el.scrollWidth - el.clientWidth - el.scrollLeft > 8);
+  }, []);
+
+  const scrollByPage = useCallback((dir: 1 | -1) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollBy({ left: dir * Math.max(120, el.clientWidth * 0.7), behavior: 'smooth' });
   }, []);
 
   useEffect(() => {
@@ -62,32 +123,40 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(updateScrollCue);
     ro.observe(el);
+    if (rowRef.current) ro.observe(rowRef.current);
     return () => ro.disconnect();
-  }, [pieces.length, updateScrollCue]);
+  }, [pieces.length, layout.scroll, layout.tile, layout.rows, updateScrollCue]);
 
   return (
     <div className={`tray w-full flex flex-col gap-0 px-2 pt-1.5 pb-1 rounded-[18px] transition-all duration-300 ${disabled ? 'opacity-60 pointer-events-none saturate-[.4]' : ''}`}
       style={{ ['--accent' as string]: colors.glow }}>
       <div className="flex justify-between items-center gap-2 px-1">
-        <span className="font-display text-[13px] leading-tight flex items-center gap-1.5 text-[#3b2fae] min-w-0" aria-live="polite">
+        <span className="font-display min-h-[34px] flex items-center gap-1.5 text-[#3b2fae] min-w-0" aria-live="polite">
           <span className="w-2.5 h-2.5 shrink-0 rounded-[3px]" style={{ background: colors.primary, boxShadow: `inset 0 -1.5px 0 ${colors.dark}, inset 0 1px 0 ${colors.light}` }} />
-          <span className="truncate leading-tight">{statusText || label}</span>
+          <span className="line-clamp-2 text-[12.5px] leading-[14px]" title={statusText || label}>{statusText || label}</span>
         </span>
+        {headerActions ?? (
         <span className="text-[11px] font-extrabold text-[#7369c6] shrink-0">
           <span className="text-[#3b2fae]">{pieces.length}</span> left
-        </span>
+        </span>)}
       </div>
 
-      <div className="relative">
+      <div ref={rowRef} className={`flex items-center ${layout.scroll ? 'gap-1' : ''}`}>
+        {layout.scroll && <ScrollArrow dir={-1} enabled={canScrollLeft} onClick={() => scrollByPage(-1)} />}
         <div
           ref={scrollRef}
           data-tray-scroll
           onScroll={updateScrollCue}
-          className={
-            twoRows
-              ? 'grid grid-rows-2 grid-flow-col auto-cols-max overflow-x-auto gap-x-2 gap-y-2.5 py-2.5 px-2.5 custom-scrollbar snap-x'
-              : 'flex overflow-x-auto gap-2 py-2.5 px-2.5 custom-scrollbar snap-x'
-          }
+          // Soft fade on any edge with more pieces past it, so cut-off pieces don't butt into the arrows
+          style={{
+            columnGap: GX, rowGap: GY, minHeight: lockedH || undefined, alignContent: 'center',
+            ...(layout.scroll ? (() => {
+              const m = `linear-gradient(90deg, ${canScrollLeft ? 'transparent 0, #000 14px' : '#000 0'}, ${canScrollRight ? '#000 calc(100% - 14px), transparent 100%' : '#000 100%'})`;
+              // Column-first, so swiping sideways brings in the later pieces
+              return { gridTemplateRows: `repeat(${layout.rows}, ${layout.tile}px)`, gridAutoFlow: 'column', gridAutoColumns: `${layout.tile}px`, WebkitMaskImage: m, maskImage: m };
+            })() : { gridTemplateColumns: `repeat(${layout.cols}, ${layout.tile}px)`, justifyContent: 'center' }),
+          }}
+          className={`flex-1 min-w-0 grid pt-3 pb-1.5 px-1 ${layout.scroll ? 'overflow-x-auto custom-scrollbar snap-x scroll-px-1' : ''}`}
         >
           {pieces.map((piece) => {
             const isSelected = selectedPieceId === piece.id;
@@ -101,16 +170,16 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
                 onClick={() => onSelectPiece(piece)}
                 onPointerDown={e => onPiecePointerDown(piece, e)}
                 // Touch drags are handled in script: sideways swipes scroll the tray, anything else pulls the piece out
-                style={{ touchAction: 'none' }}
+                style={{ touchAction: 'none', width: layout.tile, height: layout.tile }}
                 title={fits ? `${isBridge ? 'Bridge piece: dashed squares can hop over enemy squares' : `${piece.size}-square piece`}. Drag onto the board, tap again to rotate` : 'No legal placement right now'}
-                className={`piece-btn slot select-none flex-shrink-0 ${twoRows ? 'w-[48px] h-[48px] shorter:w-10 shorter:h-10' : 'w-[52px] h-[52px] shorter:w-11 shorter:h-11'} relative flex items-center justify-center rounded-2xl snap-start
+                className={`piece-btn slot select-none flex-shrink-0 rounded-2xl relative flex items-center justify-center snap-start
                   ${isSelected ? 'selected z-10' : ''}
                   ${fits ? '' : 'opacity-35 grayscale'}`}
               >
-                <PieceGlyph piece={piece} player={player} highlight={isSelected} size={twoRows ? 38 : 42} skin={skin} />
-                <span className="absolute -bottom-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full font-display text-[10px] leading-[17px] text-white bg-[#4a3fd0] shadow-[0_2px_0_#2a1f8f,inset_0_1px_0_rgba(255,255,255,0.35)]">{piece.size}</span>
+                <PieceGlyph piece={piece} player={player} highlight={isSelected} size={Math.floor(layout.tile * 0.8)} skin={skin} />
+                <span className={`absolute -bottom-1 -right-1 min-w-[17px] h-[17px] text-[10px] leading-[17px] px-1 rounded-full font-display text-white bg-[#4a3fd0] shadow-[0_2px_0_#2a1f8f,inset_0_1px_0_rgba(255,255,255,0.35)]`}>{piece.size}</span>
                 {isBridge && (
-                  <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 font-display text-[8.5px] tracking-wide px-1.5 leading-[12px] rounded-full text-white bg-gradient-to-b from-[#a77bff] to-[#6938eb] ring-1 ring-white/80 shadow-[0_1.5px_0_#3f18a8]">BRIDGE</span>
+                  <span className={`absolute -top-1.5 text-[8px] px-1.5 leading-[11px] left-1/2 -translate-x-1/2 font-display tracking-wide rounded-full text-white bg-gradient-to-b from-[#a77bff] to-[#6938eb] ring-1 ring-white/80 shadow-[0_1.5px_0_#3f18a8]`}>BRIDGE</span>
                 )}
               </button>
             );
@@ -121,15 +190,7 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
             </div>
           )}
         </div>
-        {canScrollRight && (
-          <div
-            aria-hidden
-            className="pointer-events-none absolute top-1 bottom-1 right-0 w-7 rounded-r-xl flex items-center justify-end pr-0.5"
-            style={{ background: 'linear-gradient(90deg, rgba(226,230,255,0), rgba(226,230,255,0.95) 70%)' }}
-          >
-            <span className="font-display text-[13px] text-[#4a3fd0]/80">›</span>
-          </div>
-        )}
+        {layout.scroll && <ScrollArrow dir={1} enabled={canScrollRight} onClick={() => scrollByPage(1)} />}
       </div>
     </div>
   );

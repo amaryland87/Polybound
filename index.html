@@ -64,21 +64,32 @@
           radial-gradient(90% 50% at 50% 110%, rgba(255, 90, 190, 0.45), transparent 60%),
           linear-gradient(180deg var(--in-oklab), #5b78ff 0%, #6a4cf2 45%, #4a22b8 100%);
       }
+      /* Performance: the ambient background runs on every screen, forever, so it must stay on the GPU compositor.
+         The tile pattern lives on an oversized ::before layer that is moved with transform (painted once),
+         never with background-position (which repaints the whole viewport every frame).
+         Slow ambient loops use steps() so they update ~30 times a second instead of at the display's 60–120Hz. */
       .bg-pattern {
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect x='6' y='6' width='20' height='20' rx='5' fill='white' fill-opacity='0.07'/%3E%3Crect x='38' y='38' width='20' height='20' rx='5' fill='white' fill-opacity='0.05'/%3E%3C/svg%3E");
-        background-size: 64px 64px;
-        animation: pan 40s linear infinite;
+        overflow: hidden;
         mask-image: linear-gradient(180deg, black, rgba(0,0,0,0.35));
         -webkit-mask-image: linear-gradient(180deg, black, rgba(0,0,0,0.35));
       }
-      @keyframes pan { to { background-position: 64px 64px; } }
+      .bg-pattern::before {
+        content: ''; position: absolute; top: -64px; left: -64px; right: 0; bottom: 0;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect x='6' y='6' width='20' height='20' rx='5' fill='white' fill-opacity='0.07'/%3E%3Crect x='38' y='38' width='20' height='20' rx='5' fill='white' fill-opacity='0.05'/%3E%3C/svg%3E");
+        background-size: 64px 64px;
+        will-change: transform;
+        animation: pan 40s steps(1200) infinite;
+      }
+      @keyframes pan { to { transform: translate3d(64px, 64px, 0); } }
+      /* Soft orbs drawn as radial gradients (the look of a big blur, without a per-frame blur filter) */
       .bg-orb {
         position: absolute;
         border-radius: 9999px;
-        filter: blur(48px);
+        background: radial-gradient(closest-side, var(--c) 18%, color-mix(in srgb, var(--c) 50%, transparent) 55%, transparent 100%);
         opacity: 0.28;
         pointer-events: none;
-        animation: orb-drift var(--dur, 18s) ease-in-out infinite alternate;
+        will-change: transform;
+        animation: orb-drift var(--dur, 18s) steps(540) infinite alternate;
       }
       @keyframes orb-drift {
         from { transform: translate3d(0, 0, 0) scale(1); }
@@ -168,25 +179,25 @@
       .board-frame { border-radius: 26px; }
       .piece-drop { transform-box: fill-box; transform-origin: center; animation: drop 0.38s cubic-bezier(.2,1.5,.4,1) both; }
       @keyframes drop { from { transform: scale(1.4); opacity: 0; } 60% { transform: scale(0.94); opacity: 1; } to { transform: scale(1); } }
-      .piece-last { animation: drop 0.38s cubic-bezier(.2,1.5,.4,1) both, last-glow 1.6s ease-in-out 0.4s infinite; }
-      @keyframes last-glow {
-        0%, 100% { filter: drop-shadow(0 0 0 transparent); }
-        50% { filter: drop-shadow(0 0 7px rgba(255,255,255,0.85)) brightness(1.12); }
-      }
-      .core-pulse { animation: core 2.6s ease-in-out infinite; }
+            /* Board loops never animate filter (that re-runs the filter every frame); they animate opacity/transform only.
+         Looping SVG animations repaint the board, so steps() caps them at 60 updates a second, even on 120Hz screens.
+         The step count is each keyframe segment's length in seconds × 60. */
+      .last-glow { opacity: 0; animation: last-glow 1.6s steps(48) 0.4s infinite; }
+      @keyframes last-glow { 50% { opacity: 1; } }
+      .core-pulse { animation: core 2.6s steps(78) infinite; }
       @keyframes core { 50% { opacity: 0.35; } }
-      .anchor-blink { transform-box: fill-box; transform-origin: center; animation: anchor 1.4s ease-in-out infinite; }
+      .anchor-blink { transform-box: fill-box; transform-origin: center; animation: anchor 1.4s steps(42) infinite; }
       @keyframes anchor { 50% { opacity: 0.6; transform: scale(0.8); } }
-      .preview-valid { animation: preview 0.9s ease-in-out infinite; }
+      .preview-valid { animation: preview 0.9s steps(27) infinite; }
       @keyframes preview { 50% { opacity: 0.6; } }
-      .preview-float { animation: preview-float 1.4s ease-in-out infinite; }
+      .preview-float { animation: preview-float 1.4s steps(42) infinite; }
       @keyframes preview-float {
         0%, 100% { transform: translateY(-2px); }
         50% { transform: translateY(-4.5px); }
       }
-      .preview-ants { animation: preview-ants 0.85s linear infinite; }
+      .preview-ants { animation: preview-ants 0.85s steps(51) infinite; }
       @keyframes preview-ants { to { stroke-dashoffset: -22; } }
-      .star-spin { transform-box: fill-box; transform-origin: center; animation: spin 9s linear infinite; }
+      .star-spin { transform-box: fill-box; transform-origin: center; animation: spin 9s steps(270) infinite; }
       @keyframes spin { to { transform: rotate(360deg); } }
 
       /* ── Tray ── */
@@ -209,10 +220,17 @@
 
       .confirm-ready {
         animation: confirm-ready 1.2s ease-in-out infinite;
+        will-change: transform;
         box-shadow: 0 3.5px 0 #126b1e, 0 0 18px rgba(114, 240, 88, 0.55), inset 0 2px 0 rgba(255,255,255,0.6) !important;
       }
-      @keyframes confirm-ready { 50% { filter: brightness(1.12); transform: scale(1.025); } }
-      .confirm-ready:active { animation: none; }
+      @keyframes confirm-ready { 50% { transform: scale(1.025); } }
+      /* The brighten pulse is a white overlay fading in and out, not an animated brightness() filter */
+      .confirm-ready::before {
+        content: ''; position: absolute; inset: 0; border-radius: inherit; background: #fff; pointer-events: none;
+        opacity: 0; will-change: opacity; animation: confirm-glow 1.2s ease-in-out infinite;
+      }
+      @keyframes confirm-glow { 50% { opacity: 0.12; } }
+      .confirm-ready:active, .confirm-ready:active::before { animation: none; }
 
       /* ── HUD ── */
       .score-card {
@@ -261,6 +279,8 @@
       }
       .game-sheet .tray { box-shadow: inset 0 2px 0 #fff, 0 4px 0 #1e1670; }
       .game-hud .score-card { background: linear-gradient(180deg, #5446d6, #3a2fae); }
+      /* Narrow phones: drop the pieces-left chip so the player's name has room */
+      @media (max-width: 379px) { .game-hud .hud-pieces { display: none; } }
       .turn-bar {
         padding-bottom: max(0.5rem, calc(env(safe-area-inset-bottom, 0px) - 18px));
         background-image:
@@ -307,9 +327,9 @@
       }
       .core-flash { fill-opacity: 0.35; animation: core-flash 1.4s ease-out both; }
       @keyframes core-flash { 0% { opacity: 0.9; } 100% { opacity: 0; } }
-      .threat-pulse { animation: threat 1.6s ease-in-out infinite; }
+      .threat-pulse { animation: threat 1.6s steps(48) infinite; }
       @keyframes threat { 50% { opacity: 0.35; } }
-      .edge-blink { animation: edge-blink 0.7s ease-in-out infinite; }
+      .edge-blink { animation: edge-blink 0.7s steps(21) infinite; }
       @keyframes edge-blink { 50% { opacity: 0.35; } }
       .shockwave { transform-box: fill-box; transform-origin: center; animation: shockwave 0.75s ease-out both; }
       @keyframes shockwave { from { transform: scale(0.15); opacity: 1; stroke-width: 8; } to { transform: scale(1.6); opacity: 0; stroke-width: 1; } }
@@ -320,15 +340,16 @@
       }
 
       /* Menu & results */
-      .flame { transform-origin: 50% 90%; animation: flame 1.2s ease-in-out infinite; filter: drop-shadow(0 0 4px rgba(255,190,11,0.8)); }
+      .flame { transform-origin: 50% 90%; animation: flame 1.2s ease-in-out infinite; will-change: transform; }
       @keyframes flame { 50% { transform: scale(1.08, 0.94) rotate(-3deg); } }
       .shine { position: relative; overflow: hidden; }
       .shine::after {
         content: ''; position: absolute; top: 0; bottom: 0; width: 40%; left: -60%;
         background: linear-gradient(100deg, transparent, rgba(255,255,255,0.45), transparent);
-        transform: skewX(-18deg); animation: shine 3.6s ease-in-out infinite; pointer-events: none;
+        transform: skewX(-18deg); animation: shine 3.6s ease-in-out infinite; pointer-events: none; will-change: transform;
       }
-      @keyframes shine { 0%, 60% { left: -60%; } 100% { left: 130%; } }
+      /* Moved with transform (40% wide, so 475% of itself = from left -60% to 130%), not by animating left */
+      @keyframes shine { 0%, 60% { transform: translateX(0) skewX(-18deg); } 100% { transform: translateX(475%) skewX(-18deg); } }
       /* The next stop on the ladder path: a ring that keeps pulsing outward */
       /* Level map: the next level's ring pulses and its tag bobs */
       .star-pop { animation: star-pop 0.5s cubic-bezier(.2,1.6,.4,1) both; }
@@ -410,7 +431,8 @@
         background: repeating-conic-gradient(rgba(255,255,255,0.13) 0deg 10deg, transparent 10deg 24deg);
         mask-image: radial-gradient(circle, black 20%, transparent 65%);
         -webkit-mask-image: radial-gradient(circle, black 20%, transparent 65%);
-        animation: spin 24s linear infinite;
+        will-change: transform;
+        animation: spin 24s steps(720) infinite;
       }
       .confetti {
         position: absolute; top: -12px; width: 9px; height: 13px; border-radius: 3px;
