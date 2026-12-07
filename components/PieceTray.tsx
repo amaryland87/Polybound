@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Piece, Player } from '../types';
 import { PLAYER_COLORS } from '../constants';
 import { SkinBlock, SkinDefs } from './Board';
@@ -76,6 +76,12 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
   const [canScrollRight, setCanScrollRight] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
   const [rowW, setRowW] = useState(0);
+  // The tray never gets shorter during a game (rows dropping off as pieces run out), so the board never changes size
+  const [lockedH, setLockedH] = useState(0);
+  useLayoutEffect(() => {
+    const h = scrollRef.current?.offsetHeight ?? 0;
+    if (h > lockedH) setLockedH(h);
+  });
 
   // Tiles never drop below a comfortable size. Show every piece when they all fit at that size (picking the
   // row count that gives the biggest tiles); otherwise use as many rows as the height allows and scroll sideways.
@@ -143,7 +149,7 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
           onScroll={updateScrollCue}
           // Soft fade on any edge with more pieces past it, so cut-off pieces don't butt into the arrows
           style={{
-            columnGap: GX, rowGap: GY,
+            columnGap: GX, rowGap: GY, minHeight: lockedH || undefined, alignContent: 'center',
             ...(layout.scroll ? (() => {
               const m = `linear-gradient(90deg, ${canScrollLeft ? 'transparent 0, #000 14px' : '#000 0'}, ${canScrollRight ? '#000 calc(100% - 14px), transparent 100%' : '#000 100%'})`;
               // Column-first, so swiping sideways brings in the later pieces
