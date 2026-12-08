@@ -207,9 +207,40 @@ const PolyboundEmblem: React.FC = () => (
   </svg>
 );
 
+const TIPS = [
+  'Bridges hop over Water — but solid Rocks block even Bridges!',
+  'Place a piece next to Cracked Ice to shatter it open.',
+  'Race for +2 Bonus Gems scattered outside the Core!',
+  'Claim the golden Core in the center for ×2 points.',
+  'Box in all sides of a rival piece to score +2!',
+  'Pieces can share edges only inside the golden Core.',
+];
+
+const SplashCloud: React.FC<{ scale?: number; flip?: boolean }> = ({ scale = 1, flip = false }) => (
+  <svg
+    viewBox="0 0 150 80"
+    style={{ width: 138 * scale, height: 74 * scale, transform: flip ? 'scaleX(-1)' : undefined }}
+    aria-hidden
+  >
+    <path
+      d="M24 62 C10 62 4 51 10 40 C13 33 21 30 28 31 C31 17 45 9 60 13 C69 5 87 6 96 18 C106 14 120 20 123 32 C135 33 143 43 138 53 C134 60 125 62 116 62 Z"
+      fill="#ffffff"
+      opacity="0.92"
+    />
+    <path
+      d="M34 34 C37 22 49 16 60 19 M69 16 C77 11 89 13 94 21"
+      fill="none"
+      stroke="#ffffff"
+      strokeWidth="4"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
 const SplashLoader: React.FC<SplashLoaderProps> = ({ onDone }) => {
   const [progress, setProgress] = useState(16);
   const [exiting, setExiting] = useState(false);
+  const [tip] = useState(() => TIPS[Math.floor(Math.random() * TIPS.length)]);
 
   useEffect(() => {
     let cancelled = false;
@@ -269,50 +300,92 @@ const SplashLoader: React.FC<SplashLoaderProps> = ({ onDone }) => {
       }`}
       style={{
         background:
-          'radial-gradient(110% 55% at 50% 6%, rgba(122, 214, 255, 0.58), transparent 58%), radial-gradient(85% 50% at 50% 100%, rgba(255, 76, 178, 0.45), transparent 62%), linear-gradient(180deg, #4b6bff 0%, #6344ee 44%, #361999 100%)',
+          'radial-gradient(100% 48% at 50% 8%, rgba(255, 250, 210, 0.55), transparent 60%), linear-gradient(180deg, #279eff 0%, #58c8ff 46%, #94e6ff 78%, #c6f5ff 100%)',
       }}
       role="status"
       aria-live="polite"
       aria-label="Loading Polybound"
     >
-      {/* Subtle tiled block backdrop */}
-      <div className="absolute inset-0 bg-pattern opacity-80 pointer-events-none" aria-hidden />
+      {/* Subtle geometric tile backdrop */}
+      <div className="absolute inset-0 bg-pattern opacity-35 pointer-events-none" aria-hidden />
 
-      {/* Rotating sunburst rays behind the emblem */}
+      {/* Rotating golden sunburst rays behind the emblem */}
       <div
         className="rays pointer-events-none"
         style={{
-          width: 780,
-          height: 780,
-          margin: '-390px 0 0 -390px',
-          top: '44%',
-          opacity: 0.9,
+          width: 820,
+          height: 820,
+          margin: '-410px 0 0 -410px',
+          top: '38%',
+          opacity: 0.95,
         }}
         aria-hidden
       />
 
-      {/* Glowing perspective Polybound arena floor grid at bottom */}
-      <div
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-[44%] overflow-hidden"
-        style={{
-          maskImage: 'linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.85) 55%, black 100%)',
-          WebkitMaskImage: 'linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.85) 55%, black 100%)',
-        }}
+      {/* Fluffy storybook clouds framing the upper sky */}
+      <div className="pointer-events-none absolute -left-8 top-[6%] opacity-90" aria-hidden>
+        <SplashCloud scale={1.05} />
+      </div>
+      <div className="pointer-events-none absolute -right-10 top-[14%] opacity-85" aria-hidden>
+        <SplashCloud scale={0.92} flip />
+      </div>
+      <div className="pointer-events-none absolute left-[12%] top-[28%] opacity-55" aria-hidden>
+        <SplashCloud scale={0.62} />
+      </div>
+
+      {/* Floating 3D Prism Balloon in the upper-right sky */}
+      <img
+        src="./landmarks/prism-balloon.png"
+        alt=""
+        draggable={false}
+        className="float-slow pointer-events-none absolute right-[5%] sm:right-[14%] top-[15%] w-[78px] sm:w-[96px] h-auto drop-shadow-[0_12px_16px_rgba(18,24,78,0.28)]"
         aria-hidden
-      >
-        <div
-          className="w-[150%] h-[150%] -ml-[25%]"
-          style={{
-            transform: 'perspective(360px) rotateX(58deg)',
-            transformOrigin: '50% 15%',
-            backgroundImage:
-              'linear-gradient(rgba(255,255,255,0.16) 1.5px, transparent 1.5px), linear-gradient(90deg, rgba(255,255,255,0.16) 1.5px, transparent 1.5px)',
-            backgroundSize: '42px 42px',
-          }}
+      />
+
+      {/* Sunny 3/4-perspective storybook hills & 3D landmark diorama along the bottom */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[36%] overflow-hidden" aria-hidden>
+        {/* Distant snow-capped peaks & rolling terraced emerald hills */}
+        <svg className="absolute inset-0 w-full h-full" viewBox="0 0 400 280" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="sl-hill-back" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#63d96b" />
+              <stop offset="100%" stopColor="#268c48" />
+            </linearGradient>
+            <linearGradient id="sl-hill-front" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#7ee868" />
+              <stop offset="100%" stopColor="#32a852" />
+            </linearGradient>
+          </defs>
+          {/* Distant peaks */}
+          <path d="M-10 155 L74 44 L158 145 L254 36 L346 142 L415 62 L415 280 L-10 280 Z" fill="#2d84b8" opacity="0.34" />
+          <path d="M74 44 L54 78 Q66 72 76 80 Q86 70 96 79 Z" fill="#ffffff" opacity="0.72" />
+          <path d="M254 36 L232 72 Q246 65 256 74 Q268 64 278 73 Z" fill="#ffffff" opacity="0.72" />
+
+          {/* Back emerald hill */}
+          <path d="M-20 124 Q95 72 205 112 Q315 68 420 116 L420 280 L-20 280 Z" fill="url(#sl-hill-back)" stroke="#e9ffba" strokeWidth="4" strokeOpacity="0.6" />
+          {/* Warm earth cliff lip */}
+          <path d="M-20 184 Q105 142 225 186 Q330 148 420 176 L420 218 L-20 218 Z" fill="#8c5128" opacity="0.48" />
+          {/* Foreground sunlit meadow */}
+          <path d="M-20 192 Q105 150 225 194 Q330 156 420 184 L420 280 L-20 280 Z" fill="url(#sl-hill-front)" stroke="#e9ffba" strokeWidth="4.5" strokeOpacity="0.72" />
+          {/* Tiny colorful flowers */}
+          <circle cx="92" cy="222" r="4" fill="#ff6b9d" />
+          <circle cx="106" cy="228" r="3.5" fill="#ffd93d" />
+          <circle cx="296" cy="220" r="4" fill="#ffd93d" />
+          <circle cx="310" cy="226" r="3.5" fill="#ff6b9d" />
+        </svg>
+
+        {/* Hero 3D landmarks perched on the left & right hills */}
+        <img
+          src="./landmarks/tile-windmill.png"
+          alt=""
+          draggable={false}
+          className="absolute left-[2%] sm:left-[12%] bottom-[16%] w-[108px] sm:w-[132px] h-auto drop-shadow-[0_10px_14px_rgba(16,32,60,0.34)]"
         />
-        <div
-          className="absolute left-1/2 bottom-10 -translate-x-1/2 w-56 h-24 rounded-full blur-2xl"
-          style={{ background: 'rgba(255, 210, 63, 0.28)' }}
+        <img
+          src="./landmarks/jade-pagoda.png"
+          alt=""
+          draggable={false}
+          className="absolute right-[2%] sm:right-[12%] bottom-[16%] w-[108px] sm:w-[132px] h-auto drop-shadow-[0_10px_14px_rgba(16,32,60,0.34)]"
         />
       </div>
 
@@ -343,19 +416,19 @@ const SplashLoader: React.FC<SplashLoaderProps> = ({ onDone }) => {
         </svg>
       ))}
 
-      {/* Centerpiece: Emblem + Wordmark + 3D Candy Loading Bar */}
-      <div className="relative z-10 flex flex-col items-center justify-center w-full px-4 text-center">
-        <div className="relative float-slow mb-3 flex items-center justify-center">
+      {/* Centerpiece: Emblem + Wordmark + 3D Candy Loading Bar + Gameplay Tip */}
+      <div className="relative z-10 flex flex-col items-center justify-center w-full px-4 text-center -mt-8">
+        <div className="relative float-slow mb-2.5 flex items-center justify-center">
           <span
             className="absolute -inset-6 rounded-full blur-2xl pointer-events-none"
-            style={{ background: 'radial-gradient(circle, rgba(255,220,90,0.42), transparent 70%)' }}
+            style={{ background: 'radial-gradient(circle, rgba(255,235,120,0.55), transparent 70%)' }}
             aria-hidden
           />
           <PolyboundEmblem />
         </div>
 
         <h1
-          className="wordmark mb-7"
+          className="wordmark mb-6"
           style={{ fontSize: 'clamp(42px, 12.5vw, 68px)' }}
           aria-label="Polybound"
         >
@@ -365,17 +438,17 @@ const SplashLoader: React.FC<SplashLoaderProps> = ({ onDone }) => {
         </h1>
 
         {/* 3D Candy Progress Bar */}
-        <div className="w-full max-w-[260px] mx-auto">
+        <div className="w-full max-w-[270px] mx-auto">
           <div
             role="progressbar"
             aria-label="Loading Polybound"
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={pctRounded}
-            className="relative h-6 w-full rounded-full p-1 border-2 border-white/30 overflow-hidden"
+            className="relative h-6 w-full rounded-full p-1 border-2 border-white/60 overflow-hidden"
             style={{
-              background: 'linear-gradient(180deg, #1a1154 0%, #2b1e82 100%)',
-              boxShadow: 'inset 0 3px 6px rgba(10, 4, 42, 0.65), 0 5px 0 rgba(20, 10, 72, 0.45)',
+              background: 'linear-gradient(180deg, #1d155c 0%, #312491 100%)',
+              boxShadow: 'inset 0 3px 6px rgba(10, 4, 42, 0.65), 0 5px 0 rgba(20, 10, 72, 0.42)',
             }}
           >
             <div
@@ -397,11 +470,22 @@ const SplashLoader: React.FC<SplashLoaderProps> = ({ onDone }) => {
             </div>
           </div>
 
-          <div className="mt-2.5 flex items-center justify-between px-1.5 text-[12px] font-extrabold tracking-wide text-white/90 txt-soft">
+          <div className="mt-2 flex items-center justify-between px-1.5 text-[12px] font-extrabold tracking-wide text-white txt-pop">
             <span>{statusLabel}</span>
             <span className="font-display text-[13px] text-[#ffe270]">{pctRounded}%</span>
           </div>
         </div>
+
+        {/* Rotating 1-line gameplay tip pill */}
+        <p
+          className="mt-5 max-w-[300px] px-4 py-1.5 rounded-full text-[12px] font-extrabold text-white leading-snug"
+          style={{
+            background: 'rgba(24, 16, 78, 0.56)',
+            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.22), 0 4px 12px rgba(15,8,55,0.25)',
+          }}
+        >
+          💡 {tip}
+        </p>
       </div>
     </div>
   );
