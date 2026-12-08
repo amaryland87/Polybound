@@ -115,6 +115,15 @@
       .float-slow { animation: float 3.2s ease-in-out infinite; }
       @keyframes float { 50% { transform: translateY(-6px); } }
 
+      .wheel-nudge { animation: wheel-nudge 3.6s ease-in-out infinite; transform-origin: 50% 52%; }
+      @keyframes wheel-nudge {
+        0%, 66%, 100% { transform: rotate(0deg) scale(1); }
+        73% { transform: rotate(-8deg) scale(1.05); }
+        80% { transform: rotate(7deg) scale(1.05); }
+        87% { transform: rotate(-4deg) scale(1.02); }
+        93% { transform: rotate(2deg) scale(1); }
+      }
+
       /* ── 3D candy buttons: gradient body, gloss band, solid lip that collapses when pressed ── */
       .btn3d {
         --b-top: #ffffff; --b-bot: #e3e7ff; --b-lip: #a9b0e8; --b-text: #ffffff;

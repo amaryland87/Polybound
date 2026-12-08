@@ -428,6 +428,32 @@ const StarGlyph: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) 
   </svg>
 );
 
+const HeartGlyph: React.FC<{ className?: string }> = ({ className = 'w-7 h-7' }) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden>
+    <defs>
+      <linearGradient id="hud-heart-grad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor="#ff7a98" />
+        <stop offset="48%" stopColor="#f0244a" />
+        <stop offset="100%" stopColor="#b80d2d" />
+      </linearGradient>
+    </defs>
+    <path
+      d="M12 21.1l-1.4-1.28C5.5 15.2 2.3 12.25 2.3 8.65 2.3 5.7 4.6 3.4 7.55 3.4c1.68 0 3.28.78 4.45 2.02 1.17-1.24 2.77-2.02 4.45-2.02 2.95 0 5.25 2.3 5.25 5.25 0 3.6-3.2 6.55-8.3 11.17L12 21.1z"
+      fill="url(#hud-heart-grad)"
+      stroke="#7a0820"
+      strokeWidth={1.6}
+      strokeLinejoin="round"
+    />
+    <path
+      d="M5.6 8.3c0-1.35 1.05-2.45 2.35-2.55"
+      fill="none"
+      stroke="rgba(255,255,255,0.68)"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
 const Landing: React.FC<LandingProps> = ({
   prefs, onPrefs, stats, saved, online, onStart, onResume, onSettings, canSpin, onSpin, lives, onLives, progress, daily, onDaily, onLadderPlay,
   tab, onTab, levelUpAnim, onLevelUpDone, pages,
@@ -446,39 +472,51 @@ const Landing: React.FC<LandingProps> = ({
   const worldCleared = Math.max(0, Math.min(10, progress.ladder - visibleWorld * 10));
 
   const pillStyle: React.CSSProperties = {
-    background: 'linear-gradient(180deg, #ffffff 0%, #f3efff 100%)',
-    boxShadow: '0 3.5px 0 rgba(56, 26, 120, 0.28), 0 6px 14px rgba(40, 15, 95, 0.16), inset 0 2px 0 #ffffff',
+    background: 'linear-gradient(180deg, rgba(24, 16, 82, 0.86) 0%, rgba(15, 10, 56, 0.92) 100%)',
+    boxShadow: '0 2.5px 0 rgba(10, 5, 38, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 0 0 1.5px rgba(255, 255, 255, 0.22)',
+    textShadow: '0 1.5px 0 rgba(10, 5, 38, 0.7)',
   };
 
   const topBar = (
-    <div className="flex items-center justify-between gap-1 sm:gap-1.5 shrink-0 w-full">
+    <div className="flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 w-full">
       <button
         onClick={onLives}
-        className="flex items-center gap-1 sm:gap-1.5 pl-1.5 pr-2.5 sm:pr-3 py-1.5 min-h-[44px] rounded-full font-display text-[14px] sm:text-[15px] text-[#a3112a] active:translate-y-0.5 transition-transform shrink-0"
-        style={pillStyle}
+        className="inline-flex items-center min-h-[44px] pl-1.5 rounded-full active:translate-y-0.5 transition-transform shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd23f]"
         aria-label={lives.full ? `${lives.count} of ${lives.max} lives, full` : `${lives.count} of ${lives.max} lives, next life in ${formatLifeTimer(lives.msToNext)}`}
       >
-        <span className="w-[22px] h-[22px] sm:w-6 sm:h-6 rounded-full bg-gradient-to-b from-[#ff7a98] to-[#e01e41] flex items-center justify-center shadow-[inset_0_1.5px_0_rgba(255,255,255,0.5)] shrink-0">
-          <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 text-white" fill="currentColor" aria-hidden>
-            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
-          </svg>
+        <span
+          className="relative flex items-center gap-1.5 pl-6 pr-2.5 sm:pr-3 h-8 rounded-full font-display text-[14px] sm:text-[15px] text-white"
+          style={pillStyle}
+        >
+          <HeartGlyph className="w-7 h-7 sm:w-[30px] sm:h-[30px] absolute -left-2 top-1/2 -translate-y-1/2 drop-shadow-[0_2px_2px_rgba(12,6,48,0.55)] shrink-0" />
+          <span className="leading-none">{lives.count}</span>
+          {!lives.full && (
+            <>
+              <span
+                className="text-[10px] sm:text-[11px] font-sans font-extrabold text-[#c7bfff] leading-none tabular-nums tracking-tight"
+                style={{ textShadow: 'none' }}
+              >
+                {formatLifeTimer(lives.msToNext)}
+              </span>
+              <span
+                className="w-[18px] h-[18px] -mr-1 rounded-full bg-gradient-to-b from-[#69f062] to-[#1db93c] text-white font-display text-[13px] leading-none flex items-center justify-center shadow-[0_1.5px_0_#0f6e22,inset_0_1px_0_rgba(255,255,255,0.55)] shrink-0"
+                aria-hidden
+              >
+                +
+              </span>
+            </>
+          )}
         </span>
-        <span className="leading-none">{lives.count}</span>
-        {!lives.full && (
-          <span className="text-[10px] sm:text-[11px] font-sans font-extrabold text-[#6b4fa8] leading-none tabular-nums tracking-tight">
-            {formatLifeTimer(lives.msToNext)}
-          </span>
-        )}
       </button>
 
       {totalStars > 0 && (
         <span
-          className="flex items-center gap-1 pl-2 pr-2.5 py-1.5 min-h-[44px] rounded-full font-display text-[13px] sm:text-[14px] text-[#7a4200] shrink-0"
+          className="relative flex items-center gap-1 pl-6 pr-2.5 h-8 ml-1.5 rounded-full font-display text-[13px] sm:text-[14px] text-[#ffe875] shrink-0"
           style={pillStyle}
           aria-label={`${totalStars} stars earned`}
         >
-          <StarGlyph className="w-[16px] h-[16px] sm:w-[17px] sm:h-[17px]" />
-          <span>{totalStars}</span>
+          <StarGlyph className="w-6 h-6 sm:w-[26px] sm:h-[26px] absolute -left-1.5 top-1/2 -translate-y-1/2 drop-shadow-[0_2px_2px_rgba(12,6,48,0.55)] shrink-0" />
+          <span className="leading-none">{totalStars}</span>
         </span>
       )}
 
@@ -487,13 +525,19 @@ const Landing: React.FC<LandingProps> = ({
       {canSpin && (
         <button
           onClick={onSpin}
-          className="relative btn3d btn-yellow !w-11 !h-11 !rounded-full inline-flex items-center justify-center text-[18px] shrink-0"
+          className="relative w-11 h-11 rounded-full inline-flex items-center justify-center shrink-0 transition-transform duration-100 hover:scale-105 active:scale-95 active:translate-y-[2px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd23f]"
           aria-label="Daily Bonus Wheel — free spin ready!"
           title="Daily Bonus Wheel"
         >
-          <img src="./ui/wheel.png" alt="" aria-hidden draggable={false} className="w-7 h-7 shrink-0 rounded-[8px] drop-shadow-[0_1.5px_1px_rgba(0,0,0,0.28)]" />
+          <img
+            src="./ui/wheel.png"
+            alt=""
+            aria-hidden
+            draggable={false}
+            className="wheel-nudge w-11 h-11 shrink-0 object-contain [filter:drop-shadow(0_3px_4px_rgba(12,6,48,0.55))_drop-shadow(0_0_6px_rgba(255,210,63,0.38))]"
+          />
           <span
-            className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-0.5 rounded-full bg-gradient-to-b from-[#ff5e78] to-[#e01e41] text-white font-display text-[10px] leading-[16px] text-center"
+            className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-0.5 rounded-full bg-gradient-to-b from-[#ff5e78] to-[#e01e41] text-white font-display text-[10px] leading-[16px] text-center"
             style={{ boxShadow: '0 1.5px 0 #8f0b23, 0 0 0 2px #ffffff' }}
             aria-hidden
           >
@@ -503,10 +547,17 @@ const Landing: React.FC<LandingProps> = ({
       )}
       <button
         onClick={onSettings}
-        className="btn3d btn-purple !w-11 !h-11 !rounded-full inline-flex items-center justify-center shrink-0"
+        className="group w-11 h-11 rounded-full inline-flex items-center justify-center shrink-0 active:translate-y-0.5 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd23f]"
         aria-label="Settings"
       >
-        {Gear}
+        <span
+          className="w-9 h-9 rounded-full inline-flex items-center justify-center text-[#e6e0ff] group-hover:text-white transition-colors"
+          style={pillStyle}
+        >
+          <span className="inline-flex transition-transform duration-200 group-hover:rotate-45 [&>svg]:w-5 [&>svg]:h-5">
+            {Gear}
+          </span>
+        </span>
       </button>
     </div>
   );
@@ -583,7 +634,7 @@ const Landing: React.FC<LandingProps> = ({
               onClick={onSpin}
               className={`btn3d ${canSpin ? 'btn-yellow shine' : 'btn-indigo'} w-full rounded-2xl px-4 py-3 flex items-center gap-3 text-left`}
             >
-              <img src="./ui/wheel.png" alt="" aria-hidden draggable={false} className="w-11 h-11 rounded-xl shrink-0 shadow-[0_2px_0_rgba(0,0,0,0.22)]" />
+              <img src="./ui/wheel.png" alt="" aria-hidden draggable={false} className="w-11 h-11 shrink-0 object-contain drop-shadow-[0_2px_2px_rgba(0,0,0,0.28)]" />
               <span className="flex-1 min-w-0">
                 <span className="block font-display text-lg leading-tight">Daily Bonus Wheel</span>
                 <span className={`block text-[12px] font-bold ${canSpin ? 'text-[#8a4b00]' : 'text-white/80'}`} style={{ textShadow: 'none' }}>
