@@ -26,9 +26,9 @@ const bandTop = (w: number) =>
 const bandBottom = (w: number, height: number) =>
   w === 0 ? height : yOf(w * 10) + GAP / 2 + WORLD_GAP / 2;
 
-// Organic S-curve that keeps nodes & rival callouts comfortably inside the viewport
+// Exact 10-level periodic S-curve so every world has identical wide collision-free pockets for 3D hero landmarks
 const xOf = (i: number, w: number) =>
-  w / 2 + Math.min(86, w * 0.225) * Math.sin(i * 0.62 - 0.35);
+  w / 2 + Math.min(104, w * 0.27) * Math.sin(i * ((Math.PI * 2) / 10) - 0.35);
 
 // Cubic Bézier control points for Catmull-Rom segment i → i+1
 function segmentControls(points: { x: number; y: number }[], i: number) {
@@ -116,6 +116,111 @@ const CrownCrest: React.FC<{ boss?: boolean }> = ({ boss }) => (
     <circle cx="22" cy="3.5" r="3" fill="#fff7b8" stroke="#9e4e00" strokeWidth="1.4" />
     <circle cx="42" cy="7" r="2.6" fill="#fff7b8" stroke="#9e4e00" strokeWidth="1.4" />
   </svg>
+);
+
+// Bouncing 3D ruby-diamond pointer hovering above the player's current level (Cookie Jam style)
+const ActivePointerGem: React.FC = () => (
+  <svg
+    viewBox="0 0 36 36"
+    className="w-[34px] h-[34px] drop-shadow-[0_4px_5px_rgba(30,8,65,0.45)]"
+    aria-hidden
+  >
+    <polygon points="18,3 31,14 18,33 5,14" fill="#ff2e7a" stroke="#ffffff" strokeWidth="2.4" strokeLinejoin="round" />
+    <polygon points="18,3 31,14 18,16 5,14" fill="#ff85b3" />
+    <polygon points="18,16 31,14 18,33" fill="#c9185c" opacity="0.65" />
+    <polygon points="18,7 24,13 18,14 12,13" fill="#ffe6f0" opacity="0.85" />
+  </svg>
+);
+
+// Physical wooden bridge + optional ornate padlocked gate at each 10-level world boundary (Panda Pop style)
+const WorldBoundaryGate: React.FC<{
+  x: number;
+  y: number;
+  angleDeg: number;
+  locked: boolean;
+  worldNum: number;
+}> = ({ x, y, angleDeg, locked, worldNum }) => (
+  <div
+    className="absolute z-[2] pointer-events-none select-none"
+    style={{
+      left: x,
+      top: y,
+      transform: 'translate(-50%, -50%)',
+    }}
+    aria-hidden
+  >
+    {/* Wooden plank bridge aligned along the road */}
+    <svg
+      viewBox="0 0 64 56"
+      className="w-[62px] h-[54px] drop-shadow-[0_5px_5px_rgba(20,10,55,0.34)]"
+      style={{ transform: `rotate(${angleDeg}deg)` }}
+    >
+      {/* Side rails */}
+      <rect x="6" y="4" width="6" height="48" rx="3" fill="#7c3f14" stroke="#4a2208" strokeWidth="1.8" />
+      <rect x="52" y="4" width="6" height="48" rx="3" fill="#7c3f14" stroke="#4a2208" strokeWidth="1.8" />
+      {/* Timber planks */}
+      {[7, 17, 27, 37, 46].map((py, idx) => (
+        <g key={idx}>
+          <rect
+            x="10"
+            y={py}
+            width="44"
+            height="7.5"
+            rx="2.5"
+            fill={idx % 2 === 0 ? '#d98a3c' : '#c7762a'}
+            stroke="#5e2c0a"
+            strokeWidth="1.6"
+          />
+          <line x1="14" y1={py + 2.2} x2="50" y2={py + 2.2} stroke="#ffe0ad" strokeWidth="1.2" opacity="0.65" />
+        </g>
+      ))}
+      {/* Corner post caps */}
+      <circle cx="9" cy="7" r="4" fill="#a85c20" stroke="#4a2208" strokeWidth="1.5" />
+      <circle cx="55" cy="7" r="4" fill="#a85c20" stroke="#4a2208" strokeWidth="1.5" />
+      <circle cx="9" cy="49" r="4" fill="#a85c20" stroke="#4a2208" strokeWidth="1.5" />
+      <circle cx="55" cy="49" r="4" fill="#a85c20" stroke="#4a2208" strokeWidth="1.5" />
+    </svg>
+
+    {/* Ornate locked gate arch & heavy 3D padlock on unreached world boundaries */}
+    {locked && (
+      <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-[58%] flex flex-col items-center">
+        <svg viewBox="0 0 84 68" className="w-[78px] h-[64px] drop-shadow-[0_6px_8px_rgba(18,8,50,0.42)]">
+          {/* Gate pillars */}
+          <rect x="12" y="22" width="11" height="40" rx="3" fill="#b84a28" stroke="#5c1f0e" strokeWidth="2" />
+          <rect x="61" y="22" width="11" height="40" rx="3" fill="#b84a28" stroke="#5c1f0e" strokeWidth="2" />
+          {/* Curved pagoda roof beam */}
+          <path
+            d="M4 26 Q42 8 80 26 L72 14 Q42 2 12 14 Z"
+            fill="#1fa876"
+            stroke="#0e593e"
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
+          <path d="M12 20 Q42 10 72 20" fill="none" stroke="#ffd93d" strokeWidth="3" strokeLinecap="round" />
+          {/* Crossed iron chains */}
+          <line x1="20" y1="30" x2="64" y2="54" stroke="#525b70" strokeWidth="4.5" strokeDasharray="5 3" strokeLinecap="round" />
+          <line x1="64" y1="30" x2="20" y2="54" stroke="#525b70" strokeWidth="4.5" strokeDasharray="5 3" strokeLinecap="round" />
+          {/* Chunky 3D padlock */}
+          <path d="M33 36 V29 A9 9 0 0 1 51 29 V36" fill="none" stroke="#d5dde8" strokeWidth="4.5" strokeLinecap="round" />
+          <path d="M33 36 V29 A9 9 0 0 1 51 29 V36" fill="none" stroke="#6d7891" strokeWidth="1.5" strokeLinecap="round" />
+          <rect x="28" y="35" width="28" height="23" rx="6" fill="#9aa6bd" stroke="#3c4559" strokeWidth="2.4" />
+          <rect x="31" y="38" width="22" height="7" rx="3" fill="#dce4f2" opacity="0.6" />
+          {/* Keyhole */}
+          <circle cx="42" cy="44" r="3" fill="#2c3345" />
+          <path d="M40.5 45 L43.5 45 L44.2 52 L39.8 52 Z" fill="#2c3345" />
+        </svg>
+        <span
+          className="-mt-2 px-2 py-0.5 rounded-full font-display text-[10px] tracking-wide text-[#5c3000] border border-white"
+          style={{
+            background: 'linear-gradient(180deg, #fff3a1, #ffbe0b)',
+            boxShadow: '0 2px 0 #a35e00, 0 4px 8px rgba(20,10,50,0.3)',
+          }}
+        >
+          WORLD {worldNum}
+        </span>
+      </div>
+    )}
+  </div>
 );
 
 interface LevelMapProps {
@@ -276,15 +381,13 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
         if (relY < -0.25 || relY > 1.25) continue;
 
         const t = Math.max(0, Math.min(1, relY));
-        // Smooth 3D perspective curve: 0.74x at distant top horizon → 1.08x in foreground
-        const scale = 0.74 + 0.34 * Math.pow(t, 0.85);
-        // Subtle 3D pitch: tilted further back near the horizon (26deg), flatter up close (8deg)
-        const tilt = 26 - 18 * t;
-        // Slight horizontal convergence toward center at the horizon (true vanishing-point feel!)
-        const horizonPull = (1 - t) * (1 - t) * 0.16;
-        const dx = (w / 2 - xOf(i, w)) * horizonPull;
+        // Smooth 3D perspective curve: 0.78x at distant top horizon → 1.06x in foreground
+        const scale = 0.78 + 0.28 * Math.pow(t, 0.85);
+        // Subtle 3D pitch: tilted further back near the horizon (22deg), flatter up close (6deg)
+        const tilt = 22 - 16 * t;
 
-        node.style.transform = `translate3d(${dx.toFixed(1)}px, 0, 0) perspective(560px) scale(${scale.toFixed(3)}) rotateX(${tilt.toFixed(1)}deg)`;
+        // Keep horizontal translation at 0 so every level medallion stays dead-center on the road
+        node.style.transform = `perspective(560px) scale(${scale.toFixed(3)}) rotateX(${tilt.toFixed(1)}deg)`;
         node.style.opacity = t < 0.14 ? String(Math.max(0.18, t / 0.14)) : '1';
       }
     };
@@ -496,129 +599,119 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
           if (wi < minWorld || wi > maxWorld) return null;
           const top = bandTop(wi);
           const bottom = bandBottom(wi, height);
-          return <WorldBackdrop key={world.name} worldIndex={wi} top={top} height={bottom - top} />;
+          const isLocked = wi > Math.floor(cleared / 10);
+          return <WorldBackdrop key={world.name} worldIndex={wi} top={top} height={bottom - top} isLocked={isLocked} />;
         })}
 
-        {/* Original Polybound 3D Recessed Valley + Beveled Mosaic Tile Path */}
+        {/* Physical Tactile Boardwalk / Sandstone Trail + Radiant Completed Path */}
         <svg className="absolute inset-0 pointer-events-none z-[1]" width={w} height={height} aria-hidden>
           <defs>
             <linearGradient id="poly-road-done" x1="0" y1="1" x2="0" y2="0">
-              <stop offset="0%" stopColor="#ff9f00" />
+              <stop offset="0%" stopColor="#ff9500" />
               <stop offset="50%" stopColor="#ffd43b" />
-              <stop offset="100%" stopColor="#fff099" />
+              <stop offset="100%" stopColor="#fff2a6" />
             </linearGradient>
           </defs>
 
-          {/* 1. Deep 3D recessed valley rim shadow */}
+          {/* 1. Deep grounded road shadow cast directly onto the hills below */}
           <path
             d={path}
             fill="none"
-            stroke="#1f1654"
-            strokeOpacity={0.14}
-            strokeWidth={Math.min(162, w * 0.43)}
+            stroke="#191042"
+            strokeOpacity={0.34}
+            strokeWidth={34}
             strokeLinecap="round"
             strokeLinejoin="round"
-            transform="translate(0 6)"
-          />
-          {/* 2. Broad sunlit terraced valley swath framing the route */}
-          <path
-            d={path}
-            fill="none"
-            stroke="#f5f8ff"
-            strokeOpacity={0.56}
-            strokeWidth={Math.min(152, w * 0.41)}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          {/* 3. Inner luminous floor highlight */}
-          <path
-            d={path}
-            fill="none"
-            stroke="#ffffff"
-            strokeOpacity={0.38}
-            strokeWidth={Math.min(108, w * 0.29)}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-
-          {/* 4. Raised 3D Tile Causeway — deep cast shadow */}
-          <path
-            d={path}
-            fill="none"
-            stroke="#1b1250"
-            strokeOpacity={0.28}
-            strokeWidth={30}
-            strokeLinecap="round"
             transform="translate(0 7)"
           />
-          {/* 5. Sculpted stone/ivory bridge bevel casing */}
+          {/* 2. Warm caramel/wood outer road curb */}
           <path
             d={path}
             fill="none"
-            stroke="#ffffff"
-            strokeWidth={27}
+            stroke="#8f4d19"
+            strokeWidth={31}
             strokeLinecap="round"
+            strokeLinejoin="round"
           />
-          {/* 6. Recessed tile channel groove */}
+          {/* 3. Sunlit cream bevel rim */}
           <path
             d={path}
             fill="none"
-            stroke="#d6defa"
+            stroke="#fff4d6"
+            strokeWidth={25}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          {/* 4. Warm golden-sandstone inner road surface */}
+          <path
+            d={path}
+            fill="none"
+            stroke="#ebc074"
             strokeWidth={20}
             strokeLinecap="round"
+            strokeLinejoin="round"
           />
-          {/* 7. Signature Polybound Mosaic Stepping-Stone Tiles along the path */}
+          {/* 5. Cookie-Jam-style recessed stepping stones along the trail */}
           <path
             d={path}
             fill="none"
-            stroke="#6a7eff"
+            stroke="#b5702b"
             strokeOpacity={0.62}
-            strokeWidth={14}
-            strokeDasharray="13 7"
-            strokeLinecap="butt"
+            strokeWidth={11}
+            strokeDasharray="1 24"
+            strokeLinecap="round"
+            transform="translate(0 1.5)"
           />
-          {/* Subtle highlight seam along each tile */}
           <path
             d={path}
             fill="none"
-            stroke="#ffffff"
-            strokeOpacity={0.5}
-            strokeWidth={4}
-            strokeDasharray="10 10"
+            stroke="#fff7e0"
+            strokeOpacity={0.85}
+            strokeWidth={8.5}
+            strokeDasharray="1 24"
             strokeLinecap="round"
-            transform="translate(-2 -2)"
           />
 
-          {/* 8. Completed Radiant Golden Energy Tile Path */}
+          {/* 6. Completed Radiant Golden Trail */}
           {donePath && (
             <>
               <path
                 d={donePath}
                 fill="none"
-                stroke="#f59e0b"
-                strokeWidth={20}
+                stroke="#c76800"
+                strokeWidth={26}
                 strokeLinecap="round"
+                strokeLinejoin="round"
               />
               <path
                 d={donePath}
                 fill="none"
                 stroke="url(#poly-road-done)"
-                strokeWidth={14}
-                strokeDasharray="13 6"
-                strokeLinecap="butt"
+                strokeWidth={20}
+                strokeLinecap="round"
+                strokeLinejoin="round"
               />
               <path
                 d={donePath}
                 fill="none"
                 stroke="#ffffff"
-                strokeOpacity={0.65}
-                strokeWidth={4}
+                strokeOpacity={0.88}
+                strokeWidth={9}
+                strokeDasharray="1 24"
                 strokeLinecap="round"
-                transform="translate(-2 -2)"
+              />
+              <path
+                d={donePath}
+                fill="none"
+                stroke="#ffffff"
+                strokeOpacity={0.5}
+                strokeWidth={3.5}
+                strokeLinecap="round"
+                transform="translate(-3 -3)"
               />
             </>
           )}
-          {/* 9. Animated newly-unlocked golden path segment during level-up travel */}
+          {/* 7. Animated newly-unlocked golden path segment during level-up travel */}
           {animSegment && animPhase === 'travel' && (
             <>
               <path
@@ -626,8 +719,8 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
                 d={animSegment}
                 pathLength={100}
                 fill="none"
-                stroke="#f59e0b"
-                strokeWidth={22}
+                stroke="#c76800"
+                strokeWidth={26}
                 strokeLinecap="round"
                 strokeDasharray="100"
                 strokeDashoffset={100}
@@ -638,7 +731,7 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
                 pathLength={100}
                 fill="none"
                 stroke="url(#poly-road-done)"
-                strokeWidth={15}
+                strokeWidth={20}
                 strokeLinecap="round"
                 strokeDasharray="100"
                 strokeDashoffset={100}
@@ -649,7 +742,7 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
                 pathLength={100}
                 fill="none"
                 stroke="#ffffff"
-                strokeOpacity={0.75}
+                strokeOpacity={0.8}
                 strokeWidth={4.5}
                 strokeLinecap="round"
                 strokeDasharray="100"
@@ -659,6 +752,57 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
             </>
           )}
         </svg>
+
+        {/* Soft billowing cloud-bank seams straddling every world boundary so transitions never look flat */}
+        {WORLDS.map((_, wi) => {
+          if (wi === 0 || wi < minWorld || wi > maxWorld + 1) return null;
+          const seamY = bandBottom(wi, height);
+          const pal = WORLD_PALETTES[wi % WORLD_PALETTES.length];
+          return (
+            <svg
+              key={`seam-${wi}`}
+              className="absolute left-0 right-0 w-full h-[92px] pointer-events-none z-[1]"
+              style={{ top: seamY - 46 }}
+              viewBox="0 0 400 92"
+              preserveAspectRatio="none"
+              aria-hidden
+            >
+              {/* Soft tinted outer cloud puffs straddling both worlds */}
+              <path
+                d="M-10 46 Q24 14 64 34 Q108 10 156 34 Q202 12 248 34 Q294 10 340 34 Q376 16 410 46 Q376 76 338 58 Q292 82 246 58 Q200 80 154 58 Q106 82 62 58 Q22 76 -10 46 Z"
+                fill={pal.cloudBot}
+                opacity="0.72"
+              />
+              {/* Bright creamy inner cloud ribbon */}
+              <path
+                d="M-10 46 Q28 24 68 40 Q112 20 158 40 Q204 22 250 40 Q296 20 342 40 Q376 26 410 46 Q374 66 338 52 Q292 70 246 52 Q200 68 154 52 Q108 70 64 52 Q24 66 -10 46 Z"
+                fill="#ffffff"
+                opacity="0.92"
+              />
+            </svg>
+          );
+        })}
+
+        {/* Physical wooden bridges & ornate padlocked world gates between every 10-level world */}
+        {WORLDS.map((_, wi) => {
+          if (wi === 0 || wi < minWorld || wi > maxWorld + 1) return null;
+          const prevIdx = wi * 10 - 1;
+          const mid = pointOnSegment(points, prevIdx, 0.5);
+          const ahead = pointOnSegment(points, prevIdx, 0.56);
+          const behind = pointOnSegment(points, prevIdx, 0.44);
+          const angleDeg = (Math.atan2(ahead.y - behind.y, ahead.x - behind.x) * 180) / Math.PI + 90;
+          const locked = cleared < wi * 10;
+          return (
+            <WorldBoundaryGate
+              key={`gate-${wi}`}
+              x={mid.x}
+              y={mid.y}
+              angleDeg={angleDeg}
+              locked={locked}
+              worldNum={wi + 1}
+            />
+          );
+        })}
 
         {/* Comet tail orbs trailing behind the gliding traveler */}
         {initialTravelerPos && animPhase === 'travel' && levelUpAnim && (
@@ -786,27 +930,26 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
           let rimColor = '#ffffff';
 
           if (next) {
-            domeGrad = 'linear-gradient(180deg, #98f768 0%, #2ec748 56%, #1b9935 100%)';
-            lipColor = '#126924';
-            rimColor = '#fffdf5';
+            domeGrad = 'linear-gradient(180deg, #ff70e0 0%, #d926c4 52%, #9a1094 100%)';
+            lipColor = '#660863';
+            rimColor = 'linear-gradient(180deg, #fff8c4 0%, #ffbe0b 100%)';
           } else if (done) {
             if (got >= 3) {
               domeGrad = 'linear-gradient(180deg, #fff176 0%, #ffb703 58%, #f58a07 100%)';
               lipColor = '#ad5200';
               textStroke = '0 2px 0 rgba(120, 50, 0, 0.55)';
-            } else if (got === 2) {
-              domeGrad = 'linear-gradient(180deg, #ff99d6 0%, #f0389f 55%, #c71a79 100%)';
-              lipColor = '#870e52';
+              rimColor = 'linear-gradient(180deg, #ffffff 0%, #ffe066 100%)';
             } else {
-              domeGrad = 'linear-gradient(180deg, #7cd9ff 0%, #2d8cff 55%, #1a63d6 100%)';
-              lipColor = '#104196';
+              domeGrad = 'linear-gradient(180deg, #74dcff 0%, #2492ff 52%, #1362d6 100%)';
+              lipColor = '#0c3e91';
+              rimColor = 'linear-gradient(180deg, #fff5b8 0%, #f5a600 100%)';
             }
           } else {
             domeGrad = `linear-gradient(180deg, ${pal.padTop} 0%, ${pal.padBot} 100%)`;
             lipColor = pal.padLip;
             textColor = pal.padText;
-            textStroke = '0 1.5px 0 rgba(35, 18, 85, 0.34)';
-            rimColor = '#f7f9ff';
+            textStroke = '0 1.5px 0 rgba(20, 12, 55, 0.42)';
+            rimColor = 'linear-gradient(180deg, #e8edf7 0%, #aeb8cc 100%)';
           }
 
           // The next-level bubble goes on whichever side of the node has more room,
@@ -841,8 +984,18 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
                 aria-hidden
               />
 
+              {/* Bouncing 3D ruby-diamond pointer hovering above the active level */}
+              {next && (
+                <span
+                  className="map-gem-bob absolute left-1/2 -top-[34px] pointer-events-none z-[5]"
+                  aria-hidden
+                >
+                  <ActivePointerGem />
+                </span>
+              )}
+
               {/* Crown crest on boss levels OR 3-star completed levels */}
-              {(level.boss || (done && got >= 3)) && (
+              {(level.boss || (done && got >= 3)) && !next && (
                 <span
                   className={`absolute left-1/2 -translate-x-1/2 pointer-events-none z-[4] ${
                     level.boss ? '-top-[24px]' : '-top-[16px]'

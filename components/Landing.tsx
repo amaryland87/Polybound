@@ -342,12 +342,161 @@ const DailyCard: React.FC<{ daily: DailyChallenge; progress: Progress; onPlay: (
 
 // ---- Bottom tab bar ----
 
-const TABS: { id: HomeTab; label: string; ariaLabel?: string; icon: React.ReactNode; colors: [string, string, string] }[] = [
-  { id: 'locker', label: 'Locker', icon: I.brush, colors: ['#ff9ed8', '#f23d9b', '#a81965'] },
-  { id: 'quick', label: 'Quick', ariaLabel: 'Quick Match', icon: I.bolt, colors: ['#8fd8ff', '#2f9ff0', '#1a5ea3'] },
-  { id: 'home', label: 'Play', icon: I.play, colors: ['#a6f572', '#2eb844', '#187528'] },
-  { id: 'daily', label: 'Daily', icon: I.calendar, colors: ['#ffc466', '#ff7416', '#b5430a'] },
-  { id: 'awards', label: 'Awards', icon: I.medal, colors: ['#fff075', '#ffba08', '#bd7400'] },
+// Rich multi-gradient glossy 3D dock icons matching Polybound's candy-arcade aesthetic
+const DockIcon3D: React.FC<{ id: HomeTab; className?: string }> = ({ id, className = 'w-7 h-7' }) => {
+  switch (id) {
+    case 'locker':
+      return (
+        <svg viewBox="0 0 36 36" className={className} aria-hidden>
+          <defs>
+            <linearGradient id="dk-wood" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#fff3b0" />
+              <stop offset="50%" stopColor="#ffbe0b" />
+              <stop offset="100%" stopColor="#c26d00" />
+            </linearGradient>
+            <linearGradient id="dk-ferrule" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="55%" stopColor="#cbd5f5" />
+              <stop offset="100%" stopColor="#6474a8" />
+            </linearGradient>
+            <linearGradient id="dk-tip" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#72f5ff" />
+              <stop offset="55%" stopColor="#26a9ff" />
+              <stop offset="100%" stopColor="#1b4fd6" />
+            </linearGradient>
+          </defs>
+          {/* Soft cast shadow */}
+          <ellipse cx="18" cy="31.5" rx="11" ry="2.6" fill="rgba(80,8,45,0.28)" />
+          {/* Brush handle */}
+          <path d="M28.5 5.2c1.4 1.4 1.4 3.6 0 5L17.4 21.3l-4.7-4.7L23.5 5.2c1.4-1.4 3.6-1.4 5 0z"
+            fill="url(#dk-wood)" stroke="#6e2e00" strokeWidth="1.6" strokeLinejoin="round" />
+          {/* Handle specular streak */}
+          <path d="M25.6 7.4l-9.2 9.2" stroke="rgba(255,255,255,0.75)" strokeWidth="1.8" strokeLinecap="round" />
+          {/* Metallic ferrule */}
+          <path d="M12.7 16.6l4.7 4.7-2.6 2.6-4.7-4.7 2.6-2.6z"
+            fill="url(#dk-ferrule)" stroke="#334175" strokeWidth="1.4" strokeLinejoin="round" />
+          {/* Glossy paint-dipped bristle tip */}
+          <path d="M10.1 19.2c-2.6 1.2-3.7 3.8-4.1 6.7-.2 1.2-.8 2.1-1.6 2.8 2.9 1.3 7.5 1.1 9.8-1.2 1.5-1.5 1.8-3.8.6-5.7l-4.7-2.6z"
+            fill="url(#dk-tip)" stroke="#0f328c" strokeWidth="1.5" strokeLinejoin="round" />
+          <path d="M9.6 22.4c-.7.9-1.1 2-1.3 3.1" stroke="rgba(255,255,255,0.8)" strokeWidth="1.5" strokeLinecap="round" />
+          {/* Tiny sparkle */}
+          <path d="M8.5 9l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z" fill="#fff7b8" />
+        </svg>
+      );
+    case 'quick':
+      return (
+        <svg viewBox="0 0 36 36" className={className} aria-hidden>
+          <defs>
+            <linearGradient id="dk-bolt-face" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#fffce0" />
+              <stop offset="45%" stopColor="#ffe14d" />
+              <stop offset="100%" stopColor="#ff9900" />
+            </linearGradient>
+          </defs>
+          {/* 3D extruded bevel shadow */}
+          <path d="M20.8 4.6L8.8 19.8h7.4l-2.1 12.6L28 16.2h-7.4l2.1-11.6z"
+            fill="#8a3c00" transform="translate(0.5, 2.2)" opacity="0.55" />
+          {/* Main chunky bolt */}
+          <path d="M20.6 3.8L8.4 19.2h7.6l-2.2 12.6L27.8 15.6h-7.4l2.2-11.8z"
+            fill="url(#dk-bolt-face)" stroke="#8a3e00" strokeWidth="1.7" strokeLinejoin="round" />
+          {/* Crisp specular highlight */}
+          <path d="M18.8 7.5L12.1 16.8h4.2" fill="none" stroke="rgba(255,255,255,0.9)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          {/* Sparkle */}
+          <path d="M28.5 7.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z" fill="#ffffff" />
+        </svg>
+      );
+    case 'home':
+      return (
+        <svg viewBox="0 0 36 36" className={className} aria-hidden>
+          <defs>
+            <linearGradient id="dk-play-face" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="55%" stopColor="#fff6cc" />
+              <stop offset="100%" stopColor="#ffd24d" />
+            </linearGradient>
+          </defs>
+          {/* 3D extruded gold base */}
+          <path d="M11.2 7.2c0-2.1 2.3-3.4 4.1-2.3l14.6 9.3c1.6 1 1.6 3.4 0 4.4l-14.6 9.3c-1.8 1.1-4.1-.2-4.1-2.3V7.2z"
+            fill="#b56700" transform="translate(0, 2.4)" opacity="0.65" />
+          {/* Main glossy play triangle */}
+          <path d="M11.2 6.8c0-2.1 2.3-3.4 4.1-2.3l14.6 9.3c1.6 1 1.6 3.4 0 4.4l-14.6 9.3c-1.8 1.1-4.1-.2-4.1-2.3V6.8z"
+            fill="url(#dk-play-face)" stroke="#9e5a00" strokeWidth="1.7" strokeLinejoin="round" />
+          {/* Top gloss sheen */}
+          <path d="M14.2 9.4l10.2 6.5" stroke="rgba(255,255,255,0.95)" strokeWidth="2.4" strokeLinecap="round" />
+        </svg>
+      );
+    case 'daily':
+      return (
+        <svg viewBox="0 0 36 36" className={className} aria-hidden>
+          <defs>
+            <linearGradient id="dk-cal-top" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#ff7a8a" />
+              <stop offset="100%" stopColor="#d91e3a" />
+            </linearGradient>
+            <linearGradient id="dk-cal-body" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="100%" stopColor="#e8e2ff" />
+            </linearGradient>
+            <linearGradient id="dk-cal-star" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#fff380" />
+              <stop offset="100%" stopColor="#ff9f00" />
+            </linearGradient>
+          </defs>
+          {/* 3D shadow slab */}
+          <rect x="5" y="10.5" width="26" height="22" rx="6" fill="#7a2a00" opacity="0.45" />
+          {/* Calendar body */}
+          <rect x="5" y="8.5" width="26" height="22" rx="6" fill="url(#dk-cal-body)" stroke="#7a3200" strokeWidth="1.6" />
+          {/* Red header band */}
+          <path d="M5 14.5a6 6 0 016-6h14a6 6 0 016 6v1.5H5v-1.5z" fill="url(#dk-cal-top)" stroke="#7a3200" strokeWidth="1.6" />
+          {/* Glossy spiral rings */}
+          <rect x="10.5" y="4.5" width="3.6" height="7" rx="1.8" fill="#ffffff" stroke="#7a3200" strokeWidth="1.3" />
+          <rect x="21.9" y="4.5" width="3.6" height="7" rx="1.8" fill="#ffffff" stroke="#7a3200" strokeWidth="1.3" />
+          {/* Golden star emblem */}
+          <path d="M18 18.2l1.8 3.6 4 .6-2.9 2.8.7 4-3.6-1.9-3.6 1.9.7-4-2.9-2.8 4-.6z"
+            fill="url(#dk-cal-star)" stroke="#b35c00" strokeWidth="1.1" strokeLinejoin="round" />
+        </svg>
+      );
+    case 'awards':
+      return (
+        <svg viewBox="0 0 36 36" className={className} aria-hidden>
+          <defs>
+            <linearGradient id="dk-cup" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#fff8b8" />
+              <stop offset="45%" stopColor="#ffd23f" />
+              <stop offset="100%" stopColor="#d97706" />
+            </linearGradient>
+            <linearGradient id="dk-base" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#9c4a1a" />
+              <stop offset="100%" stopColor="#522106" />
+            </linearGradient>
+          </defs>
+          {/* Cup handles */}
+          <path d="M10 9.5H6.8c0 4.8 2.2 7.5 5.4 7.8M26 9.5h3.2c0 4.8-2.2 7.5-5.4 7.8"
+            fill="none" stroke="#ffd23f" strokeWidth="3.2" strokeLinecap="round" />
+          <path d="M10 9.5H6.8c0 4.8 2.2 7.5 5.4 7.8M26 9.5h3.2c0 4.8-2.2 7.5-5.4 7.8"
+            fill="none" stroke="#8a4200" strokeWidth="1.2" strokeLinecap="round" opacity="0.55" />
+          {/* Pedestal base */}
+          <rect x="15.8" y="21.5" width="4.4" height="5" fill="#e69500" stroke="#7a3b00" strokeWidth="1.2" />
+          <rect x="11" y="26.2" width="14" height="4.8" rx="2" fill="url(#dk-base)" stroke="#3d1702" strokeWidth="1.4" />
+          {/* Main golden cup */}
+          <path d="M9.5 6.5h17v6.8c0 5.4-3.6 9.2-8.5 9.2s-8.5-3.8-8.5-9.2V6.5z"
+            fill="url(#dk-cup)" stroke="#8a4200" strokeWidth="1.6" strokeLinejoin="round" />
+          {/* Cup specular gleam */}
+          <path d="M12.5 9.2v4.2" stroke="rgba(255,255,255,0.85)" strokeWidth="2" strokeLinecap="round" />
+          {/* Embossed star */}
+          <path d="M18 10.6l1.2 2.4 2.7.4-2 1.9.5 2.7-2.4-1.3-2.4 1.3.5-2.7-2-1.9 2.7-.4z"
+            fill="#fff9d6" stroke="#b55d00" strokeWidth="0.9" strokeLinejoin="round" />
+        </svg>
+      );
+  }
+};
+
+const TABS: { id: HomeTab; label: string; ariaLabel?: string; colors: [string, string, string] }[] = [
+  { id: 'locker', label: 'Locker', colors: ['#ff9ed8', '#f23d9b', '#a81965'] },
+  { id: 'quick', label: 'Quick', ariaLabel: 'Quick Match', colors: ['#8fd8ff', '#2f9ff0', '#1a5ea3'] },
+  { id: 'home', label: 'Play', colors: ['#a6f572', '#2eb844', '#187528'] },
+  { id: 'daily', label: 'Daily', colors: ['#ffc466', '#ff7416', '#b5430a'] },
+  { id: 'awards', label: 'Awards', colors: ['#fff075', '#ffba08', '#bd7400'] },
 ];
 
 const TabBar: React.FC<{ tab: HomeTab; onTab: (t: HomeTab) => void; badges: Partial<Record<HomeTab, string | null>> }> = ({ tab, onTab, badges }) => (
@@ -391,7 +540,7 @@ const TabBar: React.FC<{ tab: HomeTab; onTab: (t: HomeTab) => void; badges: Part
                 style={{ background: 'linear-gradient(180deg, rgba(255,255,255,0.48), rgba(255,255,255,0.04))' }}
                 aria-hidden
               />
-              <Ico className={`relative z-[1] drop-shadow-[0_1.5px_0_rgba(0,0,0,0.22)] ${on ? 'w-7 h-7' : 'w-6 h-6'}`}>{t.icon}</Ico>
+              <DockIcon3D id={t.id} className={`relative z-[1] drop-shadow-[0_2px_1px_rgba(0,0,0,0.22)] ${on ? 'w-9 h-9' : big ? 'w-8 h-8' : 'w-7 h-7'}`} />
               {badges[t.id] && (
                 <span
                   className="absolute -top-2 -right-2 z-[2] min-w-[20px] h-[20px] px-1 rounded-full bg-gradient-to-b from-[#ff5e78] to-[#e01e41] text-white font-display text-[11px] leading-[20px] text-center"
@@ -428,6 +577,32 @@ const StarGlyph: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) 
   </svg>
 );
 
+const HeartGlyph: React.FC<{ className?: string }> = ({ className = 'w-7 h-7' }) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden>
+    <defs>
+      <linearGradient id="hud-heart-grad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor="#ff7a98" />
+        <stop offset="48%" stopColor="#f0244a" />
+        <stop offset="100%" stopColor="#b80d2d" />
+      </linearGradient>
+    </defs>
+    <path
+      d="M12 21.1l-1.4-1.28C5.5 15.2 2.3 12.25 2.3 8.65 2.3 5.7 4.6 3.4 7.55 3.4c1.68 0 3.28.78 4.45 2.02 1.17-1.24 2.77-2.02 4.45-2.02 2.95 0 5.25 2.3 5.25 5.25 0 3.6-3.2 6.55-8.3 11.17L12 21.1z"
+      fill="url(#hud-heart-grad)"
+      stroke="#7a0820"
+      strokeWidth={1.6}
+      strokeLinejoin="round"
+    />
+    <path
+      d="M5.6 8.3c0-1.35 1.05-2.45 2.35-2.55"
+      fill="none"
+      stroke="rgba(255,255,255,0.68)"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
 const Landing: React.FC<LandingProps> = ({
   prefs, onPrefs, stats, saved, online, onStart, onResume, onSettings, canSpin, onSpin, lives, onLives, progress, daily, onDaily, onLadderPlay,
   tab, onTab, levelUpAnim, onLevelUpDone, pages,
@@ -446,39 +621,51 @@ const Landing: React.FC<LandingProps> = ({
   const worldCleared = Math.max(0, Math.min(10, progress.ladder - visibleWorld * 10));
 
   const pillStyle: React.CSSProperties = {
-    background: 'linear-gradient(180deg, #ffffff 0%, #f3efff 100%)',
-    boxShadow: '0 3.5px 0 rgba(56, 26, 120, 0.28), 0 6px 14px rgba(40, 15, 95, 0.16), inset 0 2px 0 #ffffff',
+    background: 'linear-gradient(180deg, rgba(24, 16, 82, 0.86) 0%, rgba(15, 10, 56, 0.92) 100%)',
+    boxShadow: '0 2.5px 0 rgba(10, 5, 38, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 0 0 1.5px rgba(255, 255, 255, 0.22)',
+    textShadow: '0 1.5px 0 rgba(10, 5, 38, 0.7)',
   };
 
   const topBar = (
-    <div className="flex items-center justify-between gap-1 sm:gap-1.5 shrink-0 w-full">
+    <div className="flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 w-full">
       <button
         onClick={onLives}
-        className="flex items-center gap-1 sm:gap-1.5 pl-1.5 pr-2.5 sm:pr-3 py-1.5 min-h-[44px] rounded-full font-display text-[14px] sm:text-[15px] text-[#a3112a] active:translate-y-0.5 transition-transform shrink-0"
-        style={pillStyle}
+        className="inline-flex items-center min-h-[44px] pl-1.5 rounded-full active:translate-y-0.5 transition-transform shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd23f]"
         aria-label={lives.full ? `${lives.count} of ${lives.max} lives, full` : `${lives.count} of ${lives.max} lives, next life in ${formatLifeTimer(lives.msToNext)}`}
       >
-        <span className="w-[22px] h-[22px] sm:w-6 sm:h-6 rounded-full bg-gradient-to-b from-[#ff7a98] to-[#e01e41] flex items-center justify-center shadow-[inset_0_1.5px_0_rgba(255,255,255,0.5)] shrink-0">
-          <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 text-white" fill="currentColor" aria-hidden>
-            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
-          </svg>
+        <span
+          className="relative flex items-center gap-1.5 pl-6 pr-2.5 sm:pr-3 h-8 rounded-full font-display text-[14px] sm:text-[15px] text-white"
+          style={pillStyle}
+        >
+          <HeartGlyph className="w-7 h-7 sm:w-[30px] sm:h-[30px] absolute -left-2 top-1/2 -translate-y-1/2 drop-shadow-[0_2px_2px_rgba(12,6,48,0.55)] shrink-0" />
+          <span className="leading-none">{lives.count}</span>
+          {!lives.full && (
+            <>
+              <span
+                className="text-[10px] sm:text-[11px] font-sans font-extrabold text-[#c7bfff] leading-none tabular-nums tracking-tight"
+                style={{ textShadow: 'none' }}
+              >
+                {formatLifeTimer(lives.msToNext)}
+              </span>
+              <span
+                className="w-[18px] h-[18px] -mr-1 rounded-full bg-gradient-to-b from-[#69f062] to-[#1db93c] text-white font-display text-[13px] leading-none flex items-center justify-center shadow-[0_1.5px_0_#0f6e22,inset_0_1px_0_rgba(255,255,255,0.55)] shrink-0"
+                aria-hidden
+              >
+                +
+              </span>
+            </>
+          )}
         </span>
-        <span className="leading-none">{lives.count}</span>
-        {!lives.full && (
-          <span className="text-[10px] sm:text-[11px] font-sans font-extrabold text-[#6b4fa8] leading-none tabular-nums tracking-tight">
-            {formatLifeTimer(lives.msToNext)}
-          </span>
-        )}
       </button>
 
       {totalStars > 0 && (
         <span
-          className="flex items-center gap-1 pl-2 pr-2.5 py-1.5 min-h-[44px] rounded-full font-display text-[13px] sm:text-[14px] text-[#7a4200] shrink-0"
+          className="relative flex items-center gap-1 pl-6 pr-2.5 h-8 ml-1.5 rounded-full font-display text-[13px] sm:text-[14px] text-[#ffe875] shrink-0"
           style={pillStyle}
           aria-label={`${totalStars} stars earned`}
         >
-          <StarGlyph className="w-[16px] h-[16px] sm:w-[17px] sm:h-[17px]" />
-          <span>{totalStars}</span>
+          <StarGlyph className="w-6 h-6 sm:w-[26px] sm:h-[26px] absolute -left-1.5 top-1/2 -translate-y-1/2 drop-shadow-[0_2px_2px_rgba(12,6,48,0.55)] shrink-0" />
+          <span className="leading-none">{totalStars}</span>
         </span>
       )}
 
@@ -487,13 +674,19 @@ const Landing: React.FC<LandingProps> = ({
       {canSpin && (
         <button
           onClick={onSpin}
-          className="relative btn3d btn-yellow !w-11 !h-11 !rounded-full inline-flex items-center justify-center text-[18px] shrink-0"
+          className="relative w-11 h-11 rounded-full inline-flex items-center justify-center shrink-0 transition-transform duration-100 hover:scale-105 active:scale-95 active:translate-y-[2px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd23f]"
           aria-label="Daily Bonus Wheel — free spin ready!"
           title="Daily Bonus Wheel"
         >
-          <img src="./ui/wheel.png" alt="" aria-hidden draggable={false} className="w-7 h-7 shrink-0 rounded-[8px] drop-shadow-[0_1.5px_1px_rgba(0,0,0,0.28)]" />
+          <img
+            src="./ui/wheel.png"
+            alt=""
+            aria-hidden
+            draggable={false}
+            className="wheel-nudge w-11 h-11 shrink-0 object-contain [filter:drop-shadow(0_3px_4px_rgba(12,6,48,0.55))_drop-shadow(0_0_6px_rgba(255,210,63,0.38))]"
+          />
           <span
-            className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-0.5 rounded-full bg-gradient-to-b from-[#ff5e78] to-[#e01e41] text-white font-display text-[10px] leading-[16px] text-center"
+            className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-0.5 rounded-full bg-gradient-to-b from-[#ff5e78] to-[#e01e41] text-white font-display text-[10px] leading-[16px] text-center"
             style={{ boxShadow: '0 1.5px 0 #8f0b23, 0 0 0 2px #ffffff' }}
             aria-hidden
           >
@@ -503,10 +696,17 @@ const Landing: React.FC<LandingProps> = ({
       )}
       <button
         onClick={onSettings}
-        className="btn3d btn-purple !w-11 !h-11 !rounded-full inline-flex items-center justify-center shrink-0"
+        className="group w-11 h-11 rounded-full inline-flex items-center justify-center shrink-0 active:translate-y-0.5 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd23f]"
         aria-label="Settings"
       >
-        {Gear}
+        <span
+          className="w-9 h-9 rounded-full inline-flex items-center justify-center text-[#e6e0ff] group-hover:text-white transition-colors"
+          style={pillStyle}
+        >
+          <span className="inline-flex transition-transform duration-200 group-hover:rotate-45 [&>svg]:w-5 [&>svg]:h-5">
+            {Gear}
+          </span>
+        </span>
       </button>
     </div>
   );
@@ -583,7 +783,7 @@ const Landing: React.FC<LandingProps> = ({
               onClick={onSpin}
               className={`btn3d ${canSpin ? 'btn-yellow shine' : 'btn-indigo'} w-full rounded-2xl px-4 py-3 flex items-center gap-3 text-left`}
             >
-              <img src="./ui/wheel.png" alt="" aria-hidden draggable={false} className="w-11 h-11 rounded-xl shrink-0 shadow-[0_2px_0_rgba(0,0,0,0.22)]" />
+              <img src="./ui/wheel.png" alt="" aria-hidden draggable={false} className="w-11 h-11 shrink-0 object-contain drop-shadow-[0_2px_2px_rgba(0,0,0,0.28)]" />
               <span className="flex-1 min-w-0">
                 <span className="block font-display text-lg leading-tight">Daily Bonus Wheel</span>
                 <span className={`block text-[12px] font-bold ${canSpin ? 'text-[#8a4b00]' : 'text-white/80'}`} style={{ textShadow: 'none' }}>
