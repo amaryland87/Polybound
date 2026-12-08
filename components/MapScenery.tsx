@@ -26,6 +26,9 @@ export interface WorldPalette {
   accent1: string;      // biome flora / blossom / gem accent 1
   accent2: string;      // biome flora / blossom / gem accent 2
   moteColor: string;    // ambient drifting particle color
+  cliff: string;        // rich earth/rock cliff underside lip beneath bright terraces
+  foliageLight: string; // sunlit stylized tree/bush canopy
+  foliageDark: string;  // shaded tree/bush canopy
   terrainKind: 'meadow' | 'lagoon' | 'alpine' | 'reef' | 'crystal' | 'canyon' | 'garden' | 'astral' | 'volcano' | 'citadel';
 }
 
@@ -55,6 +58,9 @@ export const WORLD_PALETTES: WorldPalette[] = [
     accent1: '#ff6b9d',
     accent2: '#ffd93d',
     moteColor: '#fff9c4',
+    cliff: '#8c5128',
+    foliageLight: '#5ee062',
+    foliageDark: '#1f8a3f',
     terrainKind: 'meadow',
   },
   // 1: Lime Lagoon — sunlit turquoise waters, terraced jade islands & golden sandbars
@@ -82,6 +88,9 @@ export const WORLD_PALETTES: WorldPalette[] = [
     accent1: '#ff85b3',
     accent2: '#ffe066',
     moteColor: '#d9ffe8',
+    cliff: '#125c4b',
+    foliageLight: '#52e088',
+    foliageDark: '#0f7a53',
     terrainKind: 'lagoon',
   },
   // 2: Peach Peaks — warm apricot sunset sky, rich rose-terracotta peaks with crisp snow & sunlit grass
@@ -109,6 +118,9 @@ export const WORLD_PALETTES: WorldPalette[] = [
     accent1: '#ffe066',
     accent2: '#7ce38b',
     moteColor: '#ffeed1',
+    cliff: '#6e222b',
+    foliageLight: '#ff9e7d',
+    foliageDark: '#b83c48',
     terrainKind: 'alpine',
   },
   // 3: Bubblegum Bay — sparkling ocean azure, golden sandy coral atolls & pink reef blooms
@@ -136,6 +148,9 @@ export const WORLD_PALETTES: WorldPalette[] = [
     accent1: '#ff6ba9',
     accent2: '#5ce6b8',
     moteColor: '#e0f8ff',
+    cliff: '#9e5d1e',
+    foliageLight: '#5ce69d',
+    foliageDark: '#1b9967',
     terrainKind: 'reef',
   },
   // 4: Grape Grove — enchanted twilight sky, velvety amethyst hills & bioluminescent teal-gold flora
@@ -163,6 +178,9 @@ export const WORLD_PALETTES: WorldPalette[] = [
     accent1: '#52f2c8',
     accent2: '#ffd93d',
     moteColor: '#99ffe6',
+    cliff: '#2b125c',
+    foliageLight: '#b37aff',
+    foliageDark: '#4f249e',
     terrainKind: 'crystal',
   },
   // 5: Mint Mesa — crisp desert turquoise sky, warm terracotta sandstone mesas & oasis pools
@@ -190,6 +208,9 @@ export const WORLD_PALETTES: WorldPalette[] = [
     accent1: '#4ade80',
     accent2: '#ff6b9d',
     moteColor: '#fff4cc',
+    cliff: '#752f16',
+    foliageLight: '#4ade80',
+    foliageDark: '#15803d',
     terrainKind: 'canyon',
   },
   // 6: Berry Bluffs — pastel rose sky, lush garden-emerald bluffs & crimson blossom terraces
@@ -217,6 +238,9 @@ export const WORLD_PALETTES: WorldPalette[] = [
     accent1: '#ff477e',
     accent2: '#ffd93d',
     moteColor: '#ffd6ec',
+    cliff: '#6b2a42',
+    foliageLight: '#7ce878',
+    foliageDark: '#268043',
     terrainKind: 'garden',
   },
   // 7: Licorice Lane — deep starlit astral indigo sky, velvet cosmic ridges & neon cyan-gold stardust
@@ -244,6 +268,9 @@ export const WORLD_PALETTES: WorldPalette[] = [
     accent1: '#38bdf8',
     accent2: '#ffd93d',
     moteColor: '#fff5b8',
+    cliff: '#0c0921',
+    foliageLight: '#6b63c9',
+    foliageDark: '#251e61',
     terrainKind: 'astral',
   },
   // 8: Ember Falls — smoky twilight-amber sky, dark volcanic basalt cliffs & glowing molten rivers
@@ -271,6 +298,9 @@ export const WORLD_PALETTES: WorldPalette[] = [
     accent1: '#ffd93d',
     accent2: '#ff5400',
     moteColor: '#ffe07d',
+    cliff: '#210c10',
+    foliageLight: '#9e4433',
+    foliageDark: '#471b1c',
     terrainKind: 'volcano',
   },
   // 9: Golden Core — sovereign sunlit blue-gold sky, ivory marble cloud terraces & gilded hills
@@ -298,6 +328,9 @@ export const WORLD_PALETTES: WorldPalette[] = [
     accent1: '#ff6b9d',
     accent2: '#38bdf8',
     moteColor: '#ffffff',
+    cliff: '#7a4504',
+    foliageLight: '#ffe066',
+    foliageDark: '#c97e08',
     terrainKind: 'citadel',
   },
 ];
@@ -450,30 +483,37 @@ export const WorldBackdrop = React.memo<WorldBackdropProps>(({ worldIndex, top, 
             <stop offset="45%" stopColor={pal.water} stopOpacity="0.95" />
             <stop offset="100%" stopColor={pal.hillDeep} stopOpacity="0.7" />
           </linearGradient>
+          {/* Subtle storybook painterly stipple texture */}
+          <pattern id={`grain-${worldIndex}`} width="28" height="28" patternUnits="userSpaceOnUse">
+            <circle cx="5" cy="7" r="1.2" fill="#ffffff" opacity="0.09" />
+            <circle cx="19" cy="14" r="1.5" fill={pal.hillDeep} opacity="0.08" />
+            <circle cx="11" cy="23" r="1.1" fill="#ffffff" opacity="0.07" />
+            <circle cx="24" cy="4" r="1.3" fill={pal.hillDeep} opacity="0.06" />
+          </pattern>
         </defs>
 
         {/* Distant mountain / peak silhouettes near upper horizon of each world */}
         {hasPeaks ? (
-          <g opacity="0.85">
+          <g opacity="0.88">
             <path
               d="M-10 230 L68 78 L150 210 L238 96 L332 220 L410 118 L410 340 L-10 340 Z"
               fill={pal.hillDeep}
-              opacity="0.52"
+              opacity="0.55"
             />
             {/* Sunlit snow / frosting / crystal caps */}
             <path
               d="M68 78 L46 122 Q60 114 70 124 Q82 112 94 124 Z"
               fill={pal.peakCap}
-              opacity="0.88"
+              opacity="0.9"
             />
             <path
               d="M238 96 L216 138 Q230 130 242 140 Q254 128 266 140 Z"
               fill={pal.peakCap}
-              opacity="0.82"
+              opacity="0.84"
             />
           </g>
         ) : (
-          <g opacity="0.55">
+          <g opacity="0.58">
             <path
               d="M-10 220 Q90 125 205 190 Q315 110 410 185 L410 330 L-10 330 Z"
               fill={pal.hillDeep}
@@ -486,27 +526,32 @@ export const WorldBackdrop = React.memo<WorldBackdropProps>(({ worldIndex, top, 
           d="M-20 265 C75 205 170 285 275 235 C340 205 385 225 420 250 L420 560 L-20 560 Z"
           fill={`url(#hill-back-${worldIndex})`}
           stroke={pal.hillRim}
-          strokeOpacity="0.5"
-          strokeWidth="3.5"
+          strokeOpacity="0.55"
+          strokeWidth="4"
         />
 
-        {/* Upper winding river / lagoon / lava stream cutting across the landscape */}
+        {/* Upper winding river / lagoon / lava stream with earthen bank lip */}
         <g>
           <path
-            d="M-25 420 C85 375 180 465 290 425 C345 405 385 420 425 440 L425 495 C375 478 335 462 280 482 C170 520 80 432 -25 478 Z"
+            d="M-25 412 C85 367 180 457 290 417 C345 397 385 412 425 432 L425 504 C375 486 335 470 280 490 C170 528 80 440 -25 486 Z"
+            fill={pal.cliff}
+            opacity="0.55"
+          />
+          <path
+            d="M-25 422 C85 377 180 467 290 427 C345 407 385 422 425 442 L425 496 C375 478 335 462 280 482 C170 520 80 432 -25 478 Z"
             fill={`url(#water-${worldIndex})`}
           />
           {/* Sunlit river bank rim */}
           <path
-            d="M-25 420 C85 375 180 465 290 425 C345 405 385 420 425 440"
+            d="M-25 422 C85 377 180 467 290 427 C345 407 385 422 425 442"
             fill="none"
             stroke={pal.hillRim}
             strokeWidth="4"
-            opacity="0.6"
+            opacity="0.65"
           />
           {/* Shimmering water highlights */}
           <path
-            d="M35 436 Q68 424 102 436 M175 464 Q212 454 246 462 M310 448 Q342 438 372 448"
+            d="M35 438 Q68 426 102 438 M175 466 Q212 456 246 464 M310 450 Q342 440 372 450"
             fill="none"
             stroke={pal.waterHi}
             strokeWidth="3.5"
@@ -515,63 +560,137 @@ export const WorldBackdrop = React.memo<WorldBackdropProps>(({ worldIndex, top, 
           />
         </g>
 
-        {/* Central lush terraced meadow / island plateau */}
+        {/* Central lush terraced meadow with rich Cookie-Jam-style cliff underside */}
         <path
           d="M-20 520 C75 470 165 535 265 495 C335 468 380 488 420 512 L420 830 L-20 830 Z"
           fill={`url(#hill-front-${worldIndex})`}
           stroke={pal.hillRim}
-          strokeOpacity="0.62"
-          strokeWidth="4"
+          strokeOpacity="0.68"
+          strokeWidth="4.5"
         />
 
-        {/* Soft cast shadow ledge dividing mid & lower terraces */}
+        {/* Sculpted earth/rock cliff ledge dividing mid & lower terraces */}
         <path
-          d="M-20 675 C95 635 205 715 315 668 C362 648 395 656 420 672 L420 715 C385 698 355 690 310 710 C200 755 92 678 -20 715 Z"
-          fill={pal.hillDeep}
-          opacity="0.24"
+          d="M-20 676 C95 636 205 716 315 669 C362 649 395 657 420 673 L420 742 C385 724 355 716 310 736 C200 780 92 704 -20 742 Z"
+          fill={pal.cliff}
+          opacity="0.48"
         />
 
         {/* Lower sunlit foreground terrace hills */}
         <path
-          d="M-20 760 C82 710 190 795 305 742 C358 718 392 732 420 752 L420 1120 L-20 1120 Z"
+          d="M-20 756 C82 706 190 791 305 738 C358 714 392 728 420 748 L420 1120 L-20 1120 Z"
           fill={`url(#hill-back-${worldIndex})`}
           stroke={pal.hillRim}
-          strokeOpacity="0.52"
-          strokeWidth="4"
+          strokeOpacity="0.58"
+          strokeWidth="4.5"
+        />
+        {/* Foreground cliff lip */}
+        <path
+          d="M-20 912 C95 867 215 947 325 897 C368 877 398 888 420 904 L420 950 C395 936 365 928 320 946 C210 996 92 918 -20 956 Z"
+          fill={pal.cliff}
+          opacity="0.42"
         />
         <path
-          d="M-20 920 C95 875 215 955 325 905 C368 885 398 896 420 912 L420 1120 L-20 1120 Z"
+          d="M-20 924 C95 879 215 959 325 909 C368 889 398 900 420 916 L420 1120 L-20 1120 Z"
           fill={`url(#hill-front-${worldIndex})`}
           stroke={pal.hillRim}
-          strokeOpacity="0.6"
-          strokeWidth="4"
+          strokeOpacity="0.65"
+          strokeWidth="4.5"
         />
 
+        {/* Soft painterly grain overlay across the hills */}
+        <rect x="0" y="210" width="400" height="890" fill={`url(#grain-${worldIndex})`} />
+
         {/* Sunlit hill crest highlights (adds plump 3D painted volume) */}
-        <ellipse cx="95" cy="312" rx="82" ry="26" fill={pal.hillRim} opacity="0.24" />
-        <ellipse cx="305" cy="565" rx="92" ry="30" fill={pal.hillRim} opacity="0.25" />
-        <ellipse cx="115" cy="805" rx="88" ry="28" fill={pal.hillRim} opacity="0.24" />
+        <ellipse cx="95" cy="312" rx="82" ry="26" fill={pal.hillRim} opacity="0.22" />
+        <ellipse cx="305" cy="565" rx="92" ry="30" fill={pal.hillRim} opacity="0.24" />
+        <ellipse cx="115" cy="805" rx="88" ry="28" fill={pal.hillRim} opacity="0.22" />
         <ellipse cx="295" cy="985" rx="96" ry="32" fill={pal.hillRim} opacity="0.22" />
 
-        {/* Charming biome ground details: flower tufts, stones, grass sprigs & bushes */}
-        <g opacity="0.88">
-          {/* Plump hillside shrubs / foliage mounds */}
-          <path d="M22 355 Q34 334 48 346 Q60 332 72 355 Z" fill={pal.hillDeep} opacity="0.45" />
-          <path d="M326 602 Q340 580 356 594 Q370 578 384 602 Z" fill={pal.hillDeep} opacity="0.42" />
-          <path d="M18 855 Q32 834 46 846 Q58 832 72 855 Z" fill={pal.hillDeep} opacity="0.42" />
-          <path d="M318 998 Q332 976 348 990 Q362 974 378 998 Z" fill={pal.hillDeep} opacity="0.42" />
+        {/* Stylized storybook micro-scenery: shaded trees, rock outcrops, bushes & flower beds filling bare spaces */}
+        <g>
+          {/* Small distant trees perched along the upper-left ridge */}
+          {[
+            { x: 34, y: 274, s: 0.72 },
+            { x: 64, y: 264, s: 0.85 },
+            { x: 92, y: 278, s: 0.68 },
+            { x: 356, y: 296, s: 0.76 },
+            { x: 378, y: 310, s: 0.64 },
+          ].map((tr, i) => (
+            <g key={`dt-${i}`} transform={`translate(${tr.x} ${tr.y}) scale(${tr.s})`}>
+              <ellipse cx="0" cy="15" rx="14" ry="5" fill="rgba(16,12,48,0.22)" />
+              <rect x="-3.5" y="2" width="7" height="13" rx="2.5" fill={pal.cliff} />
+              <circle cx="-7" cy="-3" r="10" fill={pal.foliageDark} />
+              <circle cx="7" cy="-3" r="10" fill={pal.foliageDark} />
+              <circle cx="0" cy="-11" r="12" fill={pal.foliageLight} />
+              <path d="M-6 -16 Q0 -21 6 -16" fill="none" stroke={pal.hillRim} strokeWidth="2.5" strokeLinecap="round" opacity="0.7" />
+            </g>
+          ))}
 
-          {/* Tiny colorful flowers / crystals / berries */}
-          <circle cx="44" cy="348" r="4" fill={pal.accent1} />
-          <circle cx="56" cy="351" r="3.2" fill={pal.accent2} />
-          <circle cx="348" cy="594" r="4.2" fill={pal.accent2} />
-          <circle cx="362" cy="598" r="3.5" fill={pal.accent1} />
-          <circle cx="42" cy="848" r="4" fill={pal.accent1} />
-          <circle cx="54" cy="852" r="3" fill={pal.accent2} />
-          <circle cx="342" cy="990" r="4" fill={pal.accent2} />
-          <circle cx="356" cy="994" r="3.2" fill={pal.accent1} />
+          {/* Medium plush tree clusters & rock outcrops flanking the right & left mid-hillsides */}
+          {[
+            { x: 364, y: 545, s: 0.96 },
+            { x: 334, y: 562, s: 0.76 },
+            { x: 368, y: 780, s: 0.92 },
+            { x: 340, y: 800, s: 0.74 },
+            { x: 38, y: 404, s: 0.84 },
+            { x: 360, y: 974, s: 0.98 },
+            { x: 326, y: 992, s: 0.78 },
+            { x: 42, y: 968, s: 0.94 },
+            { x: 74, y: 988, s: 0.76 },
+          ].map((tr, i) => (
+            <g key={`mt-${i}`} transform={`translate(${tr.x} ${tr.y}) scale(${tr.s})`}>
+              <ellipse cx="0" cy="17" rx="17" ry="6" fill="rgba(16,12,48,0.26)" />
+              <rect x="-4" y="2" width="8" height="15" rx="3" fill={pal.cliff} />
+              <circle cx="-9" cy="-4" r="11.5" fill={pal.foliageDark} />
+              <circle cx="9" cy="-4" r="11.5" fill={pal.foliageDark} />
+              <circle cx="0" cy="-13" r="13.5" fill={pal.foliageLight} />
+              <circle cx="-4" cy="-16" r="4" fill={pal.hillRim} opacity="0.38" />
+              {i % 2 === 0 && (
+                <>
+                  <circle cx="-6" cy="-7" r="2.2" fill={pal.accent1} />
+                  <circle cx="6" cy="-10" r="2" fill={pal.accent2} />
+                </>
+              )}
+            </g>
+          ))}
 
-          {/* Smooth pebbles & sunlit tufts scattered across meadows */}
+          {/* Sculpted mossy rock outcrops */}
+          {[
+            { x: 162, y: 344, s: 0.85 },
+            { x: 248, y: 530, s: 0.9 },
+            { x: 175, y: 760, s: 0.88 },
+            { x: 244, y: 942, s: 0.92 },
+          ].map((rk, i) => (
+            <g key={`rk-${i}`} transform={`translate(${rk.x} ${rk.y}) scale(${rk.s})`}>
+              <ellipse cx="0" cy="7" rx="18" ry="5.5" fill="rgba(16,12,48,0.2)" />
+              <path d="M-15 6 C-15 -6 -4 -10 5 -8 C13 -6 17 0 15 6 Z" fill={pal.cliff} opacity="0.72" />
+              <path d="M-12 4 C-11 -4 -3 -7 4 -5 C9 -4 12 0 11 4 Z" fill={pal.hillRim} opacity="0.35" />
+            </g>
+          ))}
+
+          {/* Lush foreground shrubs & bright flower beds tucked along terrace rims */}
+          {[
+            { x: 46, y: 356 },
+            { x: 294, y: 406 },
+            { x: 354, y: 612 },
+            { x: 196, y: 636 },
+            { x: 48, y: 866 },
+            { x: 266, y: 846 },
+            { x: 348, y: 1038 },
+            { x: 64, y: 1044 },
+          ].map((fl, i) => (
+            <g key={`fl-${i}`} transform={`translate(${fl.x} ${fl.y})`}>
+              <ellipse cx="0" cy="4" rx="22" ry="6" fill="rgba(16,12,48,0.18)" />
+              <path d="M-20 3 Q-10 -12 0 -4 Q10 -14 20 3 Z" fill={pal.foliageDark} opacity="0.82" />
+              <path d="M-14 2 Q-6 -8 2 -2 Q10 -9 15 2 Z" fill={pal.foliageLight} opacity="0.88" />
+              <circle cx="-8" cy="-3" r="3.4" fill={pal.accent1} />
+              <circle cx="4" cy="-5" r="3.6" fill={pal.accent2} />
+              <circle cx="11" cy="-1" r="2.8" fill="#ffffff" opacity="0.9" />
+            </g>
+          ))}
+
+          {/* Smooth stepping pebbles & sunlit grass tufts */}
           <ellipse cx="288" cy="318" rx="9" ry="4.5" fill={pal.hillRim} opacity="0.55" />
           <ellipse cx="302" cy="322" rx="5.5" ry="3" fill={pal.hillDeep} opacity="0.35" />
           <ellipse cx="82" cy="618" rx="10" ry="4.8" fill={pal.hillRim} opacity="0.5" />

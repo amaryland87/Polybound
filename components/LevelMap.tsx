@@ -223,6 +223,117 @@ const WorldBoundaryGate: React.FC<{
   </div>
 );
 
+// Welcoming stone courtyard + wooden "START" signpost anchoring Level 1 so the starting screen feels inviting
+const StartingPlaza: React.FC<{ x: number; y: number }> = ({ x, y }) => (
+  <div
+    className="absolute z-[1] pointer-events-none select-none"
+    style={{ left: x, top: y, transform: 'translate(-50%, -46%)' }}
+    aria-hidden
+  >
+    <svg viewBox="0 0 220 130" className="w-[216px] h-[128px] overflow-visible">
+      {/* Soft courtyard cast shadow */}
+      <ellipse cx="110" cy="76" rx="88" ry="38" fill="rgba(18,12,54,0.22)" />
+      {/* Warm stone/earth bevel rim */}
+      <ellipse cx="110" cy="72" rx="84" ry="36" fill="#b87638" />
+      {/* Sunlit sandstone plaza floor */}
+      <ellipse cx="110" cy="67" rx="80" ry="33" fill="#f7dca4" stroke="#fff7df" strokeWidth="3" />
+      {/* Cobblestone inner ring */}
+      <ellipse
+        cx="110"
+        cy="67"
+        rx="62"
+        ry="24"
+        fill="none"
+        stroke="#d9a156"
+        strokeWidth="3.5"
+        strokeDasharray="12 7"
+        strokeLinecap="round"
+        opacity="0.72"
+      />
+      {/* Cute wooden "START" signpost tucked neatly on the upper-left edge of the plaza */}
+      <g transform="translate(28, 30)">
+        <ellipse cx="8" cy="36" rx="10" ry="4" fill="rgba(18,12,54,0.26)" />
+        <rect x="5" y="12" width="6" height="24" rx="2.5" fill="#7c3f14" stroke="#4a2208" strokeWidth="1.5" />
+        <path
+          d="M-12 2 L24 2 L32 10 L24 18 L-12 18 Z"
+          fill="#d98a3c"
+          stroke="#5c2c0a"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+        <line x1="-8" y1="6" x2="22" y2="6" stroke="#ffe4b5" strokeWidth="1.5" opacity="0.7" />
+        <text
+          x="8"
+          y="13.5"
+          textAnchor="middle"
+          fill="#fffdf5"
+          fontSize="9"
+          fontWeight="900"
+          fontFamily="Lilita One, Nunito, sans-serif"
+          letterSpacing="0.8"
+        >
+          START
+        </text>
+      </g>
+      {/* Warm glowing welcome lantern on the right edge of the plaza */}
+      <g transform="translate(178, 34)">
+        <ellipse cx="8" cy="38" rx="9" ry="3.5" fill="rgba(18,12,54,0.24)" />
+        <rect x="5.5" y="14" width="5" height="24" rx="2" fill="#6b3814" />
+        <circle cx="8" cy="11" r="14" fill="#ffe066" opacity="0.28" />
+        <rect x="2" y="5" width="12" height="12" rx="4" fill="#fff6b8" stroke="#9e5210" strokeWidth="2" />
+        <path d="M0 6 L8 -1 L16 6 Z" fill="#d94652" stroke="#7d1e2b" strokeWidth="1.5" strokeLinejoin="round" />
+      </g>
+    </svg>
+  </div>
+);
+
+// Glossy mid-world milestone treasure chest perched beside every 5th level (5, 15, 25...) as an exciting goal ahead
+const MilestoneChest: React.FC<{ opened: boolean; onLeft: boolean }> = ({ opened, onLeft }) => (
+  <div
+    className={`absolute top-1/2 -translate-y-1/2 z-[4] pointer-events-none select-none ${
+      onLeft ? 'right-full mr-2.5' : 'left-full ml-2.5'
+    }`}
+    aria-hidden
+  >
+    <div className="relative flex flex-col items-center">
+      {/* Golden aura behind unopened milestone chest */}
+      {!opened && (
+        <span
+          className="absolute -inset-2 rounded-full pointer-events-none"
+          style={{
+            background: 'radial-gradient(circle, rgba(255,224,102,0.65) 0%, transparent 70%)',
+          }}
+        />
+      )}
+      <svg viewBox="0 0 56 50" className="relative z-[1] w-[46px] h-[42px] drop-shadow-[0_4px_5px_rgba(20,10,55,0.38)]">
+        <ellipse cx="28" cy="44" rx="20" ry="5" fill="rgba(18,10,52,0.28)" />
+        {/* Chest body */}
+        <rect x="8" y="21" width="40" height="21" rx="5" fill={opened ? '#c97a2b' : '#b85d19'} stroke="#5c2808" strokeWidth="2.4" />
+        {/* Gold corner bands */}
+        <rect x="13" y="21" width="5" height="21" fill="#ffd43b" stroke="#9e5a00" strokeWidth="1.2" />
+        <rect x="38" y="21" width="5" height="21" fill="#ffd43b" stroke="#9e5a00" strokeWidth="1.2" />
+        {/* Chest lid */}
+        <path
+          d={opened ? 'M6 16 Q28 4 50 16 L48 22 L8 22 Z' : 'M7 22 Q28 8 49 22 Z'}
+          fill={opened ? '#ffe066' : '#d97a26'}
+          stroke="#5c2808"
+          strokeWidth="2.4"
+          strokeLinejoin="round"
+        />
+        {/* Lid highlight */}
+        <path d="M13 17 Q28 11 43 17" fill="none" stroke="#fff3b0" strokeWidth="2.4" strokeLinecap="round" opacity="0.75" />
+        {/* Center gold clasp */}
+        <rect x="23" y="19" width="10" height="11" rx="3" fill="#ffe066" stroke="#8f4b00" strokeWidth="1.8" />
+        <circle cx="28" cy="24.5" r="2" fill="#5c2808" />
+        {/* Twinkling star above closed chest */}
+        {!opened && (
+          <path d="M45 3 L47 8 L52 10 L47 12 L45 17 L43 12 L38 10 L43 8 Z" fill="#fff7b8" />
+        )}
+      </svg>
+    </div>
+  </div>
+);
+
 interface LevelMapProps {
   cleared: number;
   stars: Record<number, number>;
@@ -602,6 +713,11 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
           const isLocked = wi > Math.floor(cleared / 10);
           return <WorldBackdrop key={world.name} worldIndex={wi} top={top} height={bottom - top} isLocked={isLocked} />;
         })}
+
+        {/* Welcoming sandstone courtyard plaza + START signpost anchoring Level 1 */}
+        {minNode === 0 && points[0] && (
+          <StartingPlaza x={points[0].x} y={points[0].y} />
+        )}
 
         {/* Physical Tactile Boardwalk / Sandstone Trail + Radiant Completed Path */}
         <svg className="absolute inset-0 pointer-events-none z-[1]" width={w} height={height} aria-hidden>
@@ -1084,6 +1200,11 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
                   <MiniStar on={got >= 2} center />
                   <MiniStar on={got >= 3} />
                 </span>
+              )}
+
+              {/* Mid-world milestone treasure chest perched beside every 5th level (when not showing the active rival bubble) */}
+              {i % 10 === 4 && !next && (
+                <MilestoneChest opened={done} onLeft={rivalOnLeft} />
               )}
 
               {/* Glossy Rival Badge floating cleanly beside the active level */}
