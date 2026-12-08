@@ -3,14 +3,100 @@ import React from 'react';
 // Handcrafted original SVG landmarks — 3 distinct bespoke items per world (30 unique illustrations, zero emojis).
 // Each world's items reflect its biome while sharing Polybound's faceted geometric-tile art direction.
 
+export interface LandmarkPalette {
+  hillRim: string;
+  hillFront: string;
+  hillBack: string;
+  hillDeep: string;
+}
+
 export interface LandmarkSlot {
   side: 'left' | 'right';
   topPct: number;
-  render: () => React.ReactNode;
+  render: (pal?: LandmarkPalette) => React.ReactNode;
 }
 
 // Landmarks render their own lightweight SVG contact-shadow ellipses, avoiding costly CSS drop-shadow filters.
 const shadow = '';
+
+// Glossy 3D miniature diorama sprite anchored on a world-tinted 3D island terrace ledge
+const Landmark3D: React.FC<{
+  src: string;
+  w: number;
+  pal?: LandmarkPalette;
+  float?: boolean;
+  flip?: boolean;
+}> = ({ src, w, pal, float, flip }) => {
+  const rim = pal?.hillRim ?? '#eef3ff';
+  const front = pal?.hillFront ?? '#7d87f5';
+  const back = pal?.hillBack ?? '#606ce0';
+  const deep = pal?.hillDeep ?? '#4452c7';
+
+  return (
+    <div
+      className={`relative flex flex-col items-center select-none pointer-events-none opacity-[0.94] ${float ? 'float-slow' : ''}`}
+      style={{ width: w + (float ? 0 : 18) }}
+      aria-hidden
+    >
+      {/* Subtle world-tinted atmospheric halo so the 3D prop breathes the same sky light */}
+      <span
+        className="absolute inset-x-0 top-[8%] bottom-[12%] rounded-full pointer-events-none"
+        style={{
+          background: `radial-gradient(ellipse at center, ${rim} 0%, transparent 72%)`,
+          opacity: float ? 0.26 : 0.22,
+          transform: 'scale(1.18)',
+        }}
+      />
+
+      {/* 3D Miniature Prop */}
+      <img
+        src={src}
+        alt=""
+        draggable={false}
+        loading="lazy"
+        decoding="async"
+        className={`relative z-[2] block h-auto ${float ? '' : '-mb-[14px]'}`}
+        style={{
+          width: w,
+          transform: flip ? 'scaleX(-1)' : undefined,
+          filter: 'saturate(0.95) drop-shadow(0 4px 5px rgba(20,10,60,0.2))',
+        }}
+      />
+
+      {/* Sculpted 3D world-colored island terrace pad anchoring grounded buildings into the hillside */}
+      {!float && (
+        <svg
+          viewBox="0 0 120 40"
+          className="relative z-[1] w-full h-auto block overflow-visible"
+          aria-hidden
+        >
+          {/* Soft ambient shadow cast onto the hillside below */}
+          <ellipse cx="60" cy="31" rx="52" ry="10" fill="rgba(18,10,58,0.26)" />
+          {/* 3D island cliff underside */}
+          <path
+            d="M12 18 C12 28 34 35 60 35 C86 35 108 28 108 18 L108 13 C108 23 86 30 60 30 C34 30 12 23 12 13 Z"
+            fill={deep}
+          />
+          {/* Mid-slope terrace lip */}
+          <ellipse cx="60" cy="17" rx="50" ry="12" fill={back} />
+          {/* Sunlit top plateau */}
+          <ellipse cx="60" cy="14" rx="48" ry="11" fill={front} />
+          {/* Glossy sunlit rim arc along the front-top crest */}
+          <path
+            d="M16 12 C28 5 92 5 104 12"
+            fill="none"
+            stroke={rim}
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            opacity="0.7"
+          />
+          {/* Grounded contact shadow directly beneath the building */}
+          <ellipse cx="60" cy="14" rx="32" ry="6.5" fill="rgba(18,10,58,0.28)" />
+        </svg>
+      )}
+    </div>
+  );
+};
 
 // ── WORLD 0: CANDY SKY (Sky Citadel & Prism Terraces) ──────────────────────────
 const SkyArch: React.FC = () => (
@@ -404,74 +490,74 @@ const GildedObelisk: React.FC = () => (
 
 // Map each of the 10 worlds to its own unique set of landmarks placed in collision-free pockets
 export const WORLD_LANDMARKS: LandmarkSlot[][] = [
-  // 0: Candy Sky
+  // 0: Candy Sky (all 3 glossy 3D miniatures)
   [
-    { side: 'right', topPct: 14, render: () => <PrismBalloon /> },
-    { side: 'left', topPct: 51, render: () => <SkyArch /> },
-    { side: 'right', topPct: 62, render: () => <TileWindmill /> },
-    { side: 'left', topPct: 74, render: () => <PrismBalloon /> },
+    { side: 'right', topPct: 14, render: pal => <Landmark3D src="./landmarks/prism-balloon.png" w={72} pal={pal} float /> },
+    { side: 'left', topPct: 50, render: pal => <Landmark3D src="./landmarks/sky-arch.png" w={76} pal={pal} /> },
+    { side: 'right', topPct: 61, render: pal => <Landmark3D src="./landmarks/tile-windmill.png" w={74} pal={pal} /> },
+    { side: 'left', topPct: 74, render: pal => <Landmark3D src="./landmarks/prism-balloon.png" w={68} pal={pal} float flip /> },
   ],
   // 1: Lime Lagoon
   [
-    { side: 'right', topPct: 14, render: () => <JadePagoda /> },
+    { side: 'right', topPct: 14, render: pal => <Landmark3D src="./landmarks/jade-pagoda.png" w={80} pal={pal} /> },
     { side: 'left', topPct: 45, render: () => <LilyPool /> },
-    { side: 'right', topPct: 63, render: () => <CarvedTotem /> },
-    { side: 'left', topPct: 76, render: () => <JadePagoda /> },
+    { side: 'right', topPct: 63, render: pal => <Landmark3D src="./landmarks/carved-totem.png" w={56} pal={pal} /> },
+    { side: 'left', topPct: 75, render: pal => <Landmark3D src="./landmarks/jade-pagoda.png" w={76} pal={pal} flip /> },
   ],
   // 2: Peach Peaks
   [
-    { side: 'right', topPct: 14, render: () => <CoralPeaks /> },
-    { side: 'left', topPct: 45, render: () => <SunsetLanternPillar /> },
+    { side: 'right', topPct: 14, render: pal => <Landmark3D src="./landmarks/coral-peaks.png" w={80} pal={pal} /> },
+    { side: 'left', topPct: 45, render: pal => <Landmark3D src="./landmarks/sunset-lantern.png" w={62} pal={pal} /> },
     { side: 'right', topPct: 62, render: () => <CliffShrine /> },
-    { side: 'left', topPct: 76, render: () => <CoralPeaks /> },
+    { side: 'left', topPct: 75, render: pal => <Landmark3D src="./landmarks/coral-peaks.png" w={76} pal={pal} flip /> },
   ],
   // 3: Bubblegum Bay
   [
-    { side: 'right', topPct: 14, render: () => <ReefLighthouse /> },
+    { side: 'right', topPct: 14, render: pal => <Landmark3D src="./landmarks/reef-lighthouse.png" w={62} pal={pal} /> },
     { side: 'left', topPct: 45, render: () => <PolySailboat /> },
     { side: 'right', topPct: 63, render: () => <PearlShell /> },
-    { side: 'left', topPct: 76, render: () => <ReefLighthouse /> },
+    { side: 'left', topPct: 75, render: pal => <Landmark3D src="./landmarks/reef-lighthouse.png" w={60} pal={pal} flip /> },
   ],
   // 4: Grape Grove
   [
-    { side: 'right', topPct: 14, render: () => <CrystalTree /> },
+    { side: 'right', topPct: 14, render: pal => <Landmark3D src="./landmarks/crystal-tree.png" w={78} pal={pal} /> },
     { side: 'left', topPct: 45, render: () => <StarLanternArch /> },
     { side: 'right', topPct: 63, render: () => <AmethystCluster /> },
-    { side: 'left', topPct: 76, render: () => <CrystalTree /> },
+    { side: 'left', topPct: 75, render: pal => <Landmark3D src="./landmarks/crystal-tree.png" w={74} pal={pal} flip /> },
   ],
   // 5: Mint Mesa
   [
-    { side: 'right', topPct: 14, render: () => <CanyonArch /> },
+    { side: 'right', topPct: 14, render: pal => <Landmark3D src="./landmarks/canyon-arch.png" w={80} pal={pal} /> },
     { side: 'left', topPct: 45, render: () => <CrystalSaguaro /> },
     { side: 'right', topPct: 61, render: () => <SundialObelisk /> },
-    { side: 'left', topPct: 76, render: () => <CanyonArch /> },
+    { side: 'left', topPct: 75, render: pal => <Landmark3D src="./landmarks/canyon-arch.png" w={76} pal={pal} flip /> },
   ],
   // 6: Berry Bluffs
   [
-    { side: 'right', topPct: 14, render: () => <ChimeGazebo /> },
+    { side: 'right', topPct: 14, render: pal => <Landmark3D src="./landmarks/chime-gazebo.png" w={76} pal={pal} /> },
     { side: 'left', topPct: 45, render: () => <RoseQuartzSpire /> },
     { side: 'right', topPct: 64, render: () => <BerryTerrace /> },
-    { side: 'left', topPct: 76, render: () => <ChimeGazebo /> },
+    { side: 'left', topPct: 75, render: pal => <Landmark3D src="./landmarks/chime-gazebo.png" w={72} pal={pal} flip /> },
   ],
   // 7: Licorice Lane
   [
-    { side: 'right', topPct: 14, render: () => <AstralObservatory /> },
+    { side: 'right', topPct: 14, render: pal => <Landmark3D src="./landmarks/astral-observatory.png" w={76} pal={pal} /> },
     { side: 'left', topPct: 45, render: () => <NeonClocktower /> },
     { side: 'right', topPct: 63, render: () => <CrescentAstrolabe /> },
-    { side: 'left', topPct: 76, render: () => <AstralObservatory /> },
+    { side: 'left', topPct: 75, render: pal => <Landmark3D src="./landmarks/astral-observatory.png" w={72} pal={pal} flip /> },
   ],
   // 8: Ember Falls
   [
-    { side: 'right', topPct: 14, render: () => <BasaltSpires /> },
+    { side: 'right', topPct: 14, render: pal => <Landmark3D src="./landmarks/basalt-spires.png" w={80} pal={pal} /> },
     { side: 'left', topPct: 45, render: () => <EmberBrazier /> },
     { side: 'right', topPct: 63, render: () => <ForgeWheel /> },
-    { side: 'left', topPct: 76, render: () => <BasaltSpires /> },
+    { side: 'left', topPct: 75, render: pal => <Landmark3D src="./landmarks/basalt-spires.png" w={76} pal={pal} flip /> },
   ],
   // 9: Golden Core
   [
-    { side: 'right', topPct: 14, render: () => <GoldenCoreCitadel /> },
+    { side: 'right', topPct: 14, render: pal => <Landmark3D src="./landmarks/golden-core-citadel.png" w={84} pal={pal} /> },
     { side: 'left', topPct: 45, render: () => <RoyalAstrolabe /> },
     { side: 'right', topPct: 62, render: () => <GildedObelisk /> },
-    { side: 'left', topPct: 76, render: () => <GoldenCoreCitadel /> },
+    { side: 'left', topPct: 75, render: pal => <Landmark3D src="./landmarks/golden-core-citadel.png" w={80} pal={pal} flip /> },
   ],
 ];

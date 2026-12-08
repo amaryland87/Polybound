@@ -278,53 +278,88 @@ export const WorldBackdrop = React.memo<WorldBackdropProps>(({ worldIndex, top, 
       {/* Subtle geometric tile backdrop pattern */}
       <div className="absolute inset-0 opacity-[0.11] bg-pattern" />
 
-      {/* 3-tier 3D terraced hills along the left and right canyon edges for rich diorama depth */}
+      {/* Atmospheric sunlit radial dome + soft diagonal Candy Crush god-rays */}
+      <div
+        className="absolute inset-0"
+        style={{
+          background:
+            `radial-gradient(ellipse 85% 38% at 50% 8%, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0) 70%), ` +
+            `linear-gradient(125deg, rgba(255,255,255,0) 18%, rgba(255,255,255,0.12) 26%, rgba(255,255,255,0) 34%, rgba(255,255,255,0) 56%, rgba(255,255,255,0.09) 64%, rgba(255,255,255,0) 72%)`,
+        }}
+      />
+
+      {/* 3-tier 3D terraced hills with gradient shading & luminous sunlit rims */}
       <svg
         className="absolute inset-0 w-full h-full"
         viewBox="0 0 400 1100"
         preserveAspectRatio="none"
         aria-hidden
       >
+        <defs>
+          <linearGradient id={`hill-back-${worldIndex}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={pal.hillRim} stopOpacity="0.45" />
+            <stop offset="18%" stopColor={pal.hillBack} stopOpacity="0.95" />
+            <stop offset="100%" stopColor={pal.hillDeep} stopOpacity="0.95" />
+          </linearGradient>
+          <linearGradient id={`hill-front-${worldIndex}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={pal.hillRim} stopOpacity="0.6" />
+            <stop offset="14%" stopColor={pal.hillFront} stopOpacity="1" />
+            <stop offset="100%" stopColor={pal.hillBack} stopOpacity="1" />
+          </linearGradient>
+        </defs>
+
         {/* Tier 1: Distant deep ridge */}
         <path
           d="M-30 120 C75 75 118 220 68 355 C22 475 104 590 56 735 C14 865 98 945 48 1120 L-30 1120 Z"
           fill={pal.hillDeep}
-          opacity="0.48"
+          opacity="0.52"
         />
         <path
           d="M430 80 C315 130 284 265 342 395 C394 510 302 635 352 775 C398 900 310 990 362 1120 L430 1120 Z"
           fill={pal.hillDeep}
-          opacity="0.48"
+          opacity="0.52"
         />
 
-        {/* Tier 2: Mid-ground terraced hill */}
+        {/* Tier 2: Mid-ground terraced hill with sunlit rim */}
         <path
           d="M-30 205 C62 175 96 290 52 405 C12 505 86 625 40 760 C4 870 78 960 32 1120 L-30 1120 Z"
-          fill={pal.hillBack}
-          opacity="0.65"
+          fill={`url(#hill-back-${worldIndex})`}
+          stroke={pal.hillRim}
+          strokeOpacity="0.32"
+          strokeWidth="3"
+          opacity="0.72"
         />
         <path
           d="M430 175 C330 205 304 320 352 435 C396 540 316 655 362 790 C402 905 322 995 372 1120 L430 1120 Z"
-          fill={pal.hillBack}
-          opacity="0.65"
+          fill={`url(#hill-back-${worldIndex})`}
+          stroke={pal.hillRim}
+          strokeOpacity="0.32"
+          strokeWidth="3"
+          opacity="0.72"
         />
 
-        {/* Tier 3: Foreground sunlit hill crest with crisp rim */}
+        {/* Tier 3: Foreground sunlit hill crest with crisp 3D glossy rim */}
         <path
           d="M-30 300 C46 280 72 370 36 465 C4 550 64 665 24 795 C-8 895 58 985 18 1120 L-30 1120 Z"
-          fill={pal.hillFront}
-          opacity="0.78"
+          fill={`url(#hill-front-${worldIndex})`}
+          stroke={pal.hillRim}
+          strokeOpacity="0.55"
+          strokeWidth="4"
+          opacity="0.86"
         />
         <path
           d="M430 250 C348 275 328 375 368 475 C404 565 336 680 378 815 C410 915 340 1005 384 1120 L430 1120 Z"
-          fill={pal.hillFront}
-          opacity="0.78"
+          fill={`url(#hill-front-${worldIndex})`}
+          stroke={pal.hillRim}
+          strokeOpacity="0.55"
+          strokeWidth="4"
+          opacity="0.86"
         />
 
         {/* Sunlit terrace highlight bands */}
-        <ellipse cx="42" cy="950" rx="90" ry="44" fill={pal.hillRim} opacity="0.22" />
-        <ellipse cx="362" cy="510" rx="82" ry="40" fill={pal.hillRim} opacity="0.22" />
-        <ellipse cx="52" cy="195" rx="74" ry="38" fill={pal.hillRim} opacity="0.2" />
+        <ellipse cx="42" cy="950" rx="90" ry="44" fill={pal.hillRim} opacity="0.26" />
+        <ellipse cx="362" cy="510" rx="82" ry="40" fill={pal.hillRim} opacity="0.26" />
+        <ellipse cx="52" cy="195" rx="74" ry="38" fill={pal.hillRim} opacity="0.24" />
       </svg>
 
       {/* Parallax Cloud Layer — drifts subtly slower than foreground during scroll for 3D depth */}
@@ -346,25 +381,55 @@ export const WorldBackdrop = React.memo<WorldBackdropProps>(({ worldIndex, top, 
         </div>
       </div>
 
-      {/* World-specific original bespoke SVG landmarks (different set for every world!) */}
+      {/* World-specific 3D diorama landmarks anchored on world-tinted island ledges */}
       {landmarks.map((lm, idx) => (
         <div
           key={idx}
           className="absolute"
           style={{
             top: `${lm.topPct}%`,
-            [lm.side]: 4,
+            [lm.side]: 2,
           }}
         >
-          {lm.render()}
+          {lm.render(pal)}
         </div>
       ))}
 
-      {/* Twinkling atmospheric sparkles */}
-      <div className="absolute left-[14%] top-[15%] opacity-80"><Sparkle size={13} color="#ffffff" /></div>
-      <div className="absolute right-[16%] top-[41%] opacity-75"><Sparkle size={16} color="#fff7b8" /></div>
-      <div className="absolute left-[17%] top-[55%] opacity-70"><Sparkle size={11} color="#ffffff" /></div>
-      <div className="absolute right-[13%] top-[74%] opacity-80"><Sparkle size={14} color="#fff7b8" /></div>
+      {/* Soft translucent foreground cloud wisps passing gently across landmark bases for 3-plane diorama depth */}
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{ transform: 'translate3d(0, calc(var(--map-scroll, 0px) * 0.06), 0)' }}
+      >
+        <div className="absolute -right-8 top-[22%] opacity-40">
+          <SculptedCloud top={pal.cloudTop} bot={pal.cloudBot} scale={0.58} flip />
+        </div>
+        <div className="absolute -left-8 top-[58%] opacity-40">
+          <SculptedCloud top={pal.cloudTop} bot={pal.cloudBot} scale={0.56} />
+        </div>
+        <div className="absolute -right-7 top-[70%] opacity-35">
+          <SculptedCloud top={pal.cloudTop} bot={pal.cloudBot} scale={0.52} flip />
+        </div>
+      </div>
+
+      {/* Twinkling atmospheric sparkles & floating candy gem motes */}
+      <div className="absolute left-[14%] top-[15%] opacity-85"><Sparkle size={14} color="#ffffff" /></div>
+      <div className="absolute right-[16%] top-[41%] opacity-80"><Sparkle size={16} color="#fff7b8" /></div>
+      <div className="absolute left-[17%] top-[55%] opacity-75"><Sparkle size={12} color="#ffffff" /></div>
+      <div className="absolute right-[13%] top-[74%] opacity-85"><Sparkle size={15} color="#fff7b8" /></div>
+      <div className="absolute left-[10%] top-[33%] opacity-70"><Sparkle size={10} color="#fff7b8" /></div>
+      <div className="absolute right-[11%] top-[88%] opacity-75"><Sparkle size={12} color="#ffffff" /></div>
+      <span
+        className="absolute left-[9%] top-[23%] w-3.5 h-3.5 rounded-[5px] rotate-12 opacity-45"
+        style={{ background: pal.tileB, boxShadow: 'inset 0 1.5px 0 rgba(255,255,255,0.8)' }}
+      />
+      <span
+        className="absolute right-[8%] top-[52%] w-3 h-3 rounded-[4px] -rotate-12 opacity-45"
+        style={{ background: pal.hillRim, boxShadow: 'inset 0 1.5px 0 rgba(255,255,255,0.85)' }}
+      />
+      <span
+        className="absolute left-[11%] top-[85%] w-3.5 h-3.5 rounded-[5px] rotate-45 opacity-40"
+        style={{ background: pal.tileB, boxShadow: 'inset 0 1.5px 0 rgba(255,255,255,0.8)' }}
+      />
 
       {/* Organic cloud-mist terrace seam between worlds */}
       {worldIndex > 0 && (
