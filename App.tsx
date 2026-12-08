@@ -15,7 +15,7 @@ import {
 import {
   Mode, Prefs, SavedGame, loadGame, saveGame, loadPrefs, savePrefs, loadStats, recordResult,
   loadProgress, recordGame, RecordOutcome,
-  markPuzzleSolved, completeTutorialLevel,
+  markPuzzleSolved, completeTutorialLevel, loadSeenMechanics, markMechanicsSeen,
 } from './utils/storage';
 import { dailyChallenge, dailyFirstPlayer, dateKey, currentStreak } from './utils/daily';
 import { themeById, skinById } from './utils/cosmetics';
@@ -54,6 +54,7 @@ import Summary from './components/Summary';
 import Locker from './components/Locker';
 import SettingsModal from './components/SettingsModal';
 import PauseModal from './components/PauseModal';
+import MechanicIntroModal, { MechanicId } from './components/MechanicIntroModal';
 import SplashLoader from './components/SplashLoader';
 
 // On touch screens the finger hides whatever is under it, so a dragged piece is held this far above it
@@ -176,6 +177,7 @@ const App: React.FC = () => {
   const [showSplash, setShowSplash] = useState(true);
   const handleSplashDone = useCallback(() => setShowSplash(false), []);
   const [showRules, setShowRules] = useState(false);
+  const [mechanicIntro, setMechanicIntro] = useState<MechanicId[]>([]);
   const [showPause, setShowPause] = useState(false);
   // Which menu tab is showing (invite links open straight to Quick Match)
   const [homeTab, setHomeTab] = useState<HomeTab>(() => (initialJoinCode ? 'quick' : 'home'));
@@ -626,7 +628,7 @@ const App: React.FC = () => {
 
   // AI turn handling. The search runs in a worker; stale answers (after undo, rematch or leaving) are dropped.
   useEffect(() => {
-    if (view !== 'game' || !isAITurn) return;
+    if (view !== 'game' || !isAITurn || mechanicIntro.length > 0) return;
     let cancelled = false;
     let timer = 0;
     const capturedId = gameIdRef.current;
@@ -652,12 +654,12 @@ const App: React.FC = () => {
       clearTimeout(timer);
       setIsAIThinking(false);
     };
-  }, [view, isAITurn, gameState.turn, mode, gameId]);
+  }, [view, isAITurn, gameState.turn, mode, gameId, mechanicIntro.length]);
 
   // Chess-clock countdown for the player to move (the AI's clock doesn't run).
   // Uses wall-clock deltas so iOS timer throttling never causes drift, and pauses offline clocks on background.
   const clockOwner = isOnline ? localPlayer : null;
-  const clockPaused = isAIThinking || headStartBusy || lessonDone || (isOnline && online.status !== 'playing') || (!isOnline && (showPause || showRules || !appActive));
+  const clockPaused = isAIThinking || headStartBusy || lessonDone || mechanicIntro.length > 0 || (isOnline && online.status !== 'playing') || (!isOnline && (showPause || showRules || !appActive));
   useEffect(() => {
     if (view !== 'game' || gameState.gameOver || gameState.timeLimit === null || clockPaused) return;
     let lastTick = Date.now();
@@ -1348,6 +1350,15 @@ const App: React.FC = () => {
     if (gameMode === 'Ladder') {
       const l = getLevel(opts.rung ?? 0);
       const opener: Player = l.rivalFirst ? 2 : 1;
+      // Show a one-time explanation modal before Turn 1 whenever a Saga level introduces a new board element
+      const present: MechanicId[] = [];
+      if (l.rocks.length) present.push('rock');
+      if (l.gems.length) present.push('gem');
+      if (l.voids.length) present.push('shape');
+      if (l.water.length) present.push('water');
+      if (l.ice.length) present.push('ice');
+      const seen = new Set(loadSeenMechanics());
+      setMechanicIntro(present.filter(id => !seen.has(id)));
       const initial = createInitialState(l.timeLimit, opener, l.rocks, {
         size: l.size,
         pieces: l.hand,
@@ -1378,8 +1389,10 @@ const App: React.FC = () => {
         })();
       }
     } else if (challenge) {
+      setMechanicIntro([]);
       loadState(createInitialState(null, first, challenge.rocks, { size: challenge.size, pieces: challenge.pieces }));
     } else {
+      setMechanicIntro([]);
       const qb = makeQuickBoard(prefs.boardMode, prefs.boardSize);
       const quickPieces = quickHand(prefs.handSize);
       loadState(createInitialState(timeLimit, first, qb.rocks, {
@@ -2087,6 +2100,15 @@ const App: React.FC = () => {
         </div>
       )}
 
+      {mechanicIntro.length > 0 && (
+        <MechanicIntroModal
+          mechanics={mechanicIntro}
+          onClose={() => {
+            markMechanicsSeen(mechanicIntro);
+            setMechanicIntro([]);
+          }}
+        />
+      )}
       {showPause && (
         <PauseModal
           online={isOnline}

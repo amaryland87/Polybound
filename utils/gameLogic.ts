@@ -174,10 +174,10 @@ export function isValidMove(
     const y = cell.y + origin.y;
     if (!inBounds(x, y, board.length)) return false;
 
-    // Solid squares need an empty square. VOID cutouts are off-board for everything.
-    // Bridge squares may pass over the opponent, rocks, water, or ice — never over yourself or VOID.
+    // Solid squares need an empty square. VOID cutouts and solid ROCK walls block everything (even bridges).
+    // Bridge squares may pass over the opponent, water, or cracked ice — never over yourself, rocks, or VOID.
     const occupant = board[y][x];
-    if (occupant === VOID) return false;
+    if (occupant === VOID || occupant === ROCK) return false;
     if (cell.bridge ? occupant === player : occupant !== null) return false;
 
     // Only solid squares can start on the home row
@@ -631,7 +631,7 @@ export function explainInvalid(
   if (cells.some(c => !inBounds(c.x, c.y, board.length) || board[c.y][c.x] === VOID)) return { kind: 'offboard' };
   const bridgeOwn = cells.filter(c => c.bridge && board[c.y][c.x] === player);
   if (bridgeOwn.length) return { kind: 'bridgeOwn', cells: bridgeOwn };
-  const taken = cells.filter(c => !c.bridge && board[c.y][c.x] !== null);
+  const taken = cells.filter(c => (c.bridge ? board[c.y][c.x] === ROCK : board[c.y][c.x] !== null));
   if (taken.length) {
     return {
       kind: 'occupied',

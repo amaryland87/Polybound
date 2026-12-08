@@ -62,7 +62,7 @@ export interface Progress {
   stars: Record<number, number>; // best stars per level index
 }
 
-const KEYS = { game: 'polybound-game-v1', stats: 'polybound-stats-v1', prefs: 'polybound-prefs-v1', progress: 'polybound-progress-v1' };
+const KEYS = { game: 'polybound-game-v1', stats: 'polybound-stats-v1', prefs: 'polybound-prefs-v1', progress: 'polybound-progress-v1', seenMechanics: 'polybound-seen-mechanics-v1' };
 const MAX_UNDO = 30;
 const FALLBACK_UNDO = 5;
 const VALID_SAVE_MODES = new Set<string>(['PvP', 'Easy', 'Medium', 'Hard', 'Ladder', 'Daily']);
@@ -351,6 +351,17 @@ export function loadPrefs(): Prefs {
   return prefs;
 }
 export const savePrefs = (prefs: Prefs) => write(KEYS.prefs, prefs);
+
+export function loadSeenMechanics(): string[] {
+  const saved = read<unknown>(KEYS.seenMechanics);
+  return Array.isArray(saved) ? saved.filter((x): x is string => typeof x === 'string') : [];
+}
+
+export function markMechanicsSeen(ids: string[]): void {
+  if (!ids.length) return;
+  const next = Array.from(new Set([...loadSeenMechanics(), ...ids]));
+  write(KEYS.seenMechanics, next);
+}
 
 const EMPTY_PROGRESS: Progress = {
   ladder: 0, wins: 0, games: 0, enclosures: 0, coreSquares: 0, bestScore: 0, dailyWins: [], dailyTries: {}, seen: [], puzzles: [], achieved: [], stars: {},

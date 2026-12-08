@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ROCK } from '../types';
+import { ROCK, WATER, ICE } from '../types';
 import {
   applyMove, createInitialState, enclosureThreats, explainInvalid, finishGame, hasPlaced, isValidMove, moveGain,
   checkSurroundings, canPlayerMove, isInCore,
@@ -42,18 +42,36 @@ describe('explainInvalid', () => {
   });
 });
 
-describe('rocks', () => {
-  it('block solid squares, let bridges hop, and close enclosures', () => {
+describe('rocks and obstacles', () => {
+  it('rocks block both solid squares and bridges, and close enclosures', () => {
     const s = createInitialState(null, 1, [{ x: 1, y: 13 }, { x: 0, y: 12 }]);
     expect(isValidMove(mono, { x: 1, y: 13 }, 1, s.board, true)).toBe(false);
-    // B-1 hops its middle squares over the rock at (1,13)
-    expect(isValidMove(piece('B-1').shape, { x: 0, y: 13 }, 1, s.board, true)).toBe(true);
+    // Solid rocks block bridges too (unlike water)
+    expect(isValidMove(piece('B-1').shape, { x: 0, y: 13 }, 1, s.board, true)).toBe(false);
     const after = applyMove(s, piece('1-1'), { x: 0, y: 13 });
     expect(after.board[12][0]).toBe(ROCK);
     // The single square in the corner is closed in by the board edge and two rocks: Crimson sealed it, so nobody scores
     expect(checkSurroundings(after.board, after.placedHistory)).toHaveLength(1);
     expect(after.sealed).toHaveLength(1);
     expect(after.breakdown[2].surround).toBe(0);
+  });
+
+  it('water blocks solid squares, lets bridges hop, ice shatters adjacently, and gems score +2', () => {
+    const s = createInitialState(null, 1, [], {
+      water: [{ x: 1, y: 13 }],
+      ice: [{ x: 0, y: 12 }],
+      gems: [{ x: 0, y: 13 }],
+    });
+    expect(s.board[13][1]).toBe(WATER);
+    expect(s.board[12][0]).toBe(ICE);
+    expect(isValidMove(mono, { x: 1, y: 13 }, 1, s.board, true)).toBe(false);
+    // Bridges hop cleanly across water!
+    expect(isValidMove(piece('B-1').shape, { x: 0, y: 13 }, 1, s.board, true)).toBe(true);
+    // Placing on the gem at (0,13) scores +2 bonus AND shatters the adjacent cracked ice at (0,12)
+    const after = applyMove(s, piece('1-1'), { x: 0, y: 13 });
+    expect(after.board[12][0]).toBeNull();
+    expect(after.breakdown[1].bonus).toBe(2);
+    expect(after.scores[1]).toBe(3); // 1 placed + 2 gem bonus
   });
 });
 

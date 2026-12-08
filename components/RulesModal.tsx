@@ -100,7 +100,7 @@ const RulesModal: React.FC<{ onClose: () => void; onTutorial?: () => void }> = (
           </section>
           <section className="p-3 rounded-2xl bg-[#c29cff]/20 shadow-[inset_0_0_0_2px_rgba(194,156,255,0.55)]">
             <h3 className="rule-h !text-[#e3d2ff]">Bridge pieces</h3>
-            <p>Two pieces have dashed <b>bridge</b> squares. A bridge square can hop over an opponent's square (or a rock) to reach the other side of their wall. It doesn't capture the square; the enemy keeps it. Bridge squares never count as connections: only solid squares can touch your home row or link to your pieces corner to corner, and later pieces can't link to your bridge squares either. A bridge square you own keeps a dashed white outline so you can spot it.</p>
+            <p>Two pieces have dashed <b>bridge</b> squares. A bridge square can hop over an opponent's square or <b>water</b> to reach the other side (solid <b>rocks</b> block even bridges). It doesn't capture the square; the enemy keeps it. Bridge squares never count as connections: only solid squares can touch your home row or link to your pieces corner to corner, and later pieces can't link to your bridge squares either. A bridge square you own keeps a dashed white outline so you can spot it.</p>
           </section>
           <section>
             <h3 className="rule-h">Rocks (daily challenge)</h3>
