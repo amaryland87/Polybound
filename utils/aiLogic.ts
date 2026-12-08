@@ -1,6 +1,6 @@
-import { Player, Piece, PlacedPiece } from '../types';
+import { Player, Piece, PlacedPiece, Point, ICE } from '../types';
 import {
-  Board, Move, findAllValidMoves, getAnchors, isInCore, checkSurroundings, opponentOf, hasPlaced,
+  Board, Move, findAllValidMoves, getAnchors, isInCore, checkSurroundings, opponentOf, hasPlaced, inBounds,
 } from './gameLogic';
 
 export type AIDifficulty = 'Easy' | 'Medium' | 'Hard';
@@ -29,11 +29,23 @@ interface ScoredMove extends Move {
   score: number;
 }
 
+const ORTHO = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
 function simulate(board: Board, move: Move, player: Player): Board {
   const next = board.map(row => [...row]);
+  const newlyPlaced: Point[] = [];
   for (const c of move.piece.shape) {
     const x = c.x + move.origin.x, y = c.y + move.origin.y;
-    if (next[y][x] === null) next[y][x] = player;
+    if (next[y][x] === null) {
+      next[y][x] = player;
+      newlyPlaced.push({ x, y });
+    }
+  }
+  for (const p of newlyPlaced) {
+    for (const [dx, dy] of ORTHO) {
+      const nx = p.x + dx, ny = p.y + dy;
+      if (inBounds(nx, ny, next.length) && next[ny][nx] === ICE) next[ny][nx] = null;
+    }
   }
   return next;
 }
@@ -56,10 +68,14 @@ function immediateGain(
   move: Move,
   player: Player,
   beforeSurrounded?: Set<string>,
+  gemSet?: Set<string>,
 ): Gain {
   const opponent = opponentOf(player);
   const cells = move.piece.shape.map(c => ({ x: c.x + move.origin.x, y: c.y + move.origin.y }));
   const core = cells.filter(p => isInCore(p.x, p.y, board.length) && board[p.y][p.x] === null).length;
+  const gemBonus = gemSet && gemSet.size
+    ? cells.filter(p => board[p.y][p.x] === null && gemSet.has(`${p.x},${p.y}`)).length * 2
+    : 0;
   const newHistory = simulateHistory(history, move, player);
   const before = beforeSurrounded ?? new Set(checkSurroundings(board, history));
   let surrounds = 0;
@@ -69,7 +85,7 @@ function immediateGain(
     if (newHistory.find(p => p.instanceId === id)?.playerId === opponent) surrounds += 1;
   }
   // Each placed square scores a point
-  return { points: move.piece.size + core + surrounds * 2, core, surrounds };
+  return { points: move.piece.size + core + gemBonus + surrounds * 2, core, surrounds };
 }
 
 // Points the best greedy move would score right now. Used by the AI's look-ahead and the post-game review.

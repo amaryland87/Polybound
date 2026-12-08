@@ -1,8 +1,8 @@
 // Post-game review: replays a finished game move by move to find the turning point, the biggest
 // move, and the points a player left on the table compared with the best move available each turn.
-import { GameState, PlacedPiece, Player, Piece, ROCK } from '../types';
+import { GameState, PlacedPiece, Player, Piece } from '../types';
 import { PIECES_TEMPLATE } from '../constants';
-import { Board, calculateScores, classifyEnclosures, isInCore, opponentOf } from './gameLogic';
+import { Board, calculateScores, classifyEnclosures, isInCore, isTerrainCell, opponentOf } from './gameLogic';
 import { bestImmediateGain, scoreMove } from './aiLogic';
 
 export interface ReplayStep {
@@ -17,7 +17,7 @@ export interface ReplayStep {
 }
 
 // The board before any piece went down: rocks stay, everything else is cleared
-export const startingBoard = (board: Board): Board => board.map(row => row.map(v => (v === ROCK ? ROCK : null)));
+export const startingBoard = (board: Board): Board => board.map(row => row.map(v => (isTerrainCell(v) ? v : null)));
 
 // The hand a player started with: what's left plus everything they placed
 export function startingHand(state: GameState, player: Player): Piece[] {

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BOARD_SIZE, PLAYER_COLORS } from '../constants';
-import { Player, Point, Piece, PlacedPiece, ROCK } from '../types';
+import { Player, Point, Piece, PlacedPiece, ROCK, VOID, WATER, ICE } from '../types';
 import {
   Board as BoardGrid, isInCore, coreStart, CORE_SIZE, ownedCells, clampOrigin, originAround, pivotOf, opponentOf, InvalidReason, MoveGain,
 } from '../utils/gameLogic';
@@ -47,6 +47,7 @@ interface BoardProps {
   onRotate: () => void;
   smashMode?: boolean;
   onSmashRock?: (cell: Point) => void;
+  gems?: Point[];
 }
 
 // How far above the finger a piece rides while it's dragged by touch, in CSS pixels
@@ -391,22 +392,28 @@ export const PieceShape = React.memo<{
   );
 });
 
-const StaticGrid = React.memo<{ n: number; cell: string; cellStroke: string }>(({ n, cell, cellStroke }) => (
-  <g>
-    {Array.from({ length: n }, (_, y) =>
-      Array.from({ length: n }, (_, x) => (
-        <g key={`c-${x}-${y}`}>
-          <rect x={x * C + G} y={y * C + G} width={C - 2 * G} height={C - 2 * G} rx={R}
-            fill={cell} stroke={cellStroke} strokeWidth={1} />
-          {/* Concave well top inner shadow */}
-          <rect x={x * C + G + 1.5} y={y * C + G + 1} width={C - 2 * G - 3} height={4} rx={2.5} fill="#0a0626" opacity={0.22} />
-          {/* Soft bottom rim catchlight */}
-          <rect x={x * C + G + 3.5} y={(y + 1) * C - G - 3.5} width={C - 2 * G - 7} height={2} rx={1} fill="white" opacity={0.11} />
-        </g>
-      ))
-    )}
-  </g>
-));
+const StaticGrid = React.memo<{ n: number; cell: string; cellStroke: string; voidMask: string }>(({ n, cell, cellStroke, voidMask }) => {
+  const voids = useMemo(() => new Set(voidMask ? voidMask.split('|') : []), [voidMask]);
+  return (
+    <g>
+      {Array.from({ length: n }, (_, y) =>
+        Array.from({ length: n }, (_, x) => {
+          if (voids.has(`${x},${y}`)) return null;
+          return (
+            <g key={`c-${x}-${y}`}>
+              <rect x={x * C + G} y={y * C + G} width={C - 2 * G} height={C - 2 * G} rx={R}
+                fill={cell} stroke={cellStroke} strokeWidth={1} />
+              {/* Concave well top inner shadow */}
+              <rect x={x * C + G + 1.5} y={y * C + G + 1} width={C - 2 * G - 3} height={4} rx={2.5} fill="#0a0626" opacity={0.22} />
+              {/* Soft bottom rim catchlight */}
+              <rect x={x * C + G + 3.5} y={(y + 1) * C - G - 3.5} width={C - 2 * G - 7} height={2} rx={1} fill="white" opacity={0.11} />
+            </g>
+          );
+        })
+      )}
+    </g>
+  );
+});
 
 const Rock: React.FC<{ x: number; y: number }> = ({ x, y }) => (
   <g pointerEvents="none">
@@ -415,6 +422,71 @@ const Rock: React.FC<{ x: number; y: number }> = ({ x, y }) => (
     <rect x={x * C + 9} y={y * C + 7} width={12} height={4} rx={2} fill="white" opacity={0.45} />
     <path d={`M ${x * C + 12} ${y * C + 22} L ${x * C + 19} ${y * C + 17} L ${x * C + 22} ${y * C + 24} L ${x * C + 29} ${y * C + 20}`}
       fill="none" stroke="#4a4470" strokeOpacity={0.6} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+  </g>
+);
+
+// Bridge-only shimmering water tile
+const WaterTile: React.FC<{ x: number; y: number }> = ({ x, y }) => (
+  <g pointerEvents="none">
+    <rect x={x * C + G} y={y * C + G} width={C - 2 * G} height={C - 2 * G} rx={R + 2} fill="#0369a1" />
+    <rect x={x * C + G + 1} y={y * C + G + 1} width={C - 2 * G - 2} height={C - 2 * G - 3} rx={R + 1} fill="#0ea5e9" />
+    <rect x={x * C + G + 2} y={y * C + G + 2} width={C - 2 * G - 4} height={(C - 2 * G) * 0.45} rx={R} fill="#38bdf8" opacity={0.65} />
+    {/* Sparkling wave ripples */}
+    <path
+      d={`M ${x * C + 8} ${y * C + 16} Q ${x * C + 14} ${y * C + 12} ${x * C + 20} ${y * C + 16} T ${x * C + 32} ${y * C + 16}`}
+      fill="none" stroke="#e0f2fe" strokeWidth={2.2} strokeLinecap="round" opacity={0.85}
+    />
+    <path
+      d={`M ${x * C + 11} ${y * C + 25} Q ${x * C + 17} ${y * C + 22} ${x * C + 23} ${y * C + 25} T ${x * C + 30} ${y * C + 25}`}
+      fill="none" stroke="#bae6fd" strokeWidth={1.8} strokeLinecap="round" opacity={0.75}
+    />
+  </g>
+);
+
+// Cracked-ice tile that shatters when an adjacent piece is placed
+const IceTile: React.FC<{ x: number; y: number }> = ({ x, y }) => (
+  <g pointerEvents="none">
+    <rect x={x * C + G} y={y * C + G + 2} width={C - 2 * G} height={C - 2 * G - 2} rx={R + 3} fill="#0284c7" />
+    <rect x={x * C + G} y={y * C + G} width={C - 2 * G} height={C - 2 * G - 3} rx={R + 3} fill="#7dd3fc" stroke="#e0f2fe" strokeWidth={1.6} />
+    {/* Diagonal frosty specular sheen */}
+    <path
+      d={`M ${x * C + 8} ${y * C + 9} L ${x * C + 24} ${y * C + 9} L ${x * C + 12} ${y * C + 21} L ${x * C + 8} ${y * C + 17} Z`}
+      fill="#ffffff" opacity={0.55}
+    />
+    {/* Crisp ice fracture lines */}
+    <path
+      d={`M ${x * C + 14} ${y * C + 12} L ${x * C + 20} ${y * C + 19} L ${x * C + 17} ${y * C + 28} M ${x * C + 20} ${y * C + 19} L ${x * C + 29} ${y * C + 22}`}
+      fill="none" stroke="#0369a1" strokeOpacity={0.62} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"
+    />
+    <circle cx={x * C + 28} cy={y * C + 12} r={2.2} fill="#ffffff" opacity={0.9} />
+  </g>
+);
+
+// Uncovered Bonus Gem tile (+2 points to whoever covers it first)
+const GemTile: React.FC<{ x: number; y: number }> = ({ x, y }) => (
+  <g pointerEvents="none">
+    <rect x={x * C + G + 1} y={y * C + G + 1} width={C - 2 * G - 2} height={C - 2 * G - 2} rx={R} fill="#ffd23f" opacity={0.18} />
+    <polygon
+      points={`${x * C + 20},${y * C + 6} ${x * C + 32},${y * C + 17} ${x * C + 20},${y * C + 33} ${x * C + 8},${y * C + 17}`}
+      fill="#ff3b8d" stroke="#fff8c4" strokeWidth={2} strokeLinejoin="round"
+    />
+    <polygon
+      points={`${x * C + 20},${y * C + 6} ${x * C + 32},${y * C + 17} ${x * C + 20},${y * C + 18} ${x * C + 8},${y * C + 17}`}
+      fill="#ff99c8" opacity={0.85}
+    />
+    <text
+      x={x * C + 20}
+      y={y * C + 24}
+      textAnchor="middle"
+      fontFamily="'Lilita One', sans-serif"
+      fontSize={12}
+      fill="#ffffff"
+      stroke="#7a0d3c"
+      strokeWidth={2.5}
+      paintOrder="stroke"
+    >
+      +2
+    </text>
   </g>
 );
 
@@ -466,6 +538,7 @@ const Board: React.FC<BoardProps> = ({
   onRotate,
   smashMode,
   onSmashRock,
+  gems = [],
 }) => {
   // Active drag of the piece on the board. `fresh` means this press just set the piece down.
   const dragRef = useRef<{
@@ -622,11 +695,25 @@ const Board: React.FC<BoardProps> = ({
   const cs = coreOrigin * C;
   const csSize = CORE_SIZE * C;
 
-  const rocks = useMemo(() => {
-    const list: Point[] = [];
-    board.forEach((row, y) => row.forEach((v, x) => v === ROCK && list.push({ x, y })));
-    return list;
-  }, [board]);
+  const { rocks, water, ice, voidMask, homeRow1, homeRow2 } = useMemo(() => {
+    const rList: Point[] = [];
+    const wList: Point[] = [];
+    const iList: Point[] = [];
+    const vKeys: string[] = [];
+    const h1: number[] = [];
+    const h2: number[] = [];
+    board.forEach((row, y) => row.forEach((v, x) => {
+      if (v === ROCK) rList.push({ x, y });
+      else if (v === WATER) wList.push({ x, y });
+      else if (v === ICE) iList.push({ x, y });
+      else if (v === VOID) vKeys.push(`${x},${y}`);
+      if (v !== VOID) {
+        if (y === n - 1) h1.push(x);
+        if (y === 0) h2.push(x);
+      }
+    }));
+    return { rocks: rList, water: wList, ice: iList, voidMask: vKeys.join('|'), homeRow1: h1, homeRow2: h2 };
+  }, [board, n]);
 
   // Pick a rock-free spot inside the 4×4 Core for the CORE / ×2 badge so a rock never hides it
   const coreLabel = useMemo(() => {
@@ -655,6 +742,7 @@ const Board: React.FC<BoardProps> = ({
     const cx = (previewCells.reduce((a, c) => a + c.x, 0) / previewCells.length) * C + C / 2;
     const parts: string[] = [];
     if (gain.core) parts.push(`Core +${gain.core}`);
+    if (gain.bonus) parts.push(`Gem +${gain.bonus}`);
     if (gain.enclose) parts.push(`Enclose +${gain.enclose}`);
     const main = `+${gain.total}`;
     const sub = parts.join(' · ');
@@ -732,13 +820,17 @@ const Board: React.FC<BoardProps> = ({
         <BoardDefs />
 
 
-        {/* Empty squares */}
-        <StaticGrid n={n} cell={theme.cell} cellStroke={theme.cellStroke} />
+        {/* Empty squares (VOID cells omitted for sculpted shaped boards) */}
+        <StaticGrid n={n} cell={theme.cell} cellStroke={theme.cellStroke} voidMask={voidMask} />
 
-        {/* Home rows */}
+        {/* Home rows (drawn only over playable non-VOID cells) */}
         <g pointerEvents="none">
-          <rect x={G} y={(n - 1) * C + G} width={SIZE - 2 * G} height={C - 2 * G} fill="url(#home-1)" rx={R} />
-          <rect x={G} y={G} width={SIZE - 2 * G} height={C - 2 * G} fill="url(#home-2)" rx={R} />
+          {homeRow1.map(x => (
+            <rect key={`h1-${x}`} x={x * C + G} y={(n - 1) * C + G} width={C - 2 * G} height={C - 2 * G} fill="url(#home-1)" rx={R} />
+          ))}
+          {homeRow2.map(x => (
+            <rect key={`h2-${x}`} x={x * C + G} y={G} width={C - 2 * G} height={C - 2 * G} fill="url(#home-2)" rx={R} />
+          ))}
         </g>
 
         {/* The Core */}
@@ -758,6 +850,10 @@ const Board: React.FC<BoardProps> = ({
           <path d={`M ${cs + 8} ${cs + 18} V ${cs + 8} H ${cs + 18} M ${cs + csSize - 18} ${cs + 8} H ${cs + csSize - 8} V ${cs + 18} M ${cs + 8} ${cs + csSize - 18} V ${cs + csSize - 8} H ${cs + 18} M ${cs + csSize - 18} ${cs + csSize - 8} H ${cs + csSize - 8} V ${cs + csSize - 18}`}
             fill="none" stroke="#fff3a0" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" opacity={0.45} />
         </g>
+
+        {water.map(w => <WaterTile key={`w-${w.x}-${w.y}`} x={w.x} y={w.y} />)}
+        {ice.map(ic => <IceTile key={`ic-${ic.x}-${ic.y}`} x={ic.x} y={ic.y} />)}
+        {gems.map(g => (board[g.y]?.[g.x] === null ? <GemTile key={`g-${g.x}-${g.y}`} x={g.x} y={g.y} /> : null))}
 
         {rocks.map(r => (
           <g key={`r-${r.x}-${r.y}`}>

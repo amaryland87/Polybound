@@ -1,7 +1,9 @@
 // Local persistence: the game in progress, win/loss records, progress (ladder, daily streak,
 // unlocks) and menu preferences.
 // Every access is guarded because storage can be unavailable (private mode, blocked site data).
-import { GameState, Piece, PlacedPiece, Player, ROCK, Square } from '../types';
+import { GameState, Piece, PlacedPiece, Player, ROCK, VOID, WATER, ICE, Square } from '../types';
+import { isTerrainCell } from './gameLogic';
+import type { QuickBoardMode } from './levels';
 import { PIECES_TEMPLATE, QUICK_BOARD_SIZES, QUICK_HAND_SIZES } from '../constants';
 import { replayEnclosures, withScores } from './gameLogic';
 import { unlockedIds } from './cosmetics';
@@ -37,6 +39,7 @@ export interface Prefs {
   timeLimit: number | null;
   boardSize: number; // Quick Match board side length
   handSize: number;  // Quick Match pieces per player
+  boardMode: QuickBoardMode; // Quick Match board shape & obstacle preset
   showHints: boolean;
   tutorialDone: boolean;
   theme: string;
@@ -128,7 +131,7 @@ function isValidBoard(b: unknown): b is Square[][] {
     row =>
       Array.isArray(row) &&
       row.length === n &&
-      row.every(cell => cell === null || cell === ROCK || cell === 1 || cell === 2)
+      row.every(cell => cell === null || cell === ROCK || cell === VOID || cell === WATER || cell === ICE || cell === 1 || cell === 2)
   );
 }
 
@@ -169,7 +172,7 @@ function isCompactUndo(u: unknown): u is CompactUndoEntry {
 }
 
 function replayBoard(baseBoard: Square[][], history: PlacedPiece[]): Square[][] {
-  const board = baseBoard.map(row => row.map(cell => (cell === ROCK ? ROCK : null) as Square));
+  const board = baseBoard.map(row => row.map(cell => (isTerrainCell(cell) ? cell : null) as Square));
   for (const placed of history) {
     for (const c of placed.shape) {
       const x = c.x + placed.origin.x;
@@ -327,6 +330,7 @@ export const DEFAULT_PREFS: Prefs = {
   timeLimit: 360,
   boardSize: 14,
   handSize: PIECES_TEMPLATE.length,
+  boardMode: 'classic',
   showHints: true,
   tutorialDone: false,
   theme: 'midnight',
@@ -343,6 +347,7 @@ export function loadPrefs(): Prefs {
   if (prefs.mode === 'Ladder' || prefs.mode === 'Daily') prefs.mode = DEFAULT_PREFS.mode;
   if (!QUICK_BOARD_SIZES.includes(prefs.boardSize)) prefs.boardSize = DEFAULT_PREFS.boardSize;
   if (!QUICK_HAND_SIZES.includes(prefs.handSize)) prefs.handSize = DEFAULT_PREFS.handSize;
+  if (!(['classic', 'shaped', 'water-ice', 'mix'] as const).includes(prefs.boardMode)) prefs.boardMode = DEFAULT_PREFS.boardMode;
   return prefs;
 }
 export const savePrefs = (prefs: Prefs) => write(KEYS.prefs, prefs);

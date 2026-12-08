@@ -251,6 +251,27 @@ const Setup: React.FC<{
           </fieldset>
         </div>
 
+        <fieldset className="space-y-1.5" disabled={lobbyBusy}>
+          <legend className={`${sectionLabel} mb-1.5`}>Obstacles &amp; Shape</legend>
+          <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+            {([
+              { id: 'classic', label: 'Classic' },
+              { id: 'shaped', label: 'Shaped' },
+              { id: 'water-ice', label: 'Water+Ice' },
+              { id: 'mix', label: 'All Mix' },
+            ] as const).map(opt => (
+              <button
+                key={opt.id}
+                aria-pressed={prefs.boardMode === opt.id}
+                onClick={() => onPrefs({ boardMode: opt.id })}
+                className={`py-2 px-1 font-display text-[13px] sm:text-sm ${choice(prefs.boardMode === opt.id)} !text-center`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
         <p className="text-[11.5px] text-slate-200 text-center">
           {prefs.mode === 'Online'
             ? 'Whoever creates the game picks these settings.'

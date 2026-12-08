@@ -7,10 +7,10 @@
 //  - the clock: some levels give you a time limit
 //  - goals: some levels also require a goal beyond winning (hold the Core, enclose pieces, win big…)
 // Every 10th level is a boss: the next rival up, tuned harder, with a tougher goal.
-import { Piece, Point } from '../types';
+import { Piece, Point, BoardShape } from '../types';
 import { PIECES_TEMPLATE } from '../constants';
 import { AIProfile, AI_PROFILES } from './aiLogic';
-import { CORE_SIZE, coreStart, isInCore } from './gameLogic';
+import { CORE_SIZE, coreStart, isInCore, makeBoardShape } from './gameLogic';
 import { LADDER, Rival } from './ladder';
 import { hash, seededRandom } from './daily';
 
@@ -44,6 +44,8 @@ export type Goal =
   | { kind: 'placed'; n: number }     // place at least n of your pieces
   | { kind: 'safe' };                 // finish without any of your pieces enclosed
 
+export type QuickBoardMode = 'classic' | 'shaped' | 'water-ice' | 'mix';
+
 export interface Level {
   index: number;    // 0-based
   number: number;   // 1-based, shown to players
@@ -52,7 +54,12 @@ export interface Level {
   rival: Rival;
   profile: AIProfile;
   size: number;
+  shape: BoardShape;
+  voids: Point[];
   rocks: Point[];
+  water: Point[];
+  ice: Point[];
+  gems: Point[];
   hand: Piece[];      // your pieces
   rivalHand: Piece[]; // the rival's pieces (may hold extras)
   rivalFirst: boolean;
@@ -110,8 +117,8 @@ export function homesConnected(n: number, rocks: Set<string>): boolean {
 }
 
 // Obstacles for a level. Rocks are mirrored through the centre so both sides face the same board.
-function makeRocks(rand: () => number, n: number, count: number, styles: string[]): Point[] {
-  const taken = new Set<string>();
+function makeRocks(rand: () => number, n: number, count: number, styles: string[], blocked: Set<string> = new Set()): Point[] {
+  const taken = new Set<string>(blocked);
   const rocks: Point[] = [];
   const free = (p: Point) => p.x >= 0 && p.x < n && p.y >= 2 && p.y < n - 2 && !taken.has(`${p.x},${p.y}`);
   const add = (cells: Point[]) => {
@@ -160,6 +167,96 @@ function makeRocks(rand: () => number, n: number, count: number, styles: string[
     add(cells);
   }
   return rocks;
+}
+
+// Symmetric special terrain (water channels, cracked ice blocks, bonus +2 gem tiles) respecting voids & rocks.
+function makeSpecialTiles(
+  rand: () => number,
+  n: number,
+  blocked: Set<string>,
+  wantWater: number,
+  wantIce: number,
+  wantGems: number,
+): { water: Point[]; ice: Point[]; gems: Point[] } {
+  const taken = new Set<string>(blocked);
+  const water: Point[] = [];
+  const ice: Point[] = [];
+  const gems: Point[] = [];
+
+  const canPlacePair = (p: Point, allowCore: boolean, checkConn: boolean): Point[] | null => {
+    const m = { x: n - 1 - p.x, y: n - 1 - p.y };
+    const pts = p.x === m.x && p.y === m.y ? [p] : [p, m];
+    for (const c of pts) {
+      if (c.x < 1 || c.x >= n - 1 || c.y < 2 || c.y >= n - 2) return null;
+      if (!allowCore && isInCore(c.x, c.y, n)) return null;
+      if (taken.has(`${c.x},${c.y}`)) return null;
+    }
+    if (checkConn) {
+      const trial = new Set([...taken, ...pts.map(c => `${c.x},${c.y}`)]);
+      if (!homesConnected(n, trial)) return null;
+    }
+    return pts;
+  };
+
+  // Water: placed in 2-cell channel pairs flanking the mid-board so bridges shine
+  for (let tries = 0; water.length < wantWater && tries < 120; tries++) {
+    const x = 1 + Math.floor(rand() * (n - 2));
+    const y = 2 + Math.floor(rand() * Math.max(1, Math.floor(n / 2) - 2));
+    const pts = canPlacePair({ x, y }, false, true);
+    if (!pts) continue;
+    for (const c of pts) {
+      taken.add(`${c.x},${c.y}`);
+      water.push(c);
+    }
+  }
+
+  // Cracked Ice: placed near the Core & mid-board corridors so placing adjacent shatters open shortcuts
+  for (let tries = 0; ice.length < wantIce && tries < 140; tries++) {
+    const x = 1 + Math.floor(rand() * (n - 2));
+    const y = 2 + Math.floor(rand() * Math.max(1, Math.floor(n / 2) - 1));
+    const pts = canPlacePair({ x, y }, true, true);
+    if (!pts) continue;
+    for (const c of pts) {
+      taken.add(`${c.x},${c.y}`);
+      ice.push(c);
+    }
+  }
+
+  // Bonus Gems (+2 points each): always outside the Core so they create exciting flank races
+  for (let tries = 0; gems.length < wantGems && tries < 120; tries++) {
+    const x = 1 + Math.floor(rand() * (n - 2));
+    const y = 2 + Math.floor(rand() * Math.max(1, Math.floor(n / 2) - 2));
+    const pts = canPlacePair({ x, y }, false, false);
+    if (!pts) continue;
+    for (const c of pts) {
+      taken.add(`${c.x},${c.y}`);
+      gems.push(c);
+    }
+  }
+
+  return { water, ice, gems };
+}
+
+// Generates a shaped / obstacle board for Quick Match playtesting
+export function makeQuickBoard(
+  mode: QuickBoardMode,
+  size: number,
+  rand: () => number = Math.random,
+): { shape: BoardShape; voids: Point[]; rocks: Point[]; water: Point[]; ice: Point[]; gems: Point[] } {
+  if (mode === 'classic') {
+    return { shape: 'square', voids: [], rocks: [], water: [], ice: [], gems: [] };
+  }
+  const shapes: BoardShape[] = ['octagon', 'hourglass', 'cross'];
+  const shape: BoardShape = mode === 'water-ice' ? 'square' : shapes[Math.floor(rand() * shapes.length)];
+  const voids = makeBoardShape(shape, size);
+  const blocked = new Set(voids.map(v => `${v.x},${v.y}`));
+  const rocks = mode === 'shaped' ? makeRocks(rand, size, 4, ['gate'], blocked) : makeRocks(rand, size, 4, [], blocked);
+  for (const r of rocks) blocked.add(`${r.x},${r.y}`);
+  const wantWater = mode === 'water-ice' ? 6 : mode === 'mix' ? 4 : 0;
+  const wantIce = mode === 'water-ice' ? 6 : mode === 'mix' ? 6 : 0;
+  const wantGems = mode === 'shaped' ? 4 : 4;
+  const { water, ice, gems } = makeSpecialTiles(rand, size, blocked, wantWater, wantIce, wantGems);
+  return { shape, voids, rocks, water, ice, gems };
 }
 
 // A hand of `count` pieces: always the 1 and the 2, then a spread of sizes, often a bridge
@@ -266,19 +363,50 @@ export function getLevel(index: number): Level {
   const baseSize = world === 0 ? 10 : world === 1 ? (slot === 2 || slot === 5 || slot === 7 ? 12 : 10) : world < 5 ? 12 : 14;
   const size = Math.min(14, baseSize + (boss && baseSize < 14 ? 2 : 0));
 
+  // Board shape: W1 stays classic square; W2+ introduces Octagon, Hourglass, and Cross silhouettes!
+  const shapePool: BoardShape[] = ['octagon', 'hourglass', 'cross'];
+  const shape: BoardShape =
+    world === 0
+      ? 'square'
+      : world === 1
+        ? (slot === 2 || slot === 5 || slot === 8 ? shapePool[slot % shapePool.length] : 'square')
+        : (slot % 2 === 0 || boss ? shapePool[(world + slot) % shapePool.length] : 'square');
+  const voids = makeBoardShape(shape, size);
+  const voidSet = new Set(voids.map(v => `${v.x},${v.y}`));
+
   // Obstacles grow from none to roughly a tenth of the board, with varied counts and formations
   const rockJitter = index < 4 ? 0 : (slot % 3) * 2;
-  const rockCount = index < 4 ? 0 : Math.round(2 + rockJitter + t * size * size * 0.095 + (boss ? 4 : 0));
+  const rockCount = index < 4 ? 0 : Math.round(2 + rockJitter + t * size * size * 0.08 + (boss ? 3 : 0));
   const styles: string[] = [];
   if (index >= 10 && (slot === 1 || slot === 4 || slot === 7 || rand() < 0.35 + t * 0.25)) styles.push('wall');
   if (index >= 12 && (slot === 3 || slot === 6 || rand() < 0.35)) styles.push('gate');
   if (index >= 15 && (slot === 2 || slot === 8 || rand() < 0.4)) styles.push('coreGuard');
   if (index >= 40 && rand() < 0.32) styles.push('coreHeart');
-  const rocks = rockCount ? makeRocks(rand, size, rockCount, styles) : [];
+  const rocks = rockCount ? makeRocks(rand, size, rockCount, styles, voidSet) : [];
 
-  // Hands scale with the board; bosses command a distinctly larger arsenal (+2 extra pieces)
+  const blocked = new Set([...voidSet, ...rocks.map(r => `${r.x},${r.y}`)]);
+  // Roll out new mechanics by world:
+  // - Bonus Gems (+2): taste in late W1 (Lvls 7-10), then regular across W2-W10
+  // - Water (bridge-only): introduced in W2, featured heavily in W4 Bubblegum Bay & W5+
+  // - Cracked Ice (shatters when adjacent piece placed): introduced in W3 Peach Peaks & W5+
+  const wantWater =
+    world === 3 ? (boss ? 8 : 6)
+    : world === 1 && (slot === 4 || slot === 7) ? 4
+    : world >= 4 && (slot % 3 === 1 || boss) ? 4 + (world >= 7 ? 2 : 0)
+    : 0;
+  const wantIce =
+    world === 2 ? (slot >= 1 ? 4 + (boss ? 2 : 0) : 0)
+    : world >= 4 && (slot % 3 === 2 || boss) ? 4 + (world >= 6 ? 2 : 0)
+    : 0;
+  const wantGems =
+    world === 0 ? (slot >= 6 ? 2 : 0)
+    : (slot % 2 === 1 || boss) ? (world >= 4 ? 4 : 2)
+    : 0;
+  const { water, ice, gems } = makeSpecialTiles(rand, size, blocked, wantWater, wantIce, wantGems);
+
+  // Hands scale with the board; guarantee bridge pieces whenever water is present!
   const handSize = size === 10 ? 9 : size === 12 ? 11 : 13;
-  const hand = makeHand(rand, handSize, index >= 6);
+  const hand = makeHand(rand, handSize, index >= 6 || water.length > 0);
   const extras = index < 35 ? 0 : index < 65 ? 1 : 2;
   const rivalHand = extraPieces(rand, hand, extras + (boss ? 2 : 0));
 
@@ -301,7 +429,8 @@ export function getLevel(index: number): Level {
   const goal = makeGoal(index, rand, boss, size, coreRocks, hand.length, stars[0]);
 
   const level: Level = {
-    index, number: index + 1, world, boss, rival, profile: makeProfile(index, rival, boss), size, rocks,
+    index, number: index + 1, world, boss, rival, profile: makeProfile(index, rival, boss),
+    size, shape, voids, rocks, water, ice, gems,
     hand, rivalHand, rivalFirst, headStart, timeLimit, goal, stars,
   };
   cache.set(index, level);
@@ -358,8 +487,12 @@ export function costsLifeOnFinish(won: boolean): boolean {
 // Short labels for what makes a level hard, shown on its intro card
 export function levelModifiers(l: Level): { icon: string; text: string }[] {
   const out: { icon: string; text: string }[] = [];
-  out.push({ icon: '▦', text: `${l.size}×${l.size} board` });
+  const shapeLabel = l.shape === 'octagon' ? 'Octagon' : l.shape === 'hourglass' ? 'Hourglass' : l.shape === 'cross' ? 'Cross' : '';
+  out.push({ icon: '▦', text: shapeLabel ? `${shapeLabel} ${l.size}×${l.size}` : `${l.size}×${l.size} board` });
   if (l.rocks.length) out.push({ icon: '🪨', text: `${l.rocks.length} rocks` });
+  if (l.water.length) out.push({ icon: '🌊', text: `${l.water.length} water (bridge only)` });
+  if (l.ice.length) out.push({ icon: '🧊', text: `${l.ice.length} cracked ice` });
+  if (l.gems.length) out.push({ icon: '💎', text: `${l.gems.length} bonus gems (+2)` });
   if (l.rivalFirst) out.push({ icon: '⚡', text: `${l.rival.name} moves first` });
   if (l.headStart) out.push({ icon: '🚩', text: `${l.rival.name} starts with ${l.headStart} ${l.headStart === 1 ? 'piece' : 'pieces'} down` });
   if (l.rivalHand.length > l.hand.length) out.push({ icon: '➕', text: `${l.rival.name} has ${l.rivalHand.length - l.hand.length} extra ${l.rivalHand.length - l.hand.length === 1 ? 'piece' : 'pieces'}` });

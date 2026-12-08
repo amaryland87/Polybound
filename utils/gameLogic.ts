@@ -1,7 +1,54 @@
-import { Point, Cell, Player, Piece, PlacedPiece, GameState, ScoreBreakdown, EndReason, Square, ROCK } from '../types';
+import { Point, Cell, Player, Piece, PlacedPiece, GameState, ScoreBreakdown, EndReason, Square, ROCK, VOID, WATER, ICE, BoardShape } from '../types';
 import { BOARD_SIZE, PIECES_TEMPLATE } from '../constants';
 
 export type Board = Square[][];
+
+export const isTerrainCell = (v: Square) => v === ROCK || v === VOID || v === WATER || v === ICE;
+
+// Generates symmetric VOID cutout coordinates for sculpted board shapes while keeping home rows connected.
+export function makeBoardShape(shape: BoardShape, n: number): Point[] {
+  if (shape === 'square' || n < 8) return [];
+  const out: Point[] = [];
+  const add = (x: number, y: number) => {
+    if (x >= 0 && x < n && y >= 0 && y < n) out.push({ x, y });
+  };
+  if (shape === 'octagon') {
+    // Chamfer all 4 corners (2-step diagonal cut on 10+, 3-step on 14)
+    const cut = n >= 14 ? 3 : 2;
+    for (let y = 0; y < cut; y++) {
+      for (let x = 0; x < cut - y; x++) {
+        add(x, y);
+        add(n - 1 - x, y);
+        add(x, n - 1 - y);
+        add(n - 1 - x, n - 1 - y);
+      }
+    }
+  } else if (shape === 'hourglass') {
+    // Pinch the left & right waist in the middle rows (leaving the Core completely open)
+    const cs = Math.floor(n / 2) - 2;
+    const pinch = n >= 14 ? 2 : 1;
+    for (let y = cs; y < cs + 4; y++) {
+      const depth = y === cs || y === cs + 3 ? Math.max(1, pinch - 1) : pinch;
+      for (let x = 0; x < depth; x++) {
+        add(x, y);
+        add(n - 1 - x, y);
+      }
+    }
+  } else if (shape === 'cross') {
+    // Bold 2×2 corner cutouts on all 4 corners (3×2 on 14×14)
+    const cw = n >= 14 ? 3 : 2;
+    const ch = 2;
+    for (let y = 0; y < ch; y++) {
+      for (let x = 0; x < cw; x++) {
+        add(x, y);
+        add(n - 1 - x, y);
+        add(x, n - 1 - y);
+        add(n - 1 - x, n - 1 - y);
+      }
+    }
+  }
+  return out;
+}
 
 const ORTHO = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const DIAG = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
@@ -127,8 +174,10 @@ export function isValidMove(
     const y = cell.y + origin.y;
     if (!inBounds(x, y, board.length)) return false;
 
-    // Solid squares need an empty square. Bridge squares may pass over the opponent or a rock, never over yourself.
+    // Solid squares need an empty square. VOID cutouts are off-board for everything.
+    // Bridge squares may pass over the opponent, rocks, water, or ice — never over yourself or VOID.
     const occupant = board[y][x];
+    if (occupant === VOID) return false;
     if (cell.bridge ? occupant === player : occupant !== null) return false;
 
     // Only solid squares can start on the home row
@@ -319,14 +368,24 @@ export function classifyEnclosures(
 
 // Replays a game's moves in order to work out which enclosed pieces score and which are sealed
 export function replayEnclosures(board: Board, history: PlacedPiece[]): { surrounded: string[]; sealed: string[] } {
-  const replayed: Board = board.map(row => row.map(v => (v === ROCK ? ROCK : null)));
+  const replayed: Board = board.map(row => row.map(v => (isTerrainCell(v) ? v : null)));
   let surrounded: string[] = [];
   let sealed: string[] = [];
   const done: PlacedPiece[] = [];
   for (const piece of history) {
+    const newlyPlaced: Point[] = [];
     for (const c of piece.shape) {
       const x = c.x + piece.origin.x, y = c.y + piece.origin.y;
-      if (replayed[y]?.[x] === null) replayed[y][x] = piece.playerId;
+      if (replayed[y]?.[x] === null) {
+        replayed[y][x] = piece.playerId;
+        newlyPlaced.push({ x, y });
+      }
+    }
+    for (const p of newlyPlaced) {
+      for (const [dx, dy] of ORTHO) {
+        const nx = p.x + dx, ny = p.y + dy;
+        if (replayed[ny]?.[nx] === ICE) replayed[ny][nx] = null;
+      }
     }
     done.push(piece);
     ({ surrounded, sealed } = classifyEnclosures(replayed, done, piece.playerId, surrounded, sealed));
@@ -373,12 +432,14 @@ export function calculateScores(
   player1Pieces: Piece[],
   player2Pieces: Piece[],
   history: PlacedPiece[],
-  surrounded: string[]
+  surrounded: string[],
+  gems: Point[] = []
 ): { 1: ScoreBreakdown; 2: ScoreBreakdown } {
   const make = (pieces: Piece[]): ScoreBreakdown => ({
     placed: 0,
     core: 0,
     surround: 0,
+    bonus: 0,
     allPlaced: pieces.length === 0 ? 3 : 0,
     total: 0,
   });
@@ -392,6 +453,11 @@ export function calculateScores(
     }
   }
 
+  for (const g of gems) {
+    const owner = board[g.y]?.[g.x];
+    if (owner === 1 || owner === 2) result[owner].bonus = (result[owner].bonus ?? 0) + 2;
+  }
+
   for (const piece of history) result[piece.playerId].placed += piece.shape.length;
 
   for (const id of surrounded) {
@@ -401,7 +467,7 @@ export function calculateScores(
 
   for (const p of [1, 2] as Player[]) {
     const b = result[p];
-    b.total = b.placed + b.core + b.surround + b.allPlaced;
+    b.total = b.placed + b.core + b.surround + (b.bonus ?? 0) + b.allPlaced;
   }
   return result;
 }
@@ -410,7 +476,7 @@ const piecesOf = (state: GameState, player: Player) => (player === 1 ? state.pla
 
 // Recomputes the score from the board, e.g. for a game saved by an older version
 export function withScores(state: GameState): GameState {
-  const breakdown = calculateScores(state.board, state.player1Pieces, state.player2Pieces, state.placedHistory, state.surrounded);
+  const breakdown = calculateScores(state.board, state.player1Pieces, state.player2Pieces, state.placedHistory, state.surrounded, state.gems ?? []);
   return { ...state, breakdown, scores: { 1: breakdown[1].total, 2: breakdown[2].total } };
 }
 
@@ -418,12 +484,20 @@ export interface Variant {
   size?: number;   // board width and height
   pieces?: Piece[]; // each player's hand
   pieces2?: Piece[]; // Cobalt's hand when it differs (a level rival with extra pieces)
+  voids?: Point[];  // shaped-board cutout cells
+  water?: Point[];  // bridge-only water/chasm tiles
+  ice?: Point[];    // cracked-ice blocks (shatter when adjacent piece is placed)
+  gems?: Point[];   // bonus gem tiles (+2 points each)
 }
 
 export function createInitialState(timeLimit: number | null, firstPlayer: Player = 1, rocks: Point[] = [], variant: Variant = {}): GameState {
   const n = variant.size ?? BOARD_SIZE;
   const board: Board = Array.from({ length: n }, () => Array<Square>(n).fill(null));
-  for (const r of rocks) board[r.y][r.x] = ROCK;
+  for (const v of variant.voids ?? []) if (inBounds(v.x, v.y, n)) board[v.y][v.x] = VOID;
+  for (const r of rocks) if (inBounds(r.x, r.y, n) && board[r.y][r.x] === null) board[r.y][r.x] = ROCK;
+  for (const w of variant.water ?? []) if (inBounds(w.x, w.y, n) && board[w.y][w.x] === null) board[w.y][w.x] = WATER;
+  for (const ic of variant.ice ?? []) if (inBounds(ic.x, ic.y, n) && board[ic.y][ic.x] === null) board[ic.y][ic.x] = ICE;
+  const gems = (variant.gems ?? []).filter(g => inBounds(g.x, g.y, n) && board[g.y][g.x] === null);
   return withScores({
     board,
     currentPlayer: firstPlayer,
@@ -442,6 +516,7 @@ export function createInitialState(timeLimit: number | null, firstPlayer: Player
     lastPlacement: null,
     timeLimit,
     timers: { 1: timeLimit ?? 0, 2: timeLimit ?? 0 },
+    gems: gems.length ? gems : undefined,
   });
 }
 
@@ -468,10 +543,23 @@ function advanceTurn(state: GameState): GameState {
 export function placePiece(state: GameState, piece: Piece, origin: Point): GameState {
   const player = state.currentPlayer;
   const board = state.board.map(row => [...row]);
+  const newlyPlaced: Point[] = [];
   for (const c of piece.shape) {
     const x = c.x + origin.x, y = c.y + origin.y;
-    // Bridges hop over opponent squares and rocks without taking them
-    if (board[y][x] === null) board[y][x] = player;
+    // Bridges hop over opponent squares, rocks, water, and ice without taking them
+    if (board[y][x] === null) {
+      board[y][x] = player;
+      newlyPlaced.push({ x, y });
+    }
+  }
+  // Shatter any cracked-ice blocks orthogonally adjacent to the newly placed squares
+  for (const p of newlyPlaced) {
+    for (const [dx, dy] of ORTHO) {
+      const nx = p.x + dx, ny = p.y + dy;
+      if (inBounds(nx, ny, board.length) && board[ny][nx] === ICE) {
+        board[ny][nx] = null;
+      }
+    }
   }
 
   const placed: PlacedPiece = {
@@ -505,6 +593,7 @@ export function applyMove(state: GameState, piece: Piece, origin: Point): GameSt
 export interface MoveGain {
   total: number;
   core: number;
+  bonus: number; // points from covering bonus gem tiles (+2 each)
   enclose: number;
   gift: number; // points the opponent gains straight away (none under the current rules)
   sealed: number; // the mover's own pieces this move closes in, which score for nobody
@@ -518,6 +607,7 @@ export function moveGain(state: GameState, piece: Piece, origin: Point): MoveGai
   return {
     total: now[p].total - before[p].total,
     core: now[p].core - before[p].core,
+    bonus: (now[p].bonus ?? 0) - (before[p].bonus ?? 0),
     enclose: now[p].surround - before[p].surround,
     gift: now[o].total - before[o].total,
     sealed: after.sealed.length - (state.sealed ?? []).length,
@@ -528,7 +618,7 @@ export function moveGain(state: GameState, piece: Piece, origin: Point): MoveGai
 // Why a move is illegal, with the squares and edges to point at
 export type InvalidReason =
   | { kind: 'offboard' }
-  | { kind: 'occupied'; cells: Point[]; rock: boolean }
+  | { kind: 'occupied'; cells: Point[]; rock: boolean; water?: boolean; ice?: boolean }
   | { kind: 'bridgeOwn'; cells: Point[] }
   | { kind: 'ownEdge'; edges: [Point, Point][]; nearCore: boolean }
   | { kind: 'homeRow' }
@@ -538,11 +628,19 @@ export function explainInvalid(
   shape: Cell[], origin: Point, player: Player, board: Board, isFirstMove: boolean, bridged: Set<string> = new Set()
 ): InvalidReason | null {
   const cells = shape.map(c => ({ x: c.x + origin.x, y: c.y + origin.y, bridge: c.bridge }));
-  if (cells.some(c => !inBounds(c.x, c.y, board.length))) return { kind: 'offboard' };
+  if (cells.some(c => !inBounds(c.x, c.y, board.length) || board[c.y][c.x] === VOID)) return { kind: 'offboard' };
   const bridgeOwn = cells.filter(c => c.bridge && board[c.y][c.x] === player);
   if (bridgeOwn.length) return { kind: 'bridgeOwn', cells: bridgeOwn };
   const taken = cells.filter(c => !c.bridge && board[c.y][c.x] !== null);
-  if (taken.length) return { kind: 'occupied', cells: taken, rock: taken.every(c => board[c.y][c.x] === ROCK) };
+  if (taken.length) {
+    return {
+      kind: 'occupied',
+      cells: taken,
+      rock: taken.every(c => board[c.y][c.x] === ROCK),
+      water: taken.every(c => board[c.y][c.x] === WATER),
+      ice: taken.every(c => board[c.y][c.x] === ICE),
+    };
+  }
   const edges: [Point, Point][] = [];
   for (const c of cells) {
     for (const [dx, dy] of ORTHO) {

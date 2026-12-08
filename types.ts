@@ -1,8 +1,13 @@
 export type Player = 1 | 2;
 
-// A board square: a player's square, a rock (0, only on daily challenge boards) or empty
+// A board square: a player's square, a rock (0), a void cutout (-1), water (-2, bridge-only), cracked ice (-3), or empty
 export const ROCK = 0;
-export type Square = Player | typeof ROCK | null;
+export const VOID = -1;
+export const WATER = -2;
+export const ICE = -3;
+export type Square = Player | typeof ROCK | typeof VOID | typeof WATER | typeof ICE | null;
+
+export type BoardShape = 'square' | 'octagon' | 'hourglass' | 'cross';
 
 export interface Point {
   x: number;
@@ -32,6 +37,7 @@ export interface ScoreBreakdown {
   placed: number;    // squares placed on the board
   core: number;   // squares held in the Core
   surround: number;  // points from surrounding opponent pieces
+  bonus?: number;    // points from covering bonus gem tiles (+2 each)
   allPlaced: number; // bonus for placing every piece
   total: number;
 }
@@ -56,4 +62,5 @@ export interface GameState {
   lastPlacement: PlacedPiece | null;
   timeLimit: number | null; // Total time in seconds
   timers: { 1: number; 2: number }; // Current remaining time in seconds
+  gems?: Point[]; // Bonus gem tiles (+2 points each to whoever covers them)
 }

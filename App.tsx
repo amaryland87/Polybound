@@ -38,7 +38,7 @@ import { GameCenterPlayer, initGameCenter, reportGameCenterAchievements, submitG
 import { identifyRevenueCatUser, initRevenueCat } from './utils/revenuecat';
 import { myWeek, weekLine } from './utils/weekly';
 import { achievementTitle, achievementReward, totalStars as sumStars } from './utils/achievements';
-import { getLevel, quickHand, goalMet, goalProgress, goalText, GoalStatus, levelStars, costsLifeOnFinish, LEVEL_COUNT, WORLDS } from './utils/levels';
+import { getLevel, quickHand, makeQuickBoard, goalMet, goalProgress, goalText, GoalStatus, levelStars, costsLifeOnFinish, LEVEL_COUNT, WORLDS } from './utils/levels';
 import { rivalAvatar } from './utils/ladder';
 import LevelIntro from './components/LevelIntro';
 import AchievementsModal from './components/AchievementsModal';
@@ -70,7 +70,14 @@ const formatTime = (seconds: number) => {
 function invalidText(r: InvalidReason): string {
   switch (r.kind) {
     case 'offboard': return 'Off the board';
-    case 'occupied': return r.rock ? 'Blocked by a rock' : 'Squares are occupied';
+    case 'occupied':
+      return r.water
+        ? 'Only bridge squares can cross water'
+        : r.ice
+          ? 'Place next to cracked ice to shatter it'
+          : r.rock
+            ? 'Blocked by a rock'
+            : 'Squares are occupied';
     case 'bridgeOwn': return "Bridges can't hop your squares";
     case 'ownEdge': return r.nearCore ? 'Edges can only touch inside the Core' : "Can't share an edge with your piece";
     case 'homeRow': return 'First piece must touch your home row';
@@ -1341,7 +1348,15 @@ const App: React.FC = () => {
     if (gameMode === 'Ladder') {
       const l = getLevel(opts.rung ?? 0);
       const opener: Player = l.rivalFirst ? 2 : 1;
-      const initial = createInitialState(l.timeLimit, opener, l.rocks, { size: l.size, pieces: l.hand, pieces2: l.rivalHand });
+      const initial = createInitialState(l.timeLimit, opener, l.rocks, {
+        size: l.size,
+        pieces: l.hand,
+        pieces2: l.rivalHand,
+        voids: l.voids,
+        water: l.water,
+        ice: l.ice,
+        gems: l.gems,
+      });
       loadState({ ...initial, currentPlayer: opener, lastPlacement: null });
       if (l.headStart > 0) {
         // Compute head-start placements off the main thread in the AI worker
@@ -1362,9 +1377,19 @@ const App: React.FC = () => {
           setHeadStartBusy(false);
         })();
       }
+    } else if (challenge) {
+      loadState(createInitialState(null, first, challenge.rocks, { size: challenge.size, pieces: challenge.pieces }));
     } else {
-      loadState(createInitialState(challenge ? null : timeLimit, first, challenge?.rocks ?? [],
-        challenge ? { size: challenge.size, pieces: challenge.pieces } : { size: prefs.boardSize, pieces: quickHand(prefs.handSize) }));
+      const qb = makeQuickBoard(prefs.boardMode, prefs.boardSize);
+      const quickPieces = quickHand(prefs.handSize);
+      loadState(createInitialState(timeLimit, first, qb.rocks, {
+        size: prefs.boardSize,
+        pieces: quickPieces,
+        voids: qb.voids,
+        water: qb.water,
+        ice: qb.ice,
+        gems: qb.gems,
+      }));
     }
     announceFirst.current = !challenge;
     setUndoStack([]);
@@ -1873,6 +1898,7 @@ const App: React.FC = () => {
             onRotate={handleRotate}
             smashMode={hammerMode}
             onSmashRock={handleSmashRock}
+            gems={gameState.gems}
           />
 
           {hammerMode && (
