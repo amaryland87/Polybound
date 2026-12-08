@@ -1089,14 +1089,14 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
               {/* Glossy Rival Badge floating cleanly beside the active level */}
               {next && (
                 <div
-                  className={`absolute top-1/2 -translate-y-1/2 z-[5] pointer-events-none ${
+                  className={`absolute top-1/2 -translate-y-1/2 z-[5] w-max pointer-events-none ${
                     rivalOnLeft ? 'right-full mr-3.5' : 'left-full ml-3.5'
                   }`}
                   aria-hidden
                 >
                   <div
-                    className={`relative flex items-center gap-2 ${
-                      rivalOnLeft ? 'flex-row-reverse pl-4 pr-1.5' : 'pl-1.5 pr-4'
+                    className={`relative inline-flex w-max items-center gap-2.5 ${
+                      rivalOnLeft ? 'flex-row-reverse pl-5 pr-2' : 'pl-2 pr-5'
                     } py-1.5 rounded-full bg-white whitespace-nowrap`}
                     ref={el => {
                       bubbleRef.current = el;
@@ -1127,7 +1127,7 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
                             <path d="M10 2l9 4.5-9 4.5-9-4.5L10 2zm-5.5 7.3L10 12l5.5-2.7V13c0 1.7-2.5 3-5.5 3s-5.5-1.3-5.5-3V9.3z" />
                           </svg>
                         </span>
-                        <span className="relative z-[1] flex flex-col leading-tight">
+                        <span className="relative z-[1] flex flex-col shrink-0 leading-tight text-left">
                           <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#7265c9]">
                             How to Play
                           </span>
@@ -1145,7 +1145,7 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
                           draggable={false}
                           className="relative z-[1] w-9 h-9 rounded-[10px] shrink-0 shadow-[0_2px_0_rgba(0,0,0,0.2)]"
                         />
-                        <span className="relative z-[1] flex flex-col leading-tight">
+                        <span className="relative z-[1] flex flex-col shrink-0 leading-tight text-left">
                           <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#7265c9]">
                             {level.boss ? 'Boss Fight' : 'Up Next'}
                           </span>
