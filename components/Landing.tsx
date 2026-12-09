@@ -193,16 +193,16 @@ const Setup: React.FC<{
   const record = recordText(prefs.mode, stats);
   return (
     <div className="w-full max-w-xl mx-auto rise-in">
-      <div className="flex items-center justify-between mb-2">
-        <h1 className="font-display text-2xl sm:text-3xl text-white txt-pop">Quick Match</h1>
+      <div className="flex items-center justify-between mb-1.5">
+        <h1 className="font-display text-[22px] sm:text-3xl text-white txt-pop">Quick Match</h1>
       </div>
-      <div className="panel p-3.5 sm:p-5 rounded-[26px] space-y-2.5 sm:space-y-4 text-left">
+      <div className="panel p-3 sm:p-5 rounded-[26px] space-y-2 sm:space-y-4 text-left">
         <fieldset className="space-y-1.5" disabled={lobbyBusy}>
-          <legend className={`${sectionLabel} mb-1.5`}>Opponent</legend>
+          <legend className={`${sectionLabel} mb-1`}>Opponent</legend>
           <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
             {MODES.map(m => (
               <button key={m.id} aria-pressed={prefs.mode === m.id} onClick={() => onPrefs({ mode: m.id })}
-                className={`py-1.5 px-3 sm:py-2.5 sm:px-3.5 ${choice(prefs.mode === m.id)} ${m.id === 'Online' ? 'col-span-2' : ''}`}>
+                className={`py-1 px-3 sm:py-2.5 sm:px-3.5 ${choice(prefs.mode === m.id)} ${m.id === 'Online' ? 'col-span-2' : ''}`}>
                 <div className="font-display text-[15.5px] sm:text-[17px] leading-tight">{m.label}</div>
                 <div className={`text-[10.5px] sm:text-[11px] font-bold mt-0.5 leading-tight ${prefs.mode === m.id ? 'text-[#8a4b00]' : 'text-white/70'}`} style={{ textShadow: 'none' }}>{m.blurb}</div>
               </button>
@@ -212,11 +212,11 @@ const Setup: React.FC<{
         </fieldset>
 
         <fieldset className="space-y-1.5" disabled={lobbyBusy}>
-          <legend className={`${sectionLabel} mb-1.5`}>Time limit (per player)</legend>
+          <legend className={`${sectionLabel} mb-1`}>Time limit (per player)</legend>
           <div className="grid grid-cols-4 gap-2">
             {TIME_OPTIONS.map(t => (
               <button key={t.label} aria-pressed={prefs.timeLimit === t.val} onClick={() => onPrefs({ timeLimit: t.val })}
-                className={`py-2 sm:py-2.5 font-display text-base sm:text-lg ${choice(prefs.timeLimit === t.val)} !text-center`}>
+                className={`py-1.5 sm:py-2.5 font-display text-base sm:text-lg ${choice(prefs.timeLimit === t.val)} !text-center`}>
                 {t.label}
               </button>
             ))}
@@ -225,24 +225,24 @@ const Setup: React.FC<{
 
         <div className="grid grid-cols-[3fr_4fr] gap-3">
           <fieldset className="space-y-1.5 min-w-0" disabled={lobbyBusy}>
-            <legend className={`${sectionLabel} mb-1.5`}>Board</legend>
+            <legend className={`${sectionLabel} mb-1`}>Board</legend>
             <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
               {QUICK_BOARD_SIZES.map(n => (
                 <button key={n} aria-pressed={prefs.boardSize === n} aria-label={`${n} by ${n} board`} onClick={() => onPrefs({ boardSize: n })}
-                  className={`py-2 sm:py-2.5 font-display text-base sm:text-lg ${choice(prefs.boardSize === n)} !text-center`}>
+                  className={`py-1.5 sm:py-2.5 font-display text-base sm:text-lg ${choice(prefs.boardSize === n)} !text-center`}>
                   {n}
                 </button>
               ))}
             </div>
           </fieldset>
           <fieldset className="space-y-1.5 min-w-0" disabled={lobbyBusy}>
-            <legend className={`${sectionLabel} mb-1.5`}>Pieces each</legend>
+            <legend className={`${sectionLabel} mb-1`}>Pieces each</legend>
             <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
               {QUICK_HAND_SIZES.map(n => {
                 const all = n >= PIECES_TEMPLATE.length;
                 return (
                   <button key={n} aria-pressed={prefs.handSize === n} aria-label={all ? 'All pieces' : `${n} pieces`} onClick={() => onPrefs({ handSize: n })}
-                    className={`py-2 sm:py-2.5 font-display text-base sm:text-lg ${choice(prefs.handSize === n)} !text-center`}>
+                    className={`py-1.5 sm:py-2.5 font-display text-base sm:text-lg ${choice(prefs.handSize === n)} !text-center`}>
                     {all ? 'All' : n}
                   </button>
                 );
@@ -252,7 +252,7 @@ const Setup: React.FC<{
         </div>
 
         <fieldset className="space-y-1.5" disabled={lobbyBusy}>
-          <legend className={`${sectionLabel} mb-1.5`}>Obstacles &amp; Shape</legend>
+          <legend className={`${sectionLabel} mb-1`}>Obstacles &amp; Shape</legend>
           <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
             {([
               { id: 'classic', label: 'Classic' },
@@ -264,7 +264,7 @@ const Setup: React.FC<{
                 key={opt.id}
                 aria-pressed={prefs.boardMode === opt.id}
                 onClick={() => onPrefs({ boardMode: opt.id })}
-                className={`py-2 px-1 font-display text-[13px] sm:text-sm ${choice(prefs.boardMode === opt.id)} !text-center`}
+                className={`py-1.5 px-1 font-display text-[13px] sm:text-sm ${choice(prefs.boardMode === opt.id)} !text-center`}
               >
                 {opt.label}
               </button>
@@ -280,7 +280,7 @@ const Setup: React.FC<{
 
         {prefs.mode === 'Online'
           ? <OnlinePanel lobby={online} />
-          : <button onClick={onStart} className="btn3d btn-green shine w-full py-2.5 sm:py-3.5 font-display text-2xl sm:text-3xl rounded-[20px]">PLAY!</button>}
+          : <button onClick={onStart} className="btn3d btn-green shine w-full py-2 sm:py-3.5 font-display text-2xl sm:text-3xl rounded-[20px]">PLAY!</button>}
       </div>
     </div>
   );
@@ -796,7 +796,7 @@ const Landing: React.FC<LandingProps> = ({
   return (
     <div className="w-full max-w-md flex flex-col flex-1 min-h-0 pb-[108px]">
       {topBar}
-      <div className="w-full pt-3">
+      <div className="w-full pt-3 flex-1 min-h-0 overflow-y-auto overscroll-contain">
         {tab === 'daily' ? (
           <div className="space-y-3">
             <DailyCard daily={daily} progress={progress} onPlay={onDaily} />
