@@ -7,6 +7,8 @@ export default {
       screens: {
         short: { raw: '(max-height: 800px)' },
         shorter: { raw: '(max-height: 600px)' },
+        // Wide and tall: room for the roomier desktop sizes without scrolling
+        tall: { raw: '(min-width: 640px) and (min-height: 860px)' },
       },
       // Neutral greys are tinted lavender so secondary text sits naturally on the indigo panels
       colors: {
