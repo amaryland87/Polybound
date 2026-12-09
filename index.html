@@ -266,6 +266,10 @@
       @media (min-width: 640px) { .landing-padded { padding-top: 1.5rem; } }
       .map-top-hud { padding-top: max(10px, calc(env(safe-area-inset-top, 0px) - 6px)); }
       .game-shell { overflow: hidden; }
+      /* Dialog panels: fit the space the browser actually shows. On phones, vh is measured with the toolbars hidden,
+         so 88vh alone ran behind Chrome/Safari's bars and cut off the end of the list. 100% is the overlay's padded box. */
+      .modal-panel { max-height: 88vh; max-height: min(88dvh, 100%); }
+      .modal-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
       /* Game screen bars, in the same style as the menu's tab bar */
       .game-hud {
         padding-top: max(12px, calc(env(safe-area-inset-top, 0px) + 4px));

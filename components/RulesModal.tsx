@@ -55,7 +55,7 @@ const RulesModal: React.FC<{ onClose: () => void; onTutorial?: () => void }> = (
       onClick={onClose}
     >
       <div role="dialog" aria-modal="true" aria-labelledby="rules-title"
-        className="relative w-full max-w-lg panel rounded-[28px] max-h-[88vh] flex flex-col pop-in" onClick={e => e.stopPropagation()}>
+        className="relative w-full max-w-lg panel rounded-[28px] modal-panel flex flex-col pop-in" onClick={e => e.stopPropagation()}>
         <div className="absolute -top-5 left-1/2 -translate-x-1/2 z-10">
           <h2 id="rules-title" className="ribbon font-display text-2xl text-white txt-pop whitespace-nowrap">How to Play</h2>
         </div>
@@ -64,7 +64,7 @@ const RulesModal: React.FC<{ onClose: () => void; onTutorial?: () => void }> = (
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={4} d="M6 18L18 6M6 6l12 12" />
           </svg>
         </button>
-        <div className="overflow-y-auto p-5 pt-10 sm:p-6 sm:pt-10">
+        <div className="modal-scroll p-5 pt-10 sm:p-6 sm:pt-10">
         <div className="space-y-4 text-slate-100 text-sm leading-relaxed font-semibold">
           {onTutorial && (
             <button onClick={onTutorial}
