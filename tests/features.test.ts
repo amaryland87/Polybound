@@ -96,7 +96,7 @@ describe('moveGain', () => {
   it('splits a move into squares, Core and enclosures', () => {
     const s = stateWith([{ player: 1, cells: [[4, 9]] }]);
     const g = moveGain(s, piece('2-1'), { x: 5, y: 8 }); // both squares in the Core
-    expect(g).toEqual({ total: 4, core: 2, enclose: 0, gift: 0, sealed: 0, exposed: [] });
+    expect(g).toEqual({ total: 4, core: 2, bonus: 0, enclose: 0, gift: 0, sealed: 0, exposed: [] });
   });
 
   it('flags a piece the move leaves with one open side', () => {

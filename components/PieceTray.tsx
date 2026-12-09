@@ -171,7 +171,7 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
                 onPointerDown={e => onPiecePointerDown(piece, e)}
                 // Touch drags are handled in script: sideways swipes scroll the tray, anything else pulls the piece out
                 style={{ touchAction: 'none', width: layout.tile, height: layout.tile }}
-                title={fits ? `${isBridge ? 'Bridge piece: dashed squares can hop over enemy squares' : `${piece.size}-square piece`}. Drag onto the board, tap again to rotate` : 'No legal placement right now'}
+                title={fits ? `${isBridge ? 'Bridge piece: dashed squares can hop over any piece' : `${piece.size}-square piece`}. Drag onto the board, tap again to rotate` : 'No legal placement right now'}
                 className={`piece-btn slot select-none flex-shrink-0 rounded-2xl relative flex items-center justify-center snap-start
                   ${isSelected ? 'selected z-10' : ''}
                   ${fits ? '' : 'opacity-35 grayscale'}`}

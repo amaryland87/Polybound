@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PIECES_TEMPLATE } from '../constants';
 import {
   applyMove, calculateScores, checkSurroundings, replayEnclosures, clampOrigin, createInitialState, finishGame, findAllValidMoves,
-  bridgedSquares, getAnchors, getOrientations, isValidMove, originAround, pivotOf, canPlayerMove, analyzeTurnMoves,
+  bridgedSquares, ownedCells, getAnchors, getOrientations, isValidMove, originAround, pivotOf, canPlayerMove, analyzeTurnMoves,
 } from '../utils/gameLogic';
 import { emptyBoard, piece, stateWith } from './helpers';
 
@@ -72,7 +72,7 @@ describe('isValidMove', () => {
     expect(isValidMove(domino, { x: 9, y: 6 }, 1, edge, false)).toBe(false);
   });
 
-  it('lets bridge squares hop opponent squares but never your own', () => {
+  it('lets bridge squares hop opponent squares and your own', () => {
     const bridge = getOrientations(piece('B-1').shape).find(s => s.every(c => c.x === 0))!; // vertical
     const { board } = stateWith([
       { player: 1, cells: [[7, 12]] },
@@ -81,8 +81,49 @@ describe('isValidMove', () => {
     expect(isValidMove(bridge, { x: 8, y: 8 }, 1, board, false)).toBe(true);
     // A solid square can't sit on the opponent
     expect(isValidMove(bridge, { x: 8, y: 7 }, 1, board, false)).toBe(false);
+    // Hopping your own square works too, and the squares beside it may touch the hopped square
     const own = stateWith([{ player: 1, cells: [[7, 12]] }, { player: 1, cells: [[8, 10]] }]).board;
-    expect(isValidMove(bridge, { x: 8, y: 8 }, 1, own, false)).toBe(false);
+    expect(isValidMove(bridge, { x: 8, y: 8 }, 1, own, false)).toBe(true);
+    // A solid square still can't sit on your own square
+    expect(isValidMove(bridge, { x: 8, y: 7 }, 1, own, false)).toBe(false);
+  });
+
+  it('lets a hopping bridge square touch your own pieces, but not solid squares', () => {
+    const bridge = getOrientations(piece('B-1').shape).find(s => s.every(c => c.x === 0))!; // (8,8) (8,9)b (8,10)b (8,11)
+    // Your piece at (7,10) sits right beside the enemy square the bridge hops
+    const beside = stateWith([
+      { player: 1, cells: [[7, 12]] },
+      { player: 1, cells: [[7, 10]] },
+      { player: 2, cells: [[8, 10]] },
+    ]).board;
+    expect(isValidMove(bridge, { x: 8, y: 8 }, 1, beside, false)).toBe(true);
+    // A solid end that shares an edge with your own piece is still refused
+    const solidEdge = stateWith([
+      { player: 1, cells: [[7, 12]] },
+      { player: 1, cells: [[9, 11]] },
+      { player: 2, cells: [[8, 10]] },
+    ]).board;
+    expect(isValidMove(bridge, { x: 8, y: 8 }, 1, solidEdge, false)).toBe(false);
+    // So is a bridge square over an empty square that shares an edge with your own piece
+    const emptyEdge = stateWith([
+      { player: 1, cells: [[7, 12]] },
+      { player: 1, cells: [[9, 9]] },
+      { player: 2, cells: [[8, 10]] },
+    ]).board;
+    expect(isValidMove(bridge, { x: 8, y: 8 }, 1, emptyEdge, false)).toBe(false);
+  });
+
+  it('leaves your hopped square with the piece that owns it', () => {
+    const b1 = piece('B-1');
+    const vertical = { ...b1, shape: getOrientations(b1.shape).find(s => s.every(c => c.x === 0))! };
+    const start = stateWith([{ player: 1, cells: [[7, 12]] }, { player: 1, cells: [[8, 10]] }]);
+    const s = applyMove(start, vertical, { x: 8, y: 8 });
+    const placed = s.placedHistory.at(-1)!;
+    expect(placed.shape.filter(c => c.hopped).map(c => [c.x + placed.origin.x, c.y + placed.origin.y])).toEqual([[8, 10]]);
+    expect(ownedCells(placed, s.board)).toHaveLength(3);
+    expect(ownedCells(s.placedHistory[1], s.board)).toEqual([{ x: 8, y: 10 }]);
+    // Only the bridge square that claimed an empty square counts as bridged
+    expect([...bridgedSquares(s.placedHistory, s.board)]).toEqual(['8,9']);
   });
 
   it('only connects through solid squares, never bridge squares', () => {
@@ -202,8 +243,8 @@ describe('calculateScores', () => {
       { id: 'x', playerId: 2 as const, origin: { x: 0, y: 0 }, shape: [{ x: 5, y: 5 }], instanceId: 'enclosed' },
     ];
     const scores = calculateScores(board, [piece('5-1')], [], history, ['enclosed']);
-    expect(scores[1]).toEqual({ placed: 0, core: 2, surround: 2, allPlaced: 0, total: 4 });
-    expect(scores[2]).toEqual({ placed: 1, core: 1, surround: 0, allPlaced: 3, total: 5 });
+    expect(scores[1]).toEqual({ placed: 0, core: 2, surround: 2, bonus: 0, allPlaced: 0, total: 4 });
+    expect(scores[2]).toEqual({ placed: 1, core: 1, surround: 0, bonus: 0, allPlaced: 3, total: 5 });
   });
 
   it('starts both players at zero', () => {

@@ -145,7 +145,7 @@ export function bridgedSquares(history: PlacedPiece[], board: Board): Set<string
   const out = new Set<string>();
   for (const piece of history) {
     for (const c of piece.shape) {
-      if (!c.bridge) continue;
+      if (!c.bridge || c.hopped) continue;
       const x = c.x + piece.origin.x, y = c.y + piece.origin.y;
       if (board[y]?.[x] === piece.playerId) out.add(`${x},${y}`);
     }
@@ -168,6 +168,7 @@ export function isValidMove(
   let touchesCorner = false;
   let touchesStartingEdge = false;
   const home = startRow(player, board.length);
+  const hops = hoppedSquares(shape, origin, board);
 
   for (const cell of shape) {
     const x = cell.x + origin.x;
@@ -175,21 +176,15 @@ export function isValidMove(
     if (!inBounds(x, y, board.length)) return false;
 
     // Solid squares need an empty square. VOID cutouts and solid ROCK walls block everything (even bridges).
-    // Bridge squares may pass over the opponent, water, or cracked ice — never over yourself, rocks, or VOID.
+    // Bridge squares may pass over any piece (yours or the opponent's), water, or cracked ice.
     const occupant = board[y][x];
     if (occupant === VOID || occupant === ROCK) return false;
-    if (cell.bridge ? occupant === player : occupant !== null) return false;
+    if (!cell.bridge && occupant !== null) return false;
 
     // Only solid squares can start on the home row
     if (isFirstMove && y === home && !cell.bridge) touchesStartingEdge = true;
 
-    for (const [dx, dy] of ORTHO) {
-      const nx = x + dx, ny = y + dy;
-      // Own pieces may only share edges inside the Core
-      if (inBounds(nx, ny, board.length) && board[ny][nx] === player && !(isInCore(x, y, board.length) && isInCore(nx, ny, board.length))) {
-        return false;
-      }
-    }
+    if (touchesOwnEdge(x, y, player, board, hops)) return false;
     // Only solid squares link at a corner, and only to your solid squares: bridge squares never connect
     if (!touchesCorner && !cell.bridge && DIAG.some(([dx, dy]) => linksAt(x + dx, y + dy, player, board, bridged))) {
       touchesCorner = true;
@@ -198,6 +193,42 @@ export function isValidMove(
 
   return isFirstMove ? touchesStartingEdge : touchesCorner;
 }
+
+// Squares this placement's bridge squares pass over (anything already there), as "x,y"
+function hoppedSquares(shape: Cell[], origin: Point, board: Board): Set<string> {
+  const out = new Set<string>();
+  for (const c of shape) {
+    const x = c.x + origin.x, y = c.y + origin.y;
+    if (c.bridge && inBounds(x, y, board.length) && board[y][x] !== null) out.add(`${x},${y}`);
+  }
+  return out;
+}
+
+// A piece's shape as placed at origin: bridge squares over anything already there are marked hopped
+export function placedShape(shape: Cell[], origin: Point, board: Board): Cell[] {
+  const hops = hoppedSquares(shape, origin, board);
+  return shape.map(c => {
+    const { hopped: _, ...cell } = c;
+    return hops.has(`${c.x + origin.x},${c.y + origin.y}`) ? { ...cell, hopped: true } : cell;
+  });
+}
+
+// Whether the square at (x, y) of a placement shares an edge with one of the player's own squares.
+// Own pieces may share edges inside the Core. A bridge square hopping something is in the air, so it
+// may touch anything, and the player's own squares that the bridge hops don't count either.
+function ownEdgesAt(x: number, y: number, player: Player, board: Board, hops: Set<string>): Point[] {
+  if (hops.has(`${x},${y}`)) return [];
+  const out: Point[] = [];
+  for (const [dx, dy] of ORTHO) {
+    const nx = x + dx, ny = y + dy;
+    if (!inBounds(nx, ny, board.length) || board[ny][nx] !== player || hops.has(`${nx},${ny}`)) continue;
+    if (isInCore(x, y, board.length) && isInCore(nx, ny, board.length)) continue;
+    out.push({ x: nx, y: ny });
+  }
+  return out;
+}
+const touchesOwnEdge = (x: number, y: number, player: Player, board: Board, hops: Set<string>) =>
+  ownEdgesAt(x, y, player, board, hops).length > 0;
 
 export interface Move {
   piece: Piece; // piece with the oriented shape to place
@@ -330,9 +361,10 @@ export function getAnchors(player: Player, board: Board, history: PlacedPiece[])
   return anchors;
 }
 
-// Squares a placed piece actually owns (bridge squares that pass over the opponent are not owned).
+// Squares a placed piece actually owns (bridge squares that hopped something are not owned).
 export const ownedCells = (piece: PlacedPiece, board: Board): Point[] =>
   piece.shape
+    .filter(c => !c.hopped)
     .map(c => ({ x: c.x + piece.origin.x, y: c.y + piece.origin.y }))
     .filter(p => board[p.y][p.x] === piece.playerId);
 
@@ -542,11 +574,12 @@ function advanceTurn(state: GameState): GameState {
 // Puts a piece down for the player to move and rescores, without passing the turn.
 export function placePiece(state: GameState, piece: Piece, origin: Point): GameState {
   const player = state.currentPlayer;
+  const shape = placedShape(piece.shape, origin, state.board);
   const board = state.board.map(row => [...row]);
   const newlyPlaced: Point[] = [];
   for (const c of piece.shape) {
     const x = c.x + origin.x, y = c.y + origin.y;
-    // Bridges hop over opponent squares, rocks, water, and ice without taking them
+    // Bridges hop over pieces, water, and ice without taking them
     if (board[y][x] === null) {
       board[y][x] = player;
       newlyPlaced.push({ x, y });
@@ -566,7 +599,7 @@ export function placePiece(state: GameState, piece: Piece, origin: Point): GameS
     id: piece.id,
     playerId: player,
     origin: { ...origin },
-    shape: piece.shape.map(c => ({ ...c })),
+    shape,
     instanceId: `p${player}-${piece.id}-${state.turn}`,
   };
   const placedHistory = [...state.placedHistory, placed];
@@ -619,7 +652,6 @@ export function moveGain(state: GameState, piece: Piece, origin: Point): MoveGai
 export type InvalidReason =
   | { kind: 'offboard' }
   | { kind: 'occupied'; cells: Point[]; rock: boolean; water?: boolean; ice?: boolean }
-  | { kind: 'bridgeOwn'; cells: Point[] }
   | { kind: 'ownEdge'; edges: [Point, Point][]; nearCore: boolean }
   | { kind: 'homeRow' }
   | { kind: 'noCorner' };
@@ -629,8 +661,6 @@ export function explainInvalid(
 ): InvalidReason | null {
   const cells = shape.map(c => ({ x: c.x + origin.x, y: c.y + origin.y, bridge: c.bridge }));
   if (cells.some(c => !inBounds(c.x, c.y, board.length) || board[c.y][c.x] === VOID)) return { kind: 'offboard' };
-  const bridgeOwn = cells.filter(c => c.bridge && board[c.y][c.x] === player);
-  if (bridgeOwn.length) return { kind: 'bridgeOwn', cells: bridgeOwn };
   const taken = cells.filter(c => (c.bridge ? board[c.y][c.x] === ROCK : board[c.y][c.x] !== null));
   if (taken.length) {
     return {
@@ -641,14 +671,10 @@ export function explainInvalid(
       ice: taken.every(c => board[c.y][c.x] === ICE),
     };
   }
+  const hops = hoppedSquares(shape, origin, board);
   const edges: [Point, Point][] = [];
   for (const c of cells) {
-    for (const [dx, dy] of ORTHO) {
-      const n = { x: c.x + dx, y: c.y + dy };
-      if (inBounds(n.x, n.y, board.length) && board[n.y][n.x] === player && !(isInCore(c.x, c.y, board.length) && isInCore(n.x, n.y, board.length))) {
-        edges.push([{ x: c.x, y: c.y }, n]);
-      }
-    }
+    for (const n of ownEdgesAt(c.x, c.y, player, board, hops)) edges.push([{ x: c.x, y: c.y }, n]);
   }
   if (edges.length) {
     return { kind: 'ownEdge', edges, nearCore: edges.some(([a, b]) => isInCore(a.x, a.y, board.length) || isInCore(b.x, b.y, board.length)) };

@@ -33,11 +33,11 @@ describe('boosters', () => {
   it('creates legal bonus pieces that work cleanly with post-game review', () => {
     const pocket = makePocketPiece();
     const bridge = makeBridgePiece();
-    let s = createInitialState(null, 1, [{ x: 2, y: 12 }]);
+    let s = createInitialState(null, 1, [], { water: [{ x: 2, y: 12 }] });
     s = { ...s, player1Pieces: [pocket, ...s.player1Pieces, bridge] };
     expect(isValidMove(pocket.shape, { x: 0, y: 13 }, 1, s.board, true)).toBe(true);
     s = applyMove(s, pocket, { x: 0, y: 13 });
-    // Bridge connects diagonally to (0, 13) and hops over the rock at (2, 12)
+    // Bridge connects diagonally to (0, 13) and hops over the water at (2, 12)
     expect(isValidMove(bridge.shape, { x: 1, y: 12 }, 1, s.board, false)).toBe(true);
     expect(startingHand(s, 1).some(p => p.id === 'boost-1')).toBe(true);
     expect(replay(s).at(-1)!.scores).toEqual(s.scores);

@@ -53,6 +53,7 @@ export function replay(state: GameState): ReplayStep[] {
     const scores = { 1: b[1].total, 2: b[2].total };
     const p = piece.playerId, o = opponentOf(p);
     const core = piece.shape.filter(c => {
+      if (c.hopped) return false;
       const x = c.x + piece.origin.x, y = c.y + piece.origin.y;
       return isInCore(x, y, board.length) && board[y][x] === p;
     }).length;

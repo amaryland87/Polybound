@@ -1021,7 +1021,7 @@ const Board: React.FC<BoardProps> = ({
         {/* What's wrong with the preview */}
         {invalid && previewCells.length > 0 && (
           <g pointerEvents="none">
-            {(invalid.kind === 'occupied' || invalid.kind === 'bridgeOwn') && invalid.cells.map(({ x, y }) => (
+            {invalid.kind === 'occupied' && invalid.cells.map(({ x, y }) => (
               <g key={`x-${x}-${y}`} stroke="#ff5a6e" strokeWidth={4} strokeLinecap="round">
                 <line x1={x * C + 12} y1={y * C + 12} x2={x * C + C - 12} y2={y * C + C - 12} />
                 <line x1={x * C + C - 12} y1={y * C + 12} x2={x * C + 12} y2={y * C + C - 12} />

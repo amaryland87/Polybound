@@ -79,7 +79,6 @@ function invalidText(r: InvalidReason): string {
           : r.rock
             ? 'Blocked by a rock'
             : 'Squares are occupied';
-    case 'bridgeOwn': return "Bridges can't hop your squares";
     case 'ownEdge': return r.nearCore ? 'Edges can only touch inside the Core' : "Can't share an edge with your piece";
     case 'homeRow': return 'First piece must touch your home row';
     case 'noCorner': return 'Must touch your pieces corner to corner';

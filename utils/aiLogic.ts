@@ -1,6 +1,6 @@
 import { Player, Piece, PlacedPiece, Point, ICE } from '../types';
 import {
-  Board, Move, findAllValidMoves, getAnchors, isInCore, checkSurroundings, opponentOf, hasPlaced, inBounds,
+  Board, Move, findAllValidMoves, getAnchors, isInCore, checkSurroundings, opponentOf, hasPlaced, inBounds, placedShape,
 } from './gameLogic';
 
 export type AIDifficulty = 'Easy' | 'Medium' | 'Hard';
@@ -50,9 +50,9 @@ function simulate(board: Board, move: Move, player: Player): Board {
   return next;
 }
 
-const simulateHistory = (history: PlacedPiece[], move: Move, player: Player): PlacedPiece[] => [
+const simulateHistory = (history: PlacedPiece[], move: Move, player: Player, board: Board): PlacedPiece[] => [
   ...history,
-  { id: move.piece.id, playerId: player, origin: move.origin, shape: move.piece.shape, instanceId: `sim-${move.piece.id}` },
+  { id: move.piece.id, playerId: player, origin: move.origin, shape: placedShape(move.piece.shape, move.origin, board), instanceId: `sim-${move.piece.id}` },
 ];
 
 interface Gain {
@@ -76,7 +76,7 @@ function immediateGain(
   const gemBonus = gemSet && gemSet.size
     ? cells.filter(p => board[p.y][p.x] === null && gemSet.has(`${p.x},${p.y}`)).length * 2
     : 0;
-  const newHistory = simulateHistory(history, move, player);
+  const newHistory = simulateHistory(history, move, player, board);
   const before = beforeSurrounded ?? new Set(checkSurroundings(board, history));
   let surrounds = 0;
   for (const id of checkSurroundings(after, newHistory)) {
@@ -132,7 +132,7 @@ function evaluate(
   score += (n - centerDist) * ai.center;
 
   if (ai.mobility || ai.block) {
-    const newHistory = simulateHistory(history, move, player);
+    const newHistory = simulateHistory(history, move, player, board);
     const myAnchors = getAnchors(player, after, newHistory).length;
     const oppAnchors = hasPlaced(history, opponent) ? getAnchors(opponent, after, newHistory).length : oppAnchorsBefore;
     score += (myAnchors - myAnchorsBefore) * ai.mobility;
@@ -186,7 +186,7 @@ export function getAIMove(
     const candidates = scored.slice(0, ai.lookahead);
     for (const c of candidates) {
       const after = simulate(board, c, player);
-      c.score -= bestImmediateGain(after, simulateHistory(history, c, player), opponent, opponentPieces).points * 10;
+      c.score -= bestImmediateGain(after, simulateHistory(history, c, player, board), opponent, opponentPieces).points * 10;
     }
     candidates.sort((a, b) => b.score - a.score);
     return candidates[0];

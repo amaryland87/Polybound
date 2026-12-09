@@ -54,7 +54,7 @@ export const LESSONS: Lesson[] = [
   },
   {
     title: 'Bridge pieces',
-    goal: "Cobalt has walled you in. Use the bridge piece: its dashed squares can hop over enemy squares. Get across the blue wall.",
+    goal: "Cobalt has walled you in. Use the bridge piece: its dashed squares can hop over any piece, even your own. Get across the blue wall.",
     success: "The hopped square still belongs to Cobalt, but you're through to the other side.",
     hand: ['B-1'],
     setup: [

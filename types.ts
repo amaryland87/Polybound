@@ -14,9 +14,11 @@ export interface Point {
   y: number;
 }
 
-// A square of a piece. Bridge squares may pass over opponent squares.
+// A square of a piece. Bridge squares may pass over any piece, water or ice.
 export interface Cell extends Point {
   bridge?: boolean;
+  // Set on a placed piece's bridge square that hopped an occupied square, so it never claimed it
+  hopped?: boolean;
 }
 
 export interface Piece {
