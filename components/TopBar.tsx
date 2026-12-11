@@ -8,7 +8,7 @@ import { LivesSnapshot, formatLifeTimer } from '../utils/lives';
 //  pills: each item floats on its own pill, in the tab bar's colors
 //  bar:   one full-width bar that mirrors the bottom one
 export type TopBarStyle = 'pills' | 'bar';
-export const TOP_BAR_STYLE: TopBarStyle = 'bar';
+export const TOP_BAR_STYLE: TopBarStyle = 'pills';
 
 // ---- Icons, in the tab bar's style: ink outline, flat fill, light band on top ----
 
