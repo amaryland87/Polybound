@@ -79,7 +79,7 @@ const SettingsModal: React.FC<{
             Booster Shop <span className="text-white/75 font-sans font-bold text-[12px]" style={{ textShadow: 'none' }}>· extra boosters & packs</span>
           </button>
         )}
-        <button onClick={onLocker} className={linkBtn}>Locker <span className="text-white/75 font-sans font-bold text-[12px]" style={{ textShadow: 'none' }}>· board themes and piece skins</span></button>
+        <button onClick={onLocker} className={linkBtn}>Style <span className="text-white/75 font-sans font-bold text-[12px]" style={{ textShadow: 'none' }}>· board themes and piece skins</span></button>
         <button onClick={onTutorial} className={linkBtn}>Replay the tutorial</button>
         <button onClick={onRules} className={linkBtn}>How to play</button>
       </div>
