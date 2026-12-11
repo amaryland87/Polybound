@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addFriendScores, myWeek, parseShared, weekLine, weekStart, weeklyBoard } from '../utils/weekly';
+import { addFriendScores, dailyShareText, dailyStatus, myWeek, parseShared, weekLine, weekStart, weeklyBoard } from '../utils/weekly';
 import { challengeNumber } from '../utils/daily';
 import { Progress } from '../utils/storage';
 
@@ -49,5 +49,37 @@ describe('achievements', () => {
     const boxer = ACHIEVEMENTS.find(a => a.id === 'enclose-10')!;
     expect(boxer.value({ ...p, enclosures: 6 })).toBe(6);
     expect(achievedIds({ ...p, wins: 1, enclosures: 12 })).toEqual(['first-win', 'enclose-10']);
+  });
+
+  it('gives three tries a day, and a win ends the day', () => {
+    expect(dailyStatus(undefined)).toMatchObject({ used: 0, left: 3, done: false });
+    expect(dailyStatus({ tries: 2, best: 20, won: false })).toMatchObject({ left: 1, done: false });
+    expect(dailyStatus({ tries: 3, best: 20, won: false })).toMatchObject({ left: 0, done: true });
+    expect(dailyStatus({ tries: 1, best: 40, won: true })).toMatchObject({ left: 0, done: true, won: true });
+  });
+
+  it('shares every try and reads the best one back', () => {
+    const n = challengeNumber('2026-12-03');
+    const p = progress({
+      '2026-12-01': { tries: 1, best: 30, won: true },
+      '2026-12-03': { tries: 2, best: 41, won: true, results: ['L28-33', 'W41-30'], moves: '🟥🟨💥' },
+    });
+    p.dailyWins = ['2026-12-01', '2026-12-03'];
+    const text = dailyShareText(p, '2026-12-03', 'vs Pip', 'https://example.com');
+    expect(text).toBe(
+      `Polybound Daily #${n} 2/3 🔥1\nvs Pip ❌28–33 ✅41–30\n🟥🟨💥\nThis week: ⬜ ✅30 ⬜ ✅41 = 71\nhttps://example.com`,
+    );
+    expect(parseShared(text)).toEqual({ [n - 2]: 30, [n]: 41 });
+    const out = progress({ '2026-12-03': { tries: 3, best: 25, won: false, results: ['L20-30', 'L25-31', 'D22-22'] } });
+    expect(dailyShareText(out, '2026-12-03', 'vs Pip', 'u').split('\n').slice(0, 2))
+      .toEqual([`Polybound Daily #${n} X/3 🔥0`, 'vs Pip ❌20–30 ❌25–31 🤝22–22']);
+  });
+
+  it('shares a Daily Puzzle as one mark per try', () => {
+    const n = challengeNumber('2026-12-03');
+    const p = progress({ '2026-12-03': { tries: 2, best: 12, won: true, results: ['L', 'W'] } });
+    p.dailyWins = ['2026-12-03'];
+    expect(dailyShareText(p, '2026-12-03', 'Puzzle: Corner trap', 'u').split('\n').slice(0, 2))
+      .toEqual([`Polybound Daily #${n} 2/3 🔥1`, 'Puzzle: Corner trap ❌✅']);
   });
 });

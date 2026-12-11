@@ -21,6 +21,7 @@ export interface SummaryProps {
   primary: { label: string; onClick: () => void; disabled?: boolean } | null;
   secondary: { label: string; onClick: () => void } | null;
   share: (() => string) | null; // daily share text
+  note?: string | null;         // daily tries left, under the score
   onWeekly?: () => void;        // open the daily week's leaderboard
   levelStars?: number | null;   // stars earned on a level (null outside levels)
   boosterReward?: string | null; // boosters awarded from this game
@@ -216,7 +217,12 @@ const Summary: React.FC<SummaryProps> = props => {
         {props.record && (
           <p className="relative z-10 text-[11px] text-white/80 font-extrabold mt-1.5 mb-1.5">{props.record}</p>
         )}
-        <div className={`relative z-10 flex flex-col gap-2 ${props.record ? '' : 'mt-2.5'}`}>
+        {props.note && (
+          <p className="relative z-10 inline-block px-3 py-0.5 mb-1.5 rounded-full bg-gradient-to-b from-[#ffc062] to-[#ff7416] text-[12px] font-extrabold text-white shadow-[0_2px_0_rgba(0,0,0,0.22)]">
+            {props.note}
+          </p>
+        )}
+        <div className={`relative z-10 flex flex-col gap-2 ${props.record || props.note ? '' : 'mt-2.5'}`}>
           {props.primary && (
             <button onClick={props.primary.onClick} disabled={props.primary.disabled}
               className="btn3d btn-green shine px-6 py-2.5 rounded-2xl font-display text-xl">
@@ -224,7 +230,7 @@ const Summary: React.FC<SummaryProps> = props => {
             </button>
           )}
           {props.share && (
-            <button onClick={share} className="btn3d btn-orange px-6 py-2 rounded-2xl font-display text-base">
+            <button onClick={share} className={`btn3d btn-orange px-6 rounded-2xl font-display ${props.primary ? 'py-2 text-base' : 'shine py-2.5 text-xl'}`}>
               {copied ? 'COPIED!' : 'SHARE RESULT'}
             </button>
           )}
