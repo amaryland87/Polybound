@@ -233,10 +233,11 @@ export const WORLD_LANDMARKS: LandmarkSlot[][] = [
     { side: 'left', topPct: 50, offset: 4, render: pal => <Landmark3D src="./landmarks/lily-pool.png" w={120} pal={pal} hero /> },
     { side: 'left', topPct: 68, offset: 10, render: pal => <Landmark3D src="./landmarks/carved-totem.png" w={82} pal={pal} sink={24} /> },
   ],
-  // 2: Peach Peaks (Coral Peaks, Sunset Lantern)
+  // 2: Peach Peaks (Coral Peaks, Sunset Lantern, Cliff Shrine)
   [
     { side: 'right', topPct: 15, offset: 4, render: pal => <Landmark3D src="./landmarks/coral-peaks.png" w={142} pal={pal} hero /> },
-    { side: 'left', topPct: 58, offset: 10, render: pal => <Landmark3D src="./landmarks/sunset-lantern.png" w={98} pal={pal} hero /> },
+    { side: 'left', topPct: 50, offset: 8, render: pal => <Landmark3D src="./landmarks/sunset-lantern.png" w={98} pal={pal} hero /> },
+    { side: 'left', topPct: 68, offset: 6, render: pal => <Landmark3D src="./landmarks/cliff-shrine.png" w={108} pal={pal} sink={24} /> },
   ],
   // 3: Bubblegum Bay (Reef Lighthouse, Poly Sailboat, Pearl Shell)
   [
@@ -244,15 +245,16 @@ export const WORLD_LANDMARKS: LandmarkSlot[][] = [
     { side: 'left', topPct: 49, offset: 6, render: pal => <Landmark3D src="./landmarks/poly-sailboat.png" w={110} pal={pal} float /> },
     { side: 'left', topPct: 68, offset: 6, render: pal => <Landmark3D src="./landmarks/pearl-shell.png" w={116} pal={pal} hero /> },
   ],
-  // 4: Grape Grove (Solo ancient Crystal Tree + organic 3-tree Crystal Grove cluster)
+  // 4: Grape Grove (Crystal Tree, Star Lantern Arch, Amethyst Cluster)
   [
     { side: 'right', topPct: 15, offset: 4, render: pal => <Landmark3D src="./landmarks/crystal-tree.png" w={138} pal={pal} hero /> },
-    { side: 'left', topPct: 57, offset: 2, render: pal => <CrystalGrove3D pal={pal} /> },
+    { side: 'left', topPct: 50, offset: 4, render: pal => <Landmark3D src="./landmarks/star-lantern-arch.png" w={122} pal={pal} hero sink={30} /> },
+    { side: 'left', topPct: 69, offset: 8, render: pal => <Landmark3D src="./landmarks/amethyst-cluster.png" w={106} pal={pal} /> },
   ],
-  // 5: Mint Mesa (Canyon Arch)
+  // 5: Mint Mesa (Canyon Arch, Sundial Obelisk)
   [
     { side: 'right', topPct: 15, offset: 4, render: pal => <Landmark3D src="./landmarks/canyon-arch.png" w={142} pal={pal} hero /> },
-    { side: 'left', topPct: 59, offset: 6, render: pal => <Landmark3D src="./landmarks/canyon-arch.png" w={124} pal={pal} flip hero /> },
+    { side: 'left', topPct: 58, offset: 8, render: pal => <Landmark3D src="./landmarks/sundial-obelisk.png" w={104} pal={pal} hero /> },
   ],
   // 6: Berry Bluffs (Chime Gazebo)
   [
