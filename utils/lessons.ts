@@ -1,8 +1,8 @@
 // Guided practice puzzles. Each lesson sets up a board and gives Crimson a small hand;
 // the player keeps moving (Cobalt never replies) until the goal is met.
-import { GameState, PlacedPiece, Player, Piece, Point } from '../types';
+import { Cell, GameState, PlacedPiece, Player, Piece, Point } from '../types';
 import { PIECES_TEMPLATE } from '../constants';
-import { applyMove, checkSurroundings, createInitialState, calculateScores } from './gameLogic';
+import { applyMove, checkSurroundings, createInitialState, calculateScores, normalizeShape } from './gameLogic';
 
 export interface Lesson {
   title: string;
@@ -12,7 +12,41 @@ export interface Lesson {
   // Pre-placed pieces; `bridge` lists which of the cells are that piece's bridge squares
   setup: { player: Player; cells: [number, number][]; bridge?: [number, number][] }[];
   isComplete: (state: GameState) => boolean;
+  guide?: LessonGuide;
 }
+
+// Visual help for a lesson: a shadow on the board showing where a piece could go
+export interface LessonGuide {
+  // Piece id -> the squares of a suggested spot for it, in the orientation it should be turned to
+  targets: Record<string, [number, number][]>;
+  // Only the shadow spot counts, so the player has to turn the piece to match it
+  strict?: boolean;
+  // Step-by-step arrows: pick a piece, turn it, drop it on the shadow, confirm
+  coach?: boolean;
+}
+
+export const targetCells = (guide: LessonGuide | undefined, pieceId: string | undefined): Point[] | null => {
+  const t = guide && pieceId ? guide.targets[pieceId] : undefined;
+  return t ? t.map(([x, y]) => ({ x, y })) : null;
+};
+
+const shapeSig = (cells: Point[]) => normalizeShape(cells as Cell[]).map(c => `${c.x},${c.y}`).join('|');
+
+// True when the piece is turned the same way as the shadow
+export const matchesTarget = (shape: Cell[], target: Point[]) => shapeSig(shape) === shapeSig(target);
+
+// Top-left corner of the shadow, which is where a matching shape's origin goes
+export const targetOrigin = (target: Point[]): Point => ({
+  x: Math.min(...target.map(c => c.x)),
+  y: Math.min(...target.map(c => c.y)),
+});
+
+// True when the piece sits exactly on the shadow
+export const onTarget = (shape: Cell[], origin: Point, target: Point[]) => {
+  if (shape.length !== target.length) return false;
+  const want = new Set(target.map(c => `${c.x},${c.y}`));
+  return shape.every(c => want.has(`${c.x + origin.x},${c.y + origin.y}`));
+};
 
 const crimsonPieces = (s: GameState) => s.placedHistory.filter(p => p.playerId === 1).length;
 
@@ -21,12 +55,21 @@ const line = (x: number, y: number, len: number, vertical: boolean): [number, nu
 
 export const LESSONS: Lesson[] = [
   {
-    title: 'Your first piece',
-    goal: 'You are Crimson. Place any piece so it touches your home row, the glowing strip along the bottom edge.',
-    success: 'Every game starts this way. Cobalt does the same from the top row.',
-    hand: ['5-1', '4-4', '5-5'],
+    title: 'Pick, turn, place',
+    goal: 'You are Crimson. Your first piece must touch your home row, the glowing strip along the bottom. Pick a piece, turn it to match its shadow, then drop it on the shadow.',
+    success: 'Every game starts this way: one piece on your home row. Cobalt does the same from the top row. You can turn any piece by tapping it or the Rotate button, and mirror it with Flip.',
+    hand: ['5-1', '4-2', '3-2'],
     setup: [],
     isComplete: s => crimsonPieces(s) >= 1,
+    guide: {
+      strict: true,
+      coach: true,
+      targets: {
+        '5-1': line(11, 9, 5, true),
+        '4-2': [[7, 11], [7, 12], [7, 13], [6, 13]],
+        '3-2': [[3, 12], [3, 13], [2, 13]],
+      },
+    },
   },
   {
     title: 'Corner to corner',
@@ -38,6 +81,13 @@ export const LESSONS: Lesson[] = [
       { player: 2, cells: line(8, 0, 4, false) },
     ],
     isComplete: s => crimsonPieces(s) >= 2,
+    guide: {
+      targets: {
+        '4-2': [[8, 11], [8, 12], [9, 12], [10, 12]],
+        '4-4': [[8, 11], [9, 11], [8, 12], [9, 12]],
+        '3-2': [[9, 11], [8, 12], [9, 12]],
+      },
+    },
   },
   {
     title: 'The Core',
@@ -51,6 +101,12 @@ export const LESSONS: Lesson[] = [
       { player: 2, cells: line(10, 0, 5, true) },
     ],
     isComplete: s => s.breakdown[1].core >= 7,
+    guide: {
+      targets: {
+        '4-1': line(5, 6, 4, false),
+        '3-1': line(5, 6, 3, false),
+      },
+    },
   },
   {
     title: 'Bridge pieces',
@@ -65,6 +121,7 @@ export const LESSONS: Lesson[] = [
     ],
     isComplete: s => s.placedHistory.some(p => p.playerId === 1 && p.shape.some(c =>
       c.bridge && s.board[c.y + p.origin.y][c.x + p.origin.x] === 2)),
+    guide: { targets: { 'B-1': line(8, 8, 4, true) } },
   },
   {
     title: 'Bridge squares never connect',
@@ -76,6 +133,13 @@ export const LESSONS: Lesson[] = [
       { player: 2, cells: line(4, 0, 5, false) },
     ],
     isComplete: s => crimsonPieces(s) >= 2,
+    guide: {
+      targets: {
+        '1-1': [[8, 10]],
+        '2-1': line(8, 10, 2, false),
+        '3-1': line(8, 10, 3, false),
+      },
+    },
   },
   {
     title: 'Enclosing',
@@ -90,6 +154,7 @@ export const LESSONS: Lesson[] = [
       { player: 1, cells: [[9, 12], [9, 13]] },
     ],
     isComplete: s => s.breakdown[1].surround >= 2,
+    guide: { targets: { '3-2': [[12, 0], [12, 1], [13, 1]] } },
   },
 ];
 

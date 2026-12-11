@@ -22,7 +22,8 @@ import { themeById, skinById } from './utils/cosmetics';
 import { publicUrl, onAppStateChange } from './utils/native';
 import { kvGet, kvSet } from './utils/kv';
 import { replay } from './utils/review';
-import { LESSONS, Lesson, lessonState, applyLessonMove } from './utils/lessons';
+import { LESSONS, Lesson, lessonState, applyLessonMove, targetCells, matchesTarget, targetOrigin, onTarget } from './utils/lessons';
+import CoachPointer from './components/CoachPointer';
 import { PUZZLES, puzzleMovesMade } from './utils/puzzles';
 import HintShop from './components/HintShop';
 import { hintBalance, spendHint, addHints } from './utils/hints';
@@ -117,12 +118,13 @@ const TILE: Record<string, [string, string, string]> = {
 const MiniBtn: React.FC<{
   onClick: () => void; icon?: React.ReactNode; emoji?: string; image?: string; label: string; color?: keyof typeof TILE; gradient?: readonly string[]; disabled?: boolean;
   showLabel?: boolean; title?: string; ariaLabel?: string; badge?: React.ReactNode; badgeDone?: boolean; pressed?: boolean; pulse?: boolean;
-}> = ({ onClick, icon, emoji, image, label, color = 'blue', gradient, disabled, showLabel, title, ariaLabel, badge, badgeDone, pressed, pulse }) => {
+  coach?: string; // lets the lesson coach point at this button
+}> = ({ onClick, icon, emoji, image, label, color = 'blue', gradient, disabled, showLabel, title, ariaLabel, badge, badgeDone, pressed, pulse, coach }) => {
   const [top, bottom, edge] = gradient ?? TILE[color];
   const dark = !gradient && color === 'white';
   return (
     <button onClick={onClick} disabled={disabled} title={title ?? label} aria-label={ariaLabel ?? label} aria-pressed={pressed}
-      className="group relative shrink-0 disabled:opacity-40">
+      data-coach={coach} className="group relative shrink-0 disabled:opacity-40">
       <span className={`relative h-[34px] min-w-[36px] ${showLabel ? (image ? 'pl-1.5 pr-2.5' : 'px-2.5') : image ? 'px-0.5' : 'px-1.5'} rounded-[12px] flex items-center justify-center gap-1 transition-transform group-active:translate-y-[2px] ${pressed ? 'ring-2 ring-[#3b2fae]' : ''} ${pulse ? 'confirm-ready' : ''}`}
         style={{ background: `linear-gradient(180deg, ${top}, ${bottom})`, boxShadow: `0 3px 0 ${edge}, inset 0 1.5px 0 rgba(255,255,255,0.55)`, color: dark ? '#3b2fae' : 'white' }}>
         <span className="shrink-0 flex" aria-hidden>
@@ -360,10 +362,21 @@ const App: React.FC = () => {
 
   // Centre the piece on the staged square (or the pointer) and keep it inside the board
   const pivot = placement ?? hoverCell;
-  const previewOrigin = useMemo<Point | null>(
-    () => (selectedPiece && pivot ? originAround(selectedPiece.shape, pivot, gameState.board.length) : null),
-    [selectedPiece, pivot, gameState.board.length]
-  );
+  // Lesson shadow: where the held piece is meant to go, and whether it's turned to match
+  const guide = lesson !== null && !lessonDone ? trackList[lesson].guide : undefined;
+  const guideTarget = useMemo(() => targetCells(guide, selectedPiece?.id), [guide, selectedPiece?.id]);
+  const guideMatch = !!(guideTarget && selectedPiece && matchesTarget(selectedPiece.shape, guideTarget));
+  const previewOrigin = useMemo<Point | null>(() => {
+    if (!selectedPiece || !pivot) return null;
+    const origin = originAround(selectedPiece.shape, pivot, gameState.board.length);
+    // In a strict lesson a matching piece held next to its shadow snaps onto it
+    if (guide?.strict && guideTarget && guideMatch) {
+      const t = targetOrigin(guideTarget);
+      if (Math.abs(origin.x - t.x) <= 1 && Math.abs(origin.y - t.y) <= 1) return t;
+    }
+    return origin;
+  }, [selectedPiece, pivot, gameState.board.length, guide, guideTarget, guideMatch]);
+  const guideOn = !!(guideTarget && selectedPiece && previewOrigin && onTarget(selectedPiece.shape, previewOrigin, guideTarget));
 
   const bridged = useMemo(() => bridgedSquares(gameState.placedHistory, gameState.board), [gameState.placedHistory, gameState.board]);
 
@@ -383,15 +396,52 @@ const App: React.FC = () => {
   const movesLeft = humanCanAct && !inLesson && !isFirstMove && turnAnalysis ? turnAnalysis.movesLeft : null;
   const playable = turnAnalysis ? turnAnalysis.playableIds : null;
 
-  const currentMoveIsValid = !!(selectedPiece && previewOrigin && humanCanAct &&
+  const fitsBoard = !!(selectedPiece && previewOrigin && humanCanAct &&
     isValidMove(selectedPiece.shape, previewOrigin, gameState.currentPlayer, gameState.board, isFirstMove, bridged));
+  // A strict lesson only takes the shadow spot
+  const offShadow = fitsBoard && !!guide?.strict && !guideOn;
+  const currentMoveIsValid = fitsBoard && !offShadow;
 
 
   // Why the preview doesn't fit, or what it would score if it does
   const invalidReason = useMemo(() => {
-    if (!selectedPiece || !previewOrigin || !humanCanAct || currentMoveIsValid) return null;
+    if (!selectedPiece || !previewOrigin || !humanCanAct || currentMoveIsValid || offShadow) return null;
     return explainInvalid(selectedPiece.shape, previewOrigin, gameState.currentPlayer, gameState.board, isFirstMove, bridged);
-  }, [selectedPiece, previewOrigin, humanCanAct, currentMoveIsValid, gameState.currentPlayer, gameState.board, isFirstMove, bridged]);
+  }, [selectedPiece, previewOrigin, humanCanAct, currentMoveIsValid, offShadow, gameState.currentPlayer, gameState.board, isFirstMove, bridged]);
+  // Lesson coaching: which step of pick, turn, drop and confirm the player is on
+  const coachStep: 'pick' | 'turn' | 'place' | 'confirm' | null = !guide || !humanCanAct ? null
+    : !selectedPiece ? (guide.coach ? 'pick' : null)
+    : !guideTarget ? null
+    : !guideMatch ? 'turn'
+    : guideOn && placement && currentMoveIsValid ? 'confirm'
+    : 'place';
+  const suggestedId = guide?.coach ? gameState.player1Pieces.find(p => guide.targets[p.id])?.id : undefined;
+  const coachText = {
+    pick: 'Pick a piece',
+    turn: 'Turn it to match the shadow',
+    place: offShadow ? 'Line it up with the shadow' : 'Drop it on the shadow',
+    confirm: 'Perfect fit! Tap Confirm',
+  };
+  // What each step means, shown in the lesson panel while coaching
+  const coachDetail = {
+    pick: 'Your first piece must touch your home row, the glowing strip at the bottom. The shadow shows where one can go. Tap a piece below to pick it up.',
+    turn: "It's turned the wrong way for its shadow. Tap Rotate to turn it a quarter turn, or just tap the piece again. Flip mirrors it.",
+    place: offShadow ? 'Close! Slide it so it covers the shadow exactly.' : 'Now drag the piece onto the shadow, or simply tap the shadow.',
+    confirm: "Perfect fit! Tap Confirm to lock it in. Changed your mind? Drag it somewhere else, or tap ✕ to put it back.",
+  };
+  const guideStatus = coachStep && (guide?.coach || coachStep === 'turn') ? coachText[coachStep] : null;
+  // The shadow, once a piece is in hand (or, while coaching, the suggested piece's before that)
+  const shadowCells = !guide || !humanCanAct ? null
+    : selectedPiece ? (placement && guideOn ? null : guideTarget)
+    : targetCells(guide, suggestedId);
+  const shadowLabel = coachStep === 'pick' ? 'GOES HERE' : coachStep === 'turn' ? 'TURN TO FIT' : guide?.coach ? 'DROP HERE' : 'TRY HERE';
+  const shadowKey = shadowCells?.map(c => `${c.x},${c.y}`).join('|') ?? '';
+  // Stable between renders so the memoised board doesn't redraw for nothing
+  const boardGuide = useMemo(
+    () => (shadowKey ? { cells: shadowKey.split('|').map(k => { const [x, y] = k.split(',').map(Number); return { x, y }; }), label: shadowLabel } : null),
+    [shadowKey, shadowLabel]
+  );
+
   const previewGain = useMemo(
     () => (currentMoveIsValid && selectedPiece && previewOrigin ? moveGain(gameState, selectedPiece, previewOrigin) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1721,6 +1771,8 @@ const App: React.FC = () => {
     ? 'Game over'
     : inLesson && lessonDone
       ? 'Lesson complete'
+      : guideStatus
+        ? guideStatus
       : isAITurn || headStartBusy
         ? !aiTipSeen
           ? `${playerName(2)} is thinking… (browse pieces while you wait)`
@@ -1853,9 +1905,36 @@ const App: React.FC = () => {
               </span>
             )}
           </div>
-          <p className="text-[13px] shorter:text-xs text-[#2b2272] font-bold leading-snug">
-            {lessonDone ? currentLesson.success : puzzleFailed ? "That didn't reach the goal. Reset and try another line." : currentLesson.goal}
+          <p className={`text-[13px] shorter:text-xs text-[#2b2272] font-bold leading-snug ${currentLesson.guide?.coach && !lessonDone ? 'min-h-[3lh]' : ''}`}>
+            {lessonDone ? currentLesson.success : puzzleFailed ? "That didn't reach the goal. Reset and try another line."
+              : currentLesson.guide?.coach && coachStep ? coachDetail[coachStep] : currentLesson.goal}
           </p>
+          {currentLesson.guide?.coach && !lessonDone && (() => {
+            // Pick, turn, drop, confirm: the four steps of every move, with the current one lit up
+            const order = ['pick', 'turn', 'place', 'confirm'] as const;
+            const at = coachStep ? order.indexOf(coachStep) : 0;
+            const steps: { label: string; icon: React.ReactNode }[] = [
+              { label: 'Pick', icon: <><circle cx="10" cy="10" r="3.4" /><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" strokeWidth="1.8" opacity="0.75" /></> },
+              { label: 'Turn', icon: Icon.rotate },
+              { label: 'Drop', icon: <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 1.5v7.5M6.5 5.5 10 9l3.5-3.5" /><rect x="3" y="12" width="14" height="6" rx="1.5" strokeWidth="1.7" strokeDasharray="2.6 1.9" /></g> },
+              { label: 'Confirm', icon: Icon.check },
+            ];
+            return (
+              <ol className="mt-2 grid grid-cols-4 gap-1.5" aria-label="Steps for each move">
+                {steps.map((st, i) => {
+                  const done = i < at, now = i === at;
+                  return (
+                    <li key={st.label} aria-current={now ? 'step' : undefined}
+                      className={`flex items-center justify-center gap-1 h-[30px] rounded-xl font-display text-[12.5px] leading-none transition-all duration-300
+                        ${now ? 'text-white bg-gradient-to-b from-[#ffbe0b] to-[#f08a00] shadow-[0_3px_0_#b05f00] scale-[1.06] coach-step-now' : done ? 'text-white bg-gradient-to-b from-[#4fd65a] to-[#22a22e] shadow-[0_2px_0_#167a1f]' : 'text-[#7369c6] bg-[#e7e9ff]'}`}>
+                        <Svg className="h-[15px] w-[15px] shrink-0">{done ? Icon.check : st.icon}</Svg>
+                        <span>{st.label}</span>
+                      </li>
+                  );
+                })}
+              </ol>
+            );
+          })()}
           {puzzle && (lessonDone || puzzleFailed) && (
             <div className="flex gap-2 mt-2">
               <button onClick={() => { startLesson(lesson, 'puzzles'); if (daily.puzzle) setDailyKey(daily.key); }} className="btn3d btn-green flex-1 py-2.5 rounded-xl font-display text-base">
@@ -1896,7 +1975,8 @@ const App: React.FC = () => {
             opponentName={playerName(opponentOf(gameState.currentPlayer))}
             lastPlacement={gameState.lastPlacement}
             recent={recentMoves}
-            anchors={showHints ? anchors : null}
+            anchors={showHints && !guide?.coach ? anchors : null}
+            guide={boardGuide}
             threats={threats}
             effects={effects}
             shakeKey={shakeKey}
@@ -1960,10 +2040,10 @@ const App: React.FC = () => {
           gridBudget={trayBudget}
           headerActions={selectedPiece && humanCanAct ? (
             <div className="flex gap-1 shrink-0">
-              <MiniBtn color="blue" onClick={handleRotate} icon={Icon.rotate} label="Rotate" title="Rotate (R / right-click / tap the piece)" />
+              <MiniBtn color="blue" onClick={handleRotate} icon={Icon.rotate} label="Rotate" showLabel={coachStep === 'turn'} coach="rotate" title="Rotate (R / right-click / tap the piece)" />
               <MiniBtn color="blue" onClick={handleFlip} icon={Icon.flip} label="Flip" title="Flip (F)" />
               <MiniBtn color="white" onClick={deselect} icon={Icon.cancel} label="Put back" title="Put the piece back (Esc)" />
-              <MiniBtn color="green" onClick={confirmPlacement} disabled={!placement || !currentMoveIsValid} pulse={!!placement && currentMoveIsValid}
+              <MiniBtn color="green" onClick={confirmPlacement} disabled={!placement || !currentMoveIsValid} pulse={!!placement && currentMoveIsValid} coach="confirm"
                 icon={Icon.check} label={placement ? 'Confirm' : 'Place'} showLabel title="Confirm placement (Enter)" />
             </div>
           ) : inLesson ? (
@@ -2009,6 +2089,17 @@ const App: React.FC = () => {
         />
       </div>
       </div>
+
+      {guide?.coach && coachStep && !showPause && !showRules && (() => {
+        const pointer = coachStep === 'pick' && suggestedId
+          ? { target: `[data-piece-id="${suggestedId}"]`, text: 'Tap to pick it up' }
+          : coachStep === 'turn'
+            ? { target: '[data-coach="rotate"]', text: 'Tap to turn it', align: 'left' as const }
+            : coachStep === 'confirm'
+              ? { target: '[data-coach="confirm"]', text: 'Tap to place it' }
+              : null;
+        return pointer ? <CoachPointer key={coachStep} target={pointer.target} text={pointer.text} align={'align' in pointer ? pointer.align : 'center'} /> : null;
+      })()}
 
       {opponentLeft && !gameState.gameOver && (
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4 bg-[#1c1552]/70 backdrop-blur-sm fade-in">

@@ -48,6 +48,7 @@ interface BoardProps {
   smashMode?: boolean;
   onSmashRock?: (cell: Point) => void;
   gems?: Point[];
+  guide?: { cells: Point[]; label: string } | null; // lesson shadow: where a piece is meant to go
 }
 
 // How far above the finger a piece rides while it's dragged by touch, in CSS pixels
@@ -539,6 +540,7 @@ const Board: React.FC<BoardProps> = ({
   smashMode,
   onSmashRock,
   gems = [],
+  guide = null,
 }) => {
   // Active drag of the piece on the board. `fresh` means this press just set the piece down.
   const dragRef = useRef<{
@@ -969,6 +971,23 @@ const Board: React.FC<BoardProps> = ({
           </g>
         )}
 
+        {/* Lesson shadow: the outline of where the piece goes */}
+        {guide && (
+          <g pointerEvents="none">
+            <g fill="#08031f" fillOpacity={0.55}>
+              {guide.cells.map(({ x, y }) => (
+                <rect key={`gs-${x}-${y}`} x={x * C + G} y={y * C + G + 4} width={C - 2 * G} height={C - 2 * G} rx={R} />
+              ))}
+            </g>
+            <g className="coach-shadow">
+              {guide.cells.map(({ x, y }) => (
+                <rect key={`go-${x}-${y}`} x={x * C + G + 1} y={y * C + G + 1} width={C - 2 * G - 2} height={C - 2 * G - 2} rx={R}
+                  fill={colors.primary} fillOpacity={0.55} stroke="white" strokeWidth={3.5} strokeDasharray="7 4" className="preview-ants" />
+              ))}
+            </g>
+          </g>
+        )}
+
         {/* Placement preview */}
         {previewCells.length > 0 && (
           <g
@@ -1059,6 +1078,37 @@ const Board: React.FC<BoardProps> = ({
           </g>
         )}
         {gainPill}
+
+        {/* Lesson arrow: a bouncing arrow and label pointing at the shadow */}
+        {guide && guide.cells.length > 0 && (() => {
+          const ys = guide.cells.map(c => c.y);
+          const top = Math.min(...ys), bottom = Math.max(...ys);
+          // Point at the middle of the shadow's top row (or its bottom row when there's no room above)
+          const above = top >= 2;
+          const row = above ? top : bottom;
+          const rowXs = guide.cells.filter(c => c.y === row).map(c => c.x);
+          const cx = ((Math.min(...rowXs) + Math.max(...rowXs)) / 2) * C + C / 2;
+          const tipY = above ? top * C - 2 : (bottom + 1) * C + 2;
+          const dir = above ? 1 : -1; // 1: arrow points down
+          // Sized for a phone, where a 14×14 board shows each square at well under half its SVG size
+          const LEN = 58, SHAFT = 11, HEAD = 25, HEAD_LEN = 26, H = 44;
+          const w = 30 + guide.label.length * 16.5;
+          const lx = Math.max(4, Math.min(SIZE - w - 4, cx - w / 2));
+          const ly = above ? Math.max(-2, tipY - LEN - H - 4) : Math.min(SIZE - H + 2, tipY + LEN + 4);
+          const base = tipY - dir * LEN, neck = tipY - dir * HEAD_LEN;
+          const arrow = `M ${cx - SHAFT} ${base} H ${cx + SHAFT} V ${neck} H ${cx + HEAD} L ${cx} ${tipY} L ${cx - HEAD} ${neck} H ${cx - SHAFT} Z`;
+          return (
+            <g pointerEvents="none" className="coach-bob" aria-hidden>
+              <path d={arrow} fill="#ffbe0b" stroke="#1b1250" strokeWidth={4} strokeLinejoin="round" />
+              <path d={`M ${cx - 4} ${base + dir * 6} V ${neck - dir * 2}`} stroke="white" strokeWidth={4} strokeLinecap="round" opacity={0.65} />
+              <rect x={lx} y={ly + 5} width={w} height={H} rx={H / 2} fill="#c27a00" />
+              <rect x={lx} y={ly} width={w} height={H} rx={H / 2} fill="white" stroke="#1b1250" strokeWidth={3.5} />
+              <text x={lx + w / 2} y={ly + H / 2 + 10} textAnchor="middle" fontFamily="'Lilita One', sans-serif" fontSize={28} letterSpacing={0.8} fill="#3b2fae">
+                {guide.label}
+              </text>
+            </g>
+          );
+        })()}
 
         {/* Score effects */}
         {effects.map(effect => {
