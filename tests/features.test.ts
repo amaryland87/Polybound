@@ -254,7 +254,7 @@ describe('progress', () => {
   it('spends a daily try when the game starts, not when it ends', () => {
     startDailyTry('2026-12-04');
     startDailyTry('2026-12-04');
-    const rec = recordGame({ won: false, score: 30, enclosures: 0, core: 0, daily: '2026-12-04', opponentScore: 35, moves: '🟥' });
+    const rec = recordGame({ won: false, score: 30, enclosures: 0, core: 0, daily: '2026-12-04', dailyResult: 'L30-35', moves: '🟥' });
     expect(rec.progress.dailyTries['2026-12-04']).toEqual({ tries: 2, best: 30, won: false, results: ['L30-35'], moves: '🟥' });
   });
 

@@ -40,7 +40,7 @@ export function weekLine(days: DayResult[]): string {
 
 // ---- Tries and sharing ----
 
-// Three tries a day to win the Daily Mini. Winning ends the day too, so a score can't be ground up.
+// Three tries a day to win the daily, Mini or Puzzle. Winning ends the day too, so a score can't be ground up.
 export const DAILY_TRIES = 3;
 
 export interface DailyStatus {
@@ -62,22 +62,24 @@ const RESULT_MARK: Record<string, string> = { W: '✅', L: '❌', D: '🤝' };
 
 // The text a finished day is shared as, Wordle style:
 //   Polybound Daily #11 2/3 🔥3
-//   vs Pip ❌28–33 ✅41–30
+//   vs Pip ❌28–33 ✅41–30          (a Daily Puzzle: "Puzzle: Corner trap ❌✅")
 //   🟥🟨🟥💥🟨🟥
 //   This week: ✅30 ⬜ ❌22 ✅41 = 93
 //   https://…
-export function dailyShareText(progress: Progress, key: string, rivalName: string, url: string): string {
+// `label` is "vs Pip" for a Daily Mini or "Puzzle: Corner trap" for a Daily Puzzle
+export function dailyShareText(progress: Progress, key: string, label: string, url: string): string {
   const day = progress.dailyTries[key];
   const s = dailyStatus(day);
-  const tally = s.won ? `${s.results.length || s.used}/${DAILY_TRIES}` : `X/${DAILY_TRIES}`;
+  const tally = s.won ? `${s.used}/${DAILY_TRIES}` : `X/${DAILY_TRIES}`;
   const streak = currentStreak(progress.dailyWins, key);
   const games = s.results
-    .map(r => /^([WLD])(\d+)-(\d+)$/.exec(r))
+    .map(r => /^([WLD])(?:(\d+)-(\d+))?$/.exec(r))
     .filter((m): m is RegExpExecArray => !!m)
-    .map(m => `${RESULT_MARK[m[1]]}${m[2]}–${m[3]}`);
+    .map(m => `${RESULT_MARK[m[1]]}${m[2] ? `${m[2]}–${m[3]}` : ''}`);
+  const sep = games.some(g => /\d/.test(g)) ? ' ' : '';
   const lines = [
     `Polybound Daily #${challengeNumber(key)} ${tally} 🔥${streak}`,
-    `vs ${rivalName}${games.length ? ` ${games.join(' ')}` : ''}`,
+    `${label}${games.length ? ` ${games.join(sep)}` : ''}`,
     ...(day?.moves ? [day.moves] : []),
     weekLine(myWeek(progress, key)),
     url,

@@ -19,7 +19,7 @@ import {
 } from './utils/storage';
 import { dailyChallenge, dailyFirstPlayer, dateKey, currentStreak } from './utils/daily';
 import { themeById, skinById } from './utils/cosmetics';
-import { publicUrl, onAppStateChange } from './utils/native';
+import { publicUrl, onAppStateChange, shareOrCopy } from './utils/native';
 import { kvGet, kvSet } from './utils/kv';
 import { replay } from './utils/review';
 import { LESSONS, Lesson, lessonState, applyLessonMove, targetCells, matchesTarget, targetOrigin, onTarget } from './utils/lessons';
@@ -293,6 +293,7 @@ const App: React.FC = () => {
 
   const [gameState, setGameState] = useState<GameState>(() => createInitialState(null));
   const [undoStack, setUndoStack] = useState<GameState[]>([]);
+  const [puzzleCopied, setPuzzleCopied] = useState(false);
   const [selectedPiece, setSelectedPiece] = useState<Piece | null>(null);
   const [hoverCell, setHoverCell] = useState<Point | null>(null);
   // Pivot square of a piece set down on the board and awaiting confirmation
@@ -847,8 +848,7 @@ const App: React.FC = () => {
           ...(mode === 'Ladder' ? { ladder: ladderRung, levelStars: levelResult?.stars ?? 0 } : {}),
           ...(mode === 'Daily' && dailyKey ? {
             daily: dailyKey,
-            opponentScore: gameState.scores[localPlayer === 1 ? 2 : 1],
-            draw: w === 'Draw',
+            dailyResult: `${w === localPlayer ? 'W' : w === 'Draw' ? 'D' : 'L'}${gameState.scores[localPlayer]}-${gameState.scores[localPlayer === 1 ? 2 : 1]}`,
             moves: dailyMovesRow(gameState, localPlayer),
           } : {}),
         });
@@ -943,6 +943,7 @@ const App: React.FC = () => {
           enclosures: gameState.breakdown[1].surround / 2,
           core: gameState.breakdown[1].core,
           daily: dailyKey,
+          dailyResult: 'W',
         });
         latest = rec.progress;
         unlocked.push(...rec.achieved);
@@ -999,9 +1000,11 @@ const App: React.FC = () => {
 
   useEffect(() => {
     if (puzzleFailed) {
+      if (dailyKey) setProgress(recordDailyPuzzleLoss(dailyKey).progress);
       window.setTimeout(() => sfx.invalid(), 300);
       setAnnouncement('Out of moves. Try the puzzle again.');
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [puzzleFailed]);
 
   // A new turn clears board staging/resign state while preserving a piece pre-selected during AI turn
@@ -1549,7 +1552,37 @@ const App: React.FC = () => {
     }
   };
 
+  // Daily Puzzles share the Daily Mini's three tries: each start or reset after a move spends one
+  const recordDailyPuzzleLoss = (key: string) => recordGame({
+    won: false, score: gameState.scores[1], enclosures: gameState.breakdown[1].surround / 2,
+    core: gameState.breakdown[1].core, daily: key, dailyResult: 'L',
+  });
+  const dailyPuzzleUnderway = () => !!puzzle && !!dailyKey && !lessonDone && !puzzleFailed;
+  const startDailyPuzzle = () => {
+    const day = dailyChallenge();
+    if (!day.puzzle) return;
+    if (dailyStatus(loadProgress().dailyTries[day.key]).done) {
+      showToast('No puzzle tries left. New puzzle tomorrow!');
+      return;
+    }
+    setProgress(startDailyTry(day.key));
+    startLesson(Math.max(0, PUZZLES.findIndex(p => p.id === day.puzzle!.id)), 'puzzles');
+    setDailyKey(day.key);
+  };
+  const resetPuzzle = () => {
+    if (lesson === null) return;
+    // Nothing placed yet: start over on the same try
+    if (!puzzle || !dailyKey || puzzleMovesMade(gameState) === 0) {
+      startLesson(lesson, track);
+      return;
+    }
+    if (dailyPuzzleUnderway()) setProgress(recordDailyPuzzleLoss(dailyKey).progress);
+    startDailyPuzzle();
+  };
+
   const goToMenu = () => {
+    // Leaving a Daily Puzzle part way through loses that try
+    if (dailyPuzzleUnderway()) recordDailyPuzzleLoss(dailyKey!);
     gameIdRef.current += 1;
     setGameId(gameIdRef.current);
     setHeadStartBusy(false);
@@ -1653,9 +1686,7 @@ const App: React.FC = () => {
           onDaily={() => {
             sfx.tap();
             if (daily.puzzle) {
-              const idx = PUZZLES.findIndex(p => p.id === daily.puzzle!.id);
-              startLesson(Math.max(0, idx), 'puzzles');
-              setDailyKey(daily.key);
+              startDailyPuzzle();
             } else if (saved?.mode === 'Daily' && saved.daily === daily.key) {
               resumeGame();
             } else {
@@ -1746,10 +1777,18 @@ const App: React.FC = () => {
     : null;
   const dailyDay = mode === 'Daily' && dailyKey && outcome ? dailyStatus(outcome.progress.dailyTries[dailyKey]) : null;
   const shareDaily = mode === 'Daily' && dailyKey && gameState.gameOver && outcome ? () =>
-    dailyShareText(outcome.progress, dailyKey, dailyChallenge(dailyKey).rival.name, publicUrl()) : null;
+    dailyShareText(outcome.progress, dailyKey, `vs ${dailyChallenge(dailyKey).rival.name}`, publicUrl()) : null;
+  const shareDailyPuzzle = async () => {
+    if (!puzzle || !dailyKey) return;
+    const text = dailyShareText(loadProgress(), dailyKey, `Puzzle: ${puzzle.title}`, publicUrl());
+    if (await shareOrCopy({ text }) === 'copied') {
+      setPuzzleCopied(true);
+      setTimeout(() => setPuzzleCopied(false), 1800);
+    }
+  };
   const dailyNote = dailyDay
     ? dailyDay.won
-      ? `Daily done in ${dailyDay.results.length || dailyDay.used}/${DAILY_TRIES}. New board tomorrow!`
+      ? `Daily done in ${dailyDay.used}/${DAILY_TRIES}. New board tomorrow!`
       : dailyDay.left > 0
         ? `${dailyDay.left} ${dailyDay.left === 1 ? 'try' : 'tries'} left today`
         : 'Out of tries. New board tomorrow!'
@@ -1979,14 +2018,32 @@ const App: React.FC = () => {
               </ol>
             );
           })()}
-          {puzzle && (lessonDone || puzzleFailed) && (
-            <div className="flex gap-2 mt-2">
-              <button onClick={() => { startLesson(lesson, 'puzzles'); if (daily.puzzle) setDailyKey(daily.key); }} className="btn3d btn-green flex-1 py-2.5 rounded-xl font-display text-base">
-                {puzzleFailed ? 'TRY AGAIN' : 'PLAY AGAIN'}
-              </button>
-              <button onClick={() => { goToMenu(); setHomeTab('daily'); }} className="btn3d btn-indigo px-4 py-2.5 rounded-xl font-display text-base">BACK TO DAILY</button>
-            </div>
-          )}
+          {puzzle && (lessonDone || puzzleFailed) && (() => {
+            const st = dailyKey ? dailyStatus(progress.dailyTries[dailyKey]) : null;
+            return (
+              <>
+                {st && (
+                  <p className="text-[12px] font-extrabold text-[#6b5fb0] mt-1.5">
+                    {st.won ? `Solved in ${st.used}/${DAILY_TRIES}. New puzzle tomorrow!`
+                      : st.left > 0 ? `${st.left} ${st.left === 1 ? 'try' : 'tries'} left today`
+                        : 'Out of tries. New puzzle tomorrow!'}
+                  </p>
+                )}
+                <div className="flex gap-2 mt-2">
+                  {st && st.done ? (
+                    <button onClick={shareDailyPuzzle} className="btn3d btn-orange flex-1 py-2.5 rounded-xl font-display text-base">
+                      {puzzleCopied ? 'COPIED!' : 'SHARE RESULT'}
+                    </button>
+                  ) : (
+                    <button onClick={() => (dailyKey ? startDailyPuzzle() : startLesson(lesson, 'puzzles'))} className="btn3d btn-green flex-1 py-2.5 rounded-xl font-display text-base">
+                      {st ? `TRY AGAIN (${st.left} LEFT)` : puzzleFailed ? 'TRY AGAIN' : 'PLAY AGAIN'}
+                    </button>
+                  )}
+                  <button onClick={() => { goToMenu(); setHomeTab('daily'); }} className="btn3d btn-indigo px-4 py-2.5 rounded-xl font-display text-base">BACK TO DAILY</button>
+                </div>
+              </>
+            );
+          })()}
           {!puzzle && lessonDone && (
             <div className="flex gap-2 mt-2">
               {lesson + 1 < LESSONS.length ? (
@@ -2091,8 +2148,11 @@ const App: React.FC = () => {
                 icon={Icon.check} label={placement ? 'Confirm' : 'Place'} showLabel title="Confirm placement (Enter)" />
             </div>
           ) : inLesson ? (
-            <MiniBtn color="purple" onClick={() => lesson !== null && startLesson(lesson, track)} icon={Icon.undo}
-              label={puzzle ? 'Reset puzzle' : 'Reset lesson'} showLabel title={puzzle ? 'Start this puzzle again' : 'Start this lesson again'} />
+            puzzle && dailyKey && puzzleMovesMade(gameState) > 0 && dailyStatus(progress.dailyTries[dailyKey]).left === 0
+              ? undefined
+              : <MiniBtn color="purple" onClick={resetPuzzle} icon={Icon.undo}
+                label={puzzle ? (dailyKey && puzzleMovesMade(gameState) > 0 ? `Reset (${dailyStatus(progress.dailyTries[dailyKey]).left} left)` : 'Reset puzzle') : 'Reset lesson'} showLabel
+                title={puzzle ? 'Start this puzzle again (uses a try)' : 'Start this lesson again'} />
           ) : boostersAllowed ? (
             <div className="flex gap-1 shrink-0">
               {BOOSTERS.map(b => {

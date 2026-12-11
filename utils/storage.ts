@@ -49,7 +49,7 @@ export interface Prefs {
 
 // One day of the daily challenge. A try counts as soon as the game starts, so leaving a losing game
 // can't win back a try. `results` holds each finished game as "W41-30", "L28-33" or "D30-30", and
-// `moves` the share row of the last one.
+// `moves` the share row of the last one. A Daily Puzzle try is just "W" or "L".
 export interface DailyDay {
   tries: number;
   best: number;
@@ -424,8 +424,9 @@ export interface GameRecord {
   ladder?: number; // level index played
   levelStars?: number; // stars earned on that level (0: lost or goal missed)
   daily?: string;  // date key played
-  opponentScore?: number; // daily only: the rival's score, for the share
-  draw?: boolean;         // daily only
+  // Daily only: this try's result for the share ("W41-30" for a Daily Mini, "W" or "L" for a Daily
+  // Puzzle). Giving it means the try was already spent by startDailyTry.
+  dailyResult?: string;
   moves?: string;         // daily only: the share row of this game's moves
 }
 
@@ -480,12 +481,10 @@ export function recordGame(g: GameRecord): RecordOutcome {
   if (g.daily) {
     const t = p.dailyTries[g.daily] ?? { tries: 0, best: 0, won: false };
     dailyFirstWin = g.won && !t.won;
-    const results = g.opponentScore === undefined
-      ? t.results
-      : [...(t.results ?? []), `${g.won ? 'W' : g.draw ? 'D' : 'L'}${g.score}-${g.opponentScore}`];
+    const results = g.dailyResult === undefined ? t.results : [...(t.results ?? []), g.dailyResult];
     p.dailyTries[g.daily] = {
-      // Games started through startDailyTry are already counted; anything else counts now
-      tries: g.opponentScore === undefined ? t.tries + 1 : Math.max(t.tries, results!.length),
+      // Tries started through startDailyTry are already counted; anything else counts now
+      tries: g.dailyResult === undefined ? t.tries + 1 : Math.max(t.tries, results!.length),
       best: Math.max(t.best, g.score),
       won: t.won || g.won,
       ...(results ? { results } : {}),

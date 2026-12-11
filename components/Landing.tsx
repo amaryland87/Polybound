@@ -297,10 +297,10 @@ const DailyCard: React.FC<{ daily: DailyChallenge; progress: Progress; saved: Sa
   const status = dailyStatus(today);
   // A started try that was left for the menu can still be finished
   const inProgress = !p && saved?.mode === 'Daily' && saved.daily === daily.key && !saved.state.gameOver;
-  const finished = !p && status.done && !inProgress;
+  const finished = status.done && !inProgress;
   const [copied, setCopied] = React.useState(false);
   const share = async () => {
-    if (await shareOrCopy({ text: dailyShareText(progress, daily.key, daily.rival.name, publicUrl()) }) === 'copied') {
+    if (await shareOrCopy({ text: dailyShareText(progress, daily.key, p ? `Puzzle: ${p.title}` : `vs ${daily.rival.name}`, publicUrl()) }) === 'copied') {
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     }
@@ -368,36 +368,33 @@ const DailyCard: React.FC<{ daily: DailyChallenge; progress: Progress; saved: Sa
           <span>{streak}</span>
         </span>
       </div>
-      {p ? (
-        <p className="text-[13px] font-bold text-white/90 mt-3">{p.goal}</p>
-      ) : (
-        <div className="flex items-center gap-2 mt-3">
-          <span className="flex gap-1" aria-label={`${status.used} of ${DAILY_TRIES} tries used`}>
-            {pips.map((k, i) => (
-              <span
-                key={i}
-                aria-hidden
-                className={`w-6 h-6 rounded-lg flex items-center justify-center font-display text-[13px] leading-none ${
-                  k === 'win' ? 'bg-[#2fbf3a] text-white shadow-[0_2px_0_#16771f]'
-                    : k === 'loss' ? 'bg-[#1b1250]/45 text-white/80'
-                      : k === 'live' ? 'bg-white text-[#d9480f] shadow-[0_2px_0_rgba(120,45,0,0.35)]'
-                        : 'border-2 border-white/60'
-                }`}
-              >
-                {k === 'win' ? '✓' : k === 'loss' ? '✕' : k === 'live' ? '•' : ''}
-              </span>
-            ))}
-          </span>
-          <span className="text-[13px] font-bold text-white/90">
-            {status.won
-              ? `Won in ${status.results.length || status.used}/${DAILY_TRIES}${today ? ` · ${today.best} pts` : ''}`
-              : inProgress ? `Try ${status.used} of ${DAILY_TRIES} under way`
-                : status.left === 0 ? 'Out of tries · New board tomorrow'
-                  : status.used ? `${status.left} ${status.left === 1 ? 'try' : 'tries'} left to win`
-                    : `${DAILY_TRIES} tries to win · Same board for everyone`}
-          </span>
-        </div>
-      )}
+      {p && <p className="text-[13px] font-bold text-white/90 mt-3">{p.goal}</p>}
+      <div className="flex items-center gap-2 mt-3">
+        <span className="flex gap-1" aria-label={`${status.used} of ${DAILY_TRIES} tries used`}>
+          {pips.map((k, i) => (
+            <span
+              key={i}
+              aria-hidden
+              className={`w-6 h-6 rounded-lg flex items-center justify-center font-display text-[13px] leading-none ${
+                k === 'win' ? 'bg-[#2fbf3a] text-white shadow-[0_2px_0_#16771f]'
+                  : k === 'loss' ? 'bg-[#1b1250]/45 text-white/80'
+                    : k === 'live' ? 'bg-white text-[#d9480f] shadow-[0_2px_0_rgba(120,45,0,0.35)]'
+                      : 'border-2 border-white/60'
+              }`}
+            >
+              {k === 'win' ? '✓' : k === 'loss' ? '✕' : k === 'live' ? '•' : ''}
+            </span>
+          ))}
+        </span>
+        <span className="text-[13px] font-bold text-white/90">
+          {status.won
+            ? `${p ? 'Solved' : 'Won'} in ${status.used}/${DAILY_TRIES}${today && !p ? ` · ${today.best} pts` : ''}`
+            : inProgress ? `Try ${status.used} of ${DAILY_TRIES} under way`
+              : status.left === 0 ? `Out of tries · New ${p ? 'puzzle' : 'board'} tomorrow`
+                : status.used ? `${status.left} ${status.left === 1 ? 'try' : 'tries'} left to ${p ? 'solve' : 'win'}`
+                  : p ? `${DAILY_TRIES} tries to solve it` : `${DAILY_TRIES} tries to win · Same board for everyone`}
+        </span>
+      </div>
       {finished ? (
         <button onClick={share} className="btn3d btn-white w-full mt-4 py-3.5 rounded-2xl font-display text-2xl">
           {copied ? 'COPIED!' : 'SHARE RESULT'}
@@ -405,7 +402,7 @@ const DailyCard: React.FC<{ daily: DailyChallenge; progress: Progress; saved: Sa
       ) : (
         <button onClick={onPlay} className={`btn3d ${won ? 'btn-white' : 'btn-green shine txt-pop'} w-full mt-4 py-3.5 rounded-2xl font-display text-2xl`}>
           {p
-            ? (won ? 'SOLVED TODAY ✓ PLAY AGAIN' : today ? 'TRY AGAIN' : 'PLAY TODAY')
+            ? (status.used ? `TRY AGAIN (${status.left} LEFT)` : 'PLAY TODAY')
             : inProgress ? `RESUME TRY ${Math.max(1, status.used)}`
               : status.used ? `TRY AGAIN (${status.left} LEFT)` : 'PLAY TODAY'}
         </button>
@@ -460,7 +457,7 @@ const Landing: React.FC<LandingProps> = ({
   const [visibleWorld, setVisibleWorld] = React.useState<number>(currentWorldInit);
 
   const wonToday = !!progress.dailyTries[daily.key]?.won || progress.dailyWins.includes(daily.key);
-  const dailyOpen = daily.puzzle ? !wonToday : !dailyStatus(progress.dailyTries[daily.key]).done;
+  const dailyOpen = !wonToday && !dailyStatus(progress.dailyTries[daily.key]).done;
   const dailyBadge = dailyOpen || canSpin ? '!' : null;
   const totalStars = React.useMemo(
     () => Object.values(progress.stars).reduce((acc, s) => acc + s, 0),
