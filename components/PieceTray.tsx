@@ -165,6 +165,7 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
             return (
               <button
                 key={piece.id}
+                data-piece-id={piece.id}
                 aria-label={`${piece.size}-square ${isBridge ? 'bridge ' : ''}piece${fits ? '' : ', no legal placement'}`}
                 aria-pressed={isSelected}
                 onClick={() => onSelectPiece(piece)}
