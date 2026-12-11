@@ -6,13 +6,13 @@ import React from 'react';
 
 export type TabIconId = 'locker' | 'quick' | 'home' | 'daily' | 'awards';
 
-const INK = '#2a1660';
-const SW = 1.6; // outline width shared by every icon
+export const INK = '#2a1660';
+export const SW = 1.6; // outline width shared by every icon
 
-const RED = { fill: '#ff3d5a', light: '#ff9aa8' };
-const BLUE = { fill: '#1f9bff', light: '#8fd2ff' };
-const GOLD = { fill: '#ffc32e', light: '#fff0a8' };
-const GREEN = { fill: '#3ccf6e', light: '#a8f5be' };
+export const RED = { fill: '#ff3d5a', light: '#ff9aa8' };
+export const BLUE = { fill: '#1f9bff', light: '#8fd2ff' };
+export const GOLD = { fill: '#ffc32e', light: '#fff0a8' };
+export const GREEN = { fill: '#3ccf6e', light: '#a8f5be' };
 
 type Tone = { fill: string; light: string };
 

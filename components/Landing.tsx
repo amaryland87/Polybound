@@ -6,10 +6,11 @@ import LevelMap, { LevelUpAnim } from './LevelMap';
 import { WorldRibbon } from './MapScenery';
 import { CODE_LENGTH, normalizeCode } from '../utils/online';
 import { publicUrl, shareOrCopy } from '../utils/native';
-import { LivesSnapshot, formatLifeTimer } from '../utils/lives';
+import { LivesSnapshot } from '../utils/lives';
 import { myWeek, weekTotal } from '../utils/weekly';
 import { PIECES_TEMPLATE, QUICK_BOARD_SIZES, QUICK_HAND_SIZES } from '../constants';
 import TabBar, { HomeTab } from './TabBar';
+import TopBar from './TopBar';
 
 const MODES: { id: Mode; label: string; blurb: string }[] = [
   { id: 'PvP', label: 'Local 1v1', blurb: 'Pass and play' },
@@ -173,12 +174,6 @@ const OnlinePanel: React.FC<{ lobby: OnlineLobby }> = ({ lobby }) => {
     </div>
   );
 };
-
-const Gear = (
-  <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-    <path fillRule="evenodd" d="M11.08 2.25c-.92 0-1.7.66-1.85 1.57l-.18 1.07c-.02.12-.12.26-.32.36a7.6 7.6 0 00-.98.57c-.18.12-.35.13-.47.09l-1.02-.38a1.88 1.88 0 00-2.28.82l-.92 1.59a1.88 1.88 0 00.43 2.39l.84.69c.1.08.17.24.15.45a7.6 7.6 0 000 1.13c.02.21-.06.37-.15.45l-.84.69a1.88 1.88 0 00-.43 2.39l.92 1.59c.46.79 1.42 1.14 2.28.82l1.02-.38c.12-.04.29-.03.47.09.31.21.64.4.98.57.2.1.3.24.32.36l.18 1.07c.15.9.93 1.57 1.85 1.57h1.84c.92 0 1.7-.66 1.85-1.57l.18-1.07c.02-.12.12-.26.32-.36.34-.17.67-.36.98-.57.18-.12.35-.13.47-.09l1.02.38c.86.32 1.82-.03 2.28-.82l.92-1.59a1.88 1.88 0 00-.43-2.39l-.84-.69c-.1-.08-.17-.24-.15-.45a7.6 7.6 0 000-1.13c-.02-.21.06-.37.15-.45l.84-.69c.71-.58.9-1.6.43-2.39l-.92-1.59a1.88 1.88 0 00-2.28-.82l-1.02.38c-.12.04-.29.03-.47-.09a7.6 7.6 0 00-.98-.57c-.2-.1-.3-.24-.32-.36l-.18-1.07a1.88 1.88 0 00-1.85-1.57h-1.84zM12 15.75a3.75 3.75 0 100-7.5 3.75 3.75 0 000 7.5z" clipRule="evenodd" />
-  </svg>
-);
 
 const choice = (on: boolean) => `btn3d rounded-2xl text-left ${on ? 'btn-yellow' : 'btn-indigo'}`;
 
@@ -362,44 +357,6 @@ const DailyCard: React.FC<{ daily: DailyChallenge; progress: Progress; onPlay: (
   );
 };
 
-const StarGlyph: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
-  <svg viewBox="0 0 24 24" className={className} aria-hidden>
-    <path
-      d="M12 2.2l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.1l-5.9 3.1 1.2-6.5L2.5 9.1l6.6-.9L12 2.2z"
-      fill="#ffd43b"
-      stroke="#b86200"
-      strokeWidth={1.8}
-      strokeLinejoin="round"
-    />
-  </svg>
-);
-
-const HeartGlyph: React.FC<{ className?: string }> = ({ className = 'w-7 h-7' }) => (
-  <svg viewBox="0 0 24 24" className={className} aria-hidden>
-    <defs>
-      <linearGradient id="hud-heart-grad" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stopColor="#ff7a98" />
-        <stop offset="48%" stopColor="#f0244a" />
-        <stop offset="100%" stopColor="#b80d2d" />
-      </linearGradient>
-    </defs>
-    <path
-      d="M12 21.1l-1.4-1.28C5.5 15.2 2.3 12.25 2.3 8.65 2.3 5.7 4.6 3.4 7.55 3.4c1.68 0 3.28.78 4.45 2.02 1.17-1.24 2.77-2.02 4.45-2.02 2.95 0 5.25 2.3 5.25 5.25 0 3.6-3.2 6.55-8.3 11.17L12 21.1z"
-      fill="url(#hud-heart-grad)"
-      stroke="#7a0820"
-      strokeWidth={1.6}
-      strokeLinejoin="round"
-    />
-    <path
-      d="M5.6 8.3c0-1.35 1.05-2.45 2.35-2.55"
-      fill="none"
-      stroke="rgba(255,255,255,0.68)"
-      strokeWidth={1.8}
-      strokeLinecap="round"
-    />
-  </svg>
-);
-
 const Landing: React.FC<LandingProps> = ({
   prefs, onPrefs, stats, saved, online, onStart, onResume, onSettings, canSpin, onSpin, lives, onLives, progress, daily, onDaily, onLadderPlay,
   tab, onTab, levelUpAnim, onLevelUpDone, pages,
@@ -417,93 +374,8 @@ const Landing: React.FC<LandingProps> = ({
   const activeWorld = WORLDS[visibleWorld] ?? WORLDS[0];
   const worldCleared = Math.max(0, Math.min(10, progress.ladder - visibleWorld * 10));
 
-  const pillStyle: React.CSSProperties = {
-    background: 'linear-gradient(180deg, rgba(24, 16, 82, 0.86) 0%, rgba(15, 10, 56, 0.92) 100%)',
-    boxShadow: '0 2.5px 0 rgba(10, 5, 38, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 0 0 1.5px rgba(255, 255, 255, 0.22)',
-    textShadow: '0 1.5px 0 rgba(10, 5, 38, 0.7)',
-  };
-
   const topBar = (
-    <div className="flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 w-full">
-      <button
-        onClick={onLives}
-        className="inline-flex items-center min-h-[44px] pl-1.5 rounded-full active:translate-y-0.5 transition-transform shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd23f]"
-        aria-label={lives.full ? `${lives.count} of ${lives.max} lives, full` : `${lives.count} of ${lives.max} lives, next life in ${formatLifeTimer(lives.msToNext)}`}
-      >
-        <span
-          className="relative flex items-center gap-1.5 pl-6 pr-2.5 sm:pr-3 h-8 rounded-full font-display text-[14px] sm:text-[15px] text-white"
-          style={pillStyle}
-        >
-          <HeartGlyph className="w-7 h-7 sm:w-[30px] sm:h-[30px] absolute -left-2 top-1/2 -translate-y-1/2 drop-shadow-[0_2px_2px_rgba(12,6,48,0.55)] shrink-0" />
-          <span className="leading-none">{lives.count}</span>
-          {!lives.full && (
-            <>
-              <span
-                className="text-[10px] sm:text-[11px] font-sans font-extrabold text-[#c7bfff] leading-none tabular-nums tracking-tight"
-                style={{ textShadow: 'none' }}
-              >
-                {formatLifeTimer(lives.msToNext)}
-              </span>
-              <span
-                className="w-[18px] h-[18px] -mr-1 rounded-full bg-gradient-to-b from-[#69f062] to-[#1db93c] text-white font-display text-[13px] leading-none flex items-center justify-center shadow-[0_1.5px_0_#0f6e22,inset_0_1px_0_rgba(255,255,255,0.55)] shrink-0"
-                aria-hidden
-              >
-                +
-              </span>
-            </>
-          )}
-        </span>
-      </button>
-
-      {totalStars > 0 && (
-        <span
-          className="relative flex items-center gap-1 pl-6 pr-2.5 h-8 ml-1.5 rounded-full font-display text-[13px] sm:text-[14px] text-[#ffe875] shrink-0"
-          style={pillStyle}
-          aria-label={`${totalStars} stars earned`}
-        >
-          <StarGlyph className="w-6 h-6 sm:w-[26px] sm:h-[26px] absolute -left-1.5 top-1/2 -translate-y-1/2 drop-shadow-[0_2px_2px_rgba(12,6,48,0.55)] shrink-0" />
-          <span className="leading-none">{totalStars}</span>
-        </span>
-      )}
-
-      <span className="flex-1 min-w-0" />
-
-      {canSpin && (
-        <button
-          onClick={onSpin}
-          className="relative w-11 h-11 rounded-full inline-flex items-center justify-center shrink-0 transition-transform duration-100 hover:scale-105 active:scale-95 active:translate-y-[2px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd23f]"
-          aria-label="Daily Bonus Wheel — free spin ready!"
-          title="Daily Bonus Wheel"
-        >
-          <img
-            src="./ui/wheel.png"
-            alt=""
-            aria-hidden
-            draggable={false}
-            className="wheel-nudge w-11 h-11 shrink-0 object-contain [filter:drop-shadow(0_3px_4px_rgba(12,6,48,0.55))_drop-shadow(0_0_6px_rgba(255,210,63,0.38))]"
-          />
-          <span
-            className="absolute top-0.5 right-0.5 w-[11px] h-[11px] rounded-full bg-[#ff2d55]"
-            style={{ boxShadow: '0 0 0 2px #ffffff, 0 1.5px 0 2px rgba(20,8,70,0.4)' }}
-            aria-hidden
-          />
-        </button>
-      )}
-      <button
-        onClick={onSettings}
-        className="group w-11 h-11 rounded-full inline-flex items-center justify-center shrink-0 active:translate-y-0.5 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd23f]"
-        aria-label="Settings"
-      >
-        <span
-          className="w-9 h-9 rounded-full inline-flex items-center justify-center text-[#e6e0ff] group-hover:text-white transition-colors"
-          style={pillStyle}
-        >
-          <span className="inline-flex transition-transform duration-200 group-hover:rotate-45 [&>svg]:w-5 [&>svg]:h-5">
-            {Gear}
-          </span>
-        </span>
-      </button>
-    </div>
+    <TopBar lives={lives} totalStars={totalStars} canSpin={canSpin} onLives={onLives} onSpin={onSpin} onSettings={onSettings} />
   );
 
   // Full-bleed Polybound 3D Saga Map view
