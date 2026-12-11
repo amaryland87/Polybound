@@ -483,12 +483,10 @@ const Landing: React.FC<LandingProps> = ({
             className="wheel-nudge w-11 h-11 shrink-0 object-contain [filter:drop-shadow(0_3px_4px_rgba(12,6,48,0.55))_drop-shadow(0_0_6px_rgba(255,210,63,0.38))]"
           />
           <span
-            className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-0.5 rounded-full bg-gradient-to-b from-[#ff5e78] to-[#e01e41] text-white font-display text-[10px] leading-[16px] text-center"
-            style={{ boxShadow: '0 1.5px 0 #8f0b23, 0 0 0 2px #ffffff' }}
+            className="absolute top-0.5 right-0.5 w-[11px] h-[11px] rounded-full bg-[#ff2d55]"
+            style={{ boxShadow: '0 0 0 2px #ffffff, 0 1.5px 0 2px rgba(20,8,70,0.4)' }}
             aria-hidden
-          >
-            !
-          </span>
+          />
         </button>
       )}
       <button
