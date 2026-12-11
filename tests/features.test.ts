@@ -11,7 +11,7 @@ import { dailyChallenge, dailyFirstPlayer, currentStreak, bestStreak, shiftKey, 
 import { ACHIEVEMENTS, achievementReward } from '../utils/achievements';
 import { BOOSTER_IDS } from '../utils/boosters';
 import { replay, turningPoint, findMisses, startingBoard } from '../utils/review';
-import { loadProgress, recordGame, startDailyTry } from '../utils/storage';
+import { loadProgress, markDailyHint, recordGame, startDailyTry } from '../utils/storage';
 import { THEMES, SKINS, isUnlocked } from '../utils/cosmetics';
 import { piece, stateWith } from './helpers';
 
@@ -249,6 +249,13 @@ describe('progress', () => {
     expect(win.progress.dailyTries['2026-12-03']).toEqual({ tries: 2, best: 50, won: true });
     expect(recordGame({ won: true, score: 55, enclosures: 0, core: 0, daily: '2026-12-03' }).dailyFirstWin).toBe(false);
     expect(loadProgress().dailyWins).toEqual(['2026-12-03']);
+  });
+
+  it('ties the daily hint to the try that used it', () => {
+    startDailyTry('2026-12-05');
+    expect(markDailyHint('2026-12-05').dailyTries['2026-12-05'].hintTry).toBe(1);
+    const next = startDailyTry('2026-12-05').dailyTries['2026-12-05'];
+    expect(next.hintTry).not.toBe(next.tries); // a new try gets its hint back
   });
 
   it('spends a daily try when the game starts, not when it ends', () => {

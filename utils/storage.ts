@@ -56,6 +56,7 @@ export interface DailyDay {
   won: boolean;
   results?: string[];
   moves?: string;
+  hintTry?: number; // the try (1-based) that used its one AI hint
 }
 
 export interface Progress {
@@ -452,6 +453,15 @@ export function startDailyTry(key: string): Progress {
   const t = p.dailyTries[key] ?? { tries: 0, best: 0, won: false };
   p.dailyTries = { ...p.dailyTries, [key]: { ...t, tries: t.tries + 1 } };
   pruneDaily(p);
+  saveProgress(p);
+  return p;
+}
+
+// One AI hint per Daily Mini try: notes that the current try has used it
+export function markDailyHint(key: string): Progress {
+  const p = loadProgress();
+  const t = p.dailyTries[key] ?? { tries: 0, best: 0, won: false };
+  p.dailyTries = { ...p.dailyTries, [key]: { ...t, hintTry: t.tries } };
   saveProgress(p);
   return p;
 }
