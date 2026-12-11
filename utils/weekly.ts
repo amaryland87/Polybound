@@ -1,8 +1,8 @@
 // The daily challenge week (Monday to Sunday): your results, the line added to shared results, and a
 // friends board built from results your friends share with you. There's no server, so a friend's
 // week arrives by pasting the text they shared.
-import { Progress } from './storage';
-import { challengeNumber, dateKey, shiftKey } from './daily';
+import { DailyDay, Progress } from './storage';
+import { challengeNumber, currentStreak, dateKey, shiftKey } from './daily';
 import { kvGet, kvSet } from './kv';
 
 export interface DayResult {
@@ -36,6 +36,53 @@ export function weekLine(days: DayResult[]): string {
   const played = days.filter(d => !d.future);
   const marks = played.map(d => (d.score === null ? '⬜' : `${d.won ? '✅' : '❌'}${d.score}`));
   return `This week: ${marks.join(' ')} = ${weekTotal(played)}`;
+}
+
+// ---- Tries and sharing ----
+
+// Three tries a day to win the Daily Mini. Winning ends the day too, so a score can't be ground up.
+export const DAILY_TRIES = 3;
+
+export interface DailyStatus {
+  used: number;  // tries started
+  left: number;  // tries still to start
+  won: boolean;
+  done: boolean; // won, or every try used
+  results: string[];
+}
+
+export function dailyStatus(day: DailyDay | undefined): DailyStatus {
+  const used = day?.tries ?? 0;
+  const won = !!day?.won;
+  const left = won ? 0 : Math.max(0, DAILY_TRIES - used);
+  return { used, left, won, done: won || left === 0, results: day?.results ?? [] };
+}
+
+const RESULT_MARK: Record<string, string> = { W: '✅', L: '❌', D: '🤝' };
+
+// The text a finished day is shared as, Wordle style:
+//   Polybound Daily #11 2/3 🔥3
+//   vs Pip ❌28–33 ✅41–30
+//   🟥🟨🟥💥🟨🟥
+//   This week: ✅30 ⬜ ❌22 ✅41 = 93
+//   https://…
+export function dailyShareText(progress: Progress, key: string, rivalName: string, url: string): string {
+  const day = progress.dailyTries[key];
+  const s = dailyStatus(day);
+  const tally = s.won ? `${s.results.length || s.used}/${DAILY_TRIES}` : `X/${DAILY_TRIES}`;
+  const streak = currentStreak(progress.dailyWins, key);
+  const games = s.results
+    .map(r => /^([WLD])(\d+)-(\d+)$/.exec(r))
+    .filter((m): m is RegExpExecArray => !!m)
+    .map(m => `${RESULT_MARK[m[1]]}${m[2]}–${m[3]}`);
+  const lines = [
+    `Polybound Daily #${challengeNumber(key)} ${tally} 🔥${streak}`,
+    `vs ${rivalName}${games.length ? ` ${games.join(' ')}` : ''}`,
+    ...(day?.moves ? [day.moves] : []),
+    weekLine(myWeek(progress, key)),
+    url,
+  ];
+  return lines.join('\n');
 }
 
 // ---- Friends ----
@@ -77,6 +124,12 @@ export function parseShared(text: string): Record<number, number> | null {
   }
   const result = /(?:Beat|Lost to|Drew with) .*?(\d+)\s*[–-]\s*\d+/.exec(text);
   if (result) scores[number] = Number(result[1]);
+  // Newer shares list every try ("vs Pip ❌28–33 ✅41–30"): the day counts the best of them
+  const tries = /^vs .*$/m.exec(text);
+  if (tries) {
+    const mine = [...tries[0].matchAll(/(\d+)\s*[–-]\s*\d+/g)].map(m => Number(m[1]));
+    if (mine.length) scores[number] = Math.max(scores[number] ?? 0, ...mine);
+  }
   return Object.keys(scores).length ? scores : null;
 }
 

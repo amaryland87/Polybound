@@ -47,6 +47,17 @@ export interface Prefs {
   reduceMotion: boolean; // calmer animations even when the device doesn't ask for it
 }
 
+// One day of the daily challenge. A try counts as soon as the game starts, so leaving a losing game
+// can't win back a try. `results` holds each finished game as "W41-30", "L28-33" or "D30-30", and
+// `moves` the share row of the last one.
+export interface DailyDay {
+  tries: number;
+  best: number;
+  won: boolean;
+  results?: string[];
+  moves?: string;
+}
+
 export interface Progress {
   ladder: number;        // levels cleared in order; the next level to play is this index
   wins: number;          // wins against the AI or online
@@ -55,7 +66,7 @@ export interface Progress {
   coreSquares: number;   // Core squares held at the end of your games
   bestScore: number;
   dailyWins: string[];   // date keys of daily challenges won
-  dailyTries: Record<string, { tries: number; best: number; won: boolean }>;
+  dailyTries: Record<string, DailyDay>;
   seen: string[];        // cosmetics already announced as unlocked
   puzzles: string[];     // ids of puzzles solved
   achieved: string[];    // achievement ids already announced
@@ -413,6 +424,9 @@ export interface GameRecord {
   ladder?: number; // level index played
   levelStars?: number; // stars earned on that level (0: lost or goal missed)
   daily?: string;  // date key played
+  opponentScore?: number; // daily only: the rival's score, for the share
+  draw?: boolean;         // daily only
+  moves?: string;         // daily only: the share row of this game's moves
 }
 
 export interface RecordOutcome {
@@ -422,6 +436,23 @@ export interface RecordOutcome {
   ladderUp: boolean;    // cleared the next level for the first time
   dailyFirstWin: boolean;
   firstThreeStar: boolean; // earned 3 stars on this level for the first time
+}
+
+// Keep the per-day notes small; wins are kept for streaks
+function pruneDaily(p: Progress) {
+  const days = Object.keys(p.dailyTries).sort();
+  for (const d of days.slice(0, Math.max(0, days.length - 60))) delete p.dailyTries[d];
+  p.dailyWins = p.dailyWins.slice(-800);
+}
+
+// Spends one of the day's daily tries as a Daily Mini game starts
+export function startDailyTry(key: string): Progress {
+  const p = loadProgress();
+  const t = p.dailyTries[key] ?? { tries: 0, best: 0, won: false };
+  p.dailyTries = { ...p.dailyTries, [key]: { ...t, tries: t.tries + 1 } };
+  pruneDaily(p);
+  saveProgress(p);
+  return p;
 }
 
 // Folds a finished game into the player's progress and reports anything new
@@ -449,12 +480,19 @@ export function recordGame(g: GameRecord): RecordOutcome {
   if (g.daily) {
     const t = p.dailyTries[g.daily] ?? { tries: 0, best: 0, won: false };
     dailyFirstWin = g.won && !t.won;
-    p.dailyTries[g.daily] = { tries: t.tries + 1, best: Math.max(t.best, g.score), won: t.won || g.won };
+    const results = g.opponentScore === undefined
+      ? t.results
+      : [...(t.results ?? []), `${g.won ? 'W' : g.draw ? 'D' : 'L'}${g.score}-${g.opponentScore}`];
+    p.dailyTries[g.daily] = {
+      // Games started through startDailyTry are already counted; anything else counts now
+      tries: g.opponentScore === undefined ? t.tries + 1 : Math.max(t.tries, results!.length),
+      best: Math.max(t.best, g.score),
+      won: t.won || g.won,
+      ...(results ? { results } : {}),
+      ...(g.moves !== undefined ? { moves: g.moves } : t.moves !== undefined ? { moves: t.moves } : {}),
+    };
     if (dailyFirstWin) p.dailyWins.push(g.daily);
-    // Keep the per-day notes small; wins are kept for streaks
-    const days = Object.keys(p.dailyTries).sort();
-    for (const d of days.slice(0, Math.max(0, days.length - 60))) delete p.dailyTries[d];
-    p.dailyWins = p.dailyWins.slice(-800);
+    pruneDaily(p);
   }
   const unlocked = unlockedIds(p).filter(id => !before.seen.includes(id));
   p.seen = [...before.seen, ...unlocked];

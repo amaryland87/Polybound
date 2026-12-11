@@ -11,7 +11,7 @@ import { dailyChallenge, dailyFirstPlayer, currentStreak, bestStreak, shiftKey, 
 import { ACHIEVEMENTS, achievementReward } from '../utils/achievements';
 import { BOOSTER_IDS } from '../utils/boosters';
 import { replay, turningPoint, findMisses, startingBoard } from '../utils/review';
-import { loadProgress, recordGame } from '../utils/storage';
+import { loadProgress, recordGame, startDailyTry } from '../utils/storage';
 import { THEMES, SKINS, isUnlocked } from '../utils/cosmetics';
 import { piece, stateWith } from './helpers';
 
@@ -249,6 +249,13 @@ describe('progress', () => {
     expect(win.progress.dailyTries['2026-12-03']).toEqual({ tries: 2, best: 50, won: true });
     expect(recordGame({ won: true, score: 55, enclosures: 0, core: 0, daily: '2026-12-03' }).dailyFirstWin).toBe(false);
     expect(loadProgress().dailyWins).toEqual(['2026-12-03']);
+  });
+
+  it('spends a daily try when the game starts, not when it ends', () => {
+    startDailyTry('2026-12-04');
+    startDailyTry('2026-12-04');
+    const rec = recordGame({ won: false, score: 30, enclosures: 0, core: 0, daily: '2026-12-04', opponentScore: 35, moves: '🟥' });
+    expect(rec.progress.dailyTries['2026-12-04']).toEqual({ tries: 2, best: 30, won: false, results: ['L30-35'], moves: '🟥' });
   });
 
   it('announces each unlock once', () => {

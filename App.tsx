@@ -14,7 +14,7 @@ import {
 } from './utils/sound';
 import {
   Mode, Prefs, SavedGame, loadGame, saveGame, loadPrefs, savePrefs, loadStats, recordResult,
-  loadProgress, recordGame, RecordOutcome,
+  loadProgress, recordGame, RecordOutcome, startDailyTry,
   markPuzzleSolved, completeTutorialLevel, loadSeenMechanics, markMechanicsSeen,
 } from './utils/storage';
 import { dailyChallenge, dailyFirstPlayer, dateKey, currentStreak } from './utils/daily';
@@ -37,7 +37,7 @@ import LivesModal from './components/LivesModal';
 import BoosterShop from './components/BoosterShop';
 import { GameCenterPlayer, initGameCenter, reportGameCenterAchievements, submitGameCenterScores } from './utils/gameCenter';
 import { identifyRevenueCatUser, initRevenueCat } from './utils/revenuecat';
-import { myWeek, weekLine } from './utils/weekly';
+import { DAILY_TRIES, dailyShareText, dailyStatus } from './utils/weekly';
 import { achievementTitle, achievementReward, totalStars as sumStars } from './utils/achievements';
 import { getLevel, quickHand, makeQuickBoard, goalMet, goalProgress, goalText, GoalStatus, levelStars, costsLifeOnFinish, LEVEL_COUNT, WORLDS } from './utils/levels';
 import { rivalAvatar } from './utils/ladder';
@@ -106,6 +106,12 @@ const Icon = {
 const Svg: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = 'h-5 w-5' }) => (
   <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 20 20" fill="currentColor" aria-hidden>{children}</svg>
 );
+
+// One square per daily move of yours, for the share: gold for the Core, a burst for an enclosure
+function dailyMovesRow(state: GameState, me: Player): string {
+  return replay(state).filter(st => st.player === me)
+    .map(st => (st.enclosed ? '💥' : st.core ? '🟨' : '🟥')).join('');
+}
 
 // Tile colours shared with the menu's tab bar: [top, bottom, edge]
 const TILE: Record<string, [string, string, string]> = {
@@ -839,7 +845,12 @@ const App: React.FC = () => {
         const rec = recordGame({
           won: w === localPlayer, score: gameState.scores[localPlayer], enclosures: me.surround / 2, core: me.core,
           ...(mode === 'Ladder' ? { ladder: ladderRung, levelStars: levelResult?.stars ?? 0 } : {}),
-          ...(mode === 'Daily' && dailyKey ? { daily: dailyKey } : {}),
+          ...(mode === 'Daily' && dailyKey ? {
+            daily: dailyKey,
+            opponentScore: gameState.scores[localPlayer === 1 ? 2 : 1],
+            draw: w === 'Draw',
+            moves: dailyMovesRow(gameState, localPlayer),
+          } : {}),
         });
         setOutcome(rec);
         setProgress(rec.progress);
@@ -1411,6 +1422,14 @@ const App: React.FC = () => {
     const capturedId = gameIdRef.current;
     setGameId(capturedId);
     const challenge = gameMode === 'Daily' ? dailyChallenge(opts.day ?? dateKey()) : null;
+    if (challenge) {
+      // Three tries a day; each one is spent as it starts
+      if (dailyStatus(loadProgress().dailyTries[challenge.key]).done) {
+        showToast('No daily tries left. New board tomorrow!');
+        return;
+      }
+      setProgress(startDailyTry(challenge.key));
+    }
     // Daily uses a deterministic first player so everyone shares identical opening conditions
     const first: Player = challenge ? dailyFirstPlayer(challenge.key) : coinFlip();
     saveGame(null);
@@ -1725,17 +1744,16 @@ const App: React.FC = () => {
         ? `You won, but the goal wasn't met. Try again!`
         : `${level.rival.name}: ${level.rival.taunt}`
     : null;
-  const shareDaily = mode === 'Daily' && dailyKey && gameState.gameOver ? () => {
-    const challenge = dailyChallenge(dailyKey);
-    const tries = outcome?.progress.dailyTries[dailyKey]?.tries ?? 1;
-    const streak = outcome ? currentStreak(outcome.progress.dailyWins, dailyKey) : 0;
-    // One square per move of yours: gold for the Core, a burst for an enclosure
-    const moves = replay(gameState).filter(st => st.player === 1)
-      .map(st => (st.enclosed ? '💥' : st.core ? '🟨' : '🟥')).join('');
-    const verb = gameState.winner === localPlayer ? 'Beat' : gameState.winner === 'Draw' ? 'Drew with' : 'Lost to';
-    const week = outcome ? `\n${weekLine(myWeek(outcome.progress, dailyKey))}` : '';
-    return `Polybound Daily #${challenge.number} 🔥${streak}\n${verb} ${challenge.rival.name} ${gameState.scores[1]}–${gameState.scores[2]}${tries > 1 ? ` (try ${tries})` : ''}\n${moves}${week}\n${publicUrl()}`;
-  } : null;
+  const dailyDay = mode === 'Daily' && dailyKey && outcome ? dailyStatus(outcome.progress.dailyTries[dailyKey]) : null;
+  const shareDaily = mode === 'Daily' && dailyKey && gameState.gameOver && outcome ? () =>
+    dailyShareText(outcome.progress, dailyKey, dailyChallenge(dailyKey).rival.name, publicUrl()) : null;
+  const dailyNote = dailyDay
+    ? dailyDay.won
+      ? `Daily done in ${dailyDay.results.length || dailyDay.used}/${DAILY_TRIES}. New board tomorrow!`
+      : dailyDay.left > 0
+        ? `${dailyDay.left} ${dailyDay.left === 1 ? 'try' : 'tries'} left today`
+        : 'Out of tries. New board tomorrow!'
+    : null;
 
   const renderScoreCard = (p: Player) => {
     const active = gameState.currentPlayer === p && !gameState.gameOver;
@@ -2164,10 +2182,11 @@ const App: React.FC = () => {
           rewardLine={rewardLine}
           dailyKey={mode === 'Daily' ? dailyKey : null}
           share={shareDaily}
+          note={dailyNote}
           onWeekly={mode === 'Daily' ? () => setShowWeekly(true) : undefined}
           levelStars={levelResult ? levelResult.stars : null}
           boosterReward={boosterReward}
-          primary={nextRung !== null
+          primary={dailyDay && dailyDay.left === 0 ? null : nextRung !== null
             ? {
               label: `NEXT: LEVEL ${nextRung + 1}`,
               onClick: () => {
@@ -2187,7 +2206,7 @@ const App: React.FC = () => {
             : opponentLeft ? null
               : {
                 label: isOnline && online.role === 'guest' ? (rematchAsked ? 'WAITING FOR HOST…' : 'ASK FOR REMATCH')
-                  : (mode === 'Daily' && gameState.winner !== localPlayer) || (levelResult && !levelResult.stars) ? 'TRY AGAIN' : mode === 'Ladder' ? 'PLAY AGAIN' : 'REMATCH',
+                  : dailyDay ? `TRY AGAIN (${dailyDay.left} LEFT)` : (levelResult && !levelResult.stars) ? 'TRY AGAIN' : mode === 'Ladder' ? 'PLAY AGAIN' : 'REMATCH',
                 onClick: rematch, disabled: rematchAsked,
               }}
           secondary={nextRung !== null ? { label: 'PLAY AGAIN', onClick: rematch } : null}
