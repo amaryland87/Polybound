@@ -9,6 +9,7 @@ import { publicUrl, shareOrCopy } from '../utils/native';
 import { LivesSnapshot, formatLifeTimer } from '../utils/lives';
 import { myWeek, weekTotal } from '../utils/weekly';
 import { PIECES_TEMPLATE, QUICK_BOARD_SIZES, QUICK_HAND_SIZES } from '../constants';
+import TabBar, { HomeTab } from './TabBar';
 
 const MODES: { id: Mode; label: string; blurb: string }[] = [
   { id: 'PvP', label: 'Local 1v1', blurb: 'Pass and play' },
@@ -53,7 +54,7 @@ export interface OnlineLobby {
   onCancel: () => void;
 }
 
-export type HomeTab = 'locker' | 'quick' | 'home' | 'daily' | 'awards';
+export type { HomeTab };
 
 interface LandingProps {
   prefs: Prefs;
@@ -116,7 +117,7 @@ const OnlinePanel: React.FC<{ lobby: OnlineLobby }> = ({ lobby }) => {
     }
   };
 
-  // Kept to two short rows so the whole Quick Match tab still fits on one phone screen
+  // Kept to two short rows so the whole Battle tab still fits on one phone screen
   if (lobby.status === 'hosting') {
     return (
       <div className="text-center space-y-2" aria-live="polite">
@@ -181,7 +182,7 @@ const Gear = (
 
 const choice = (on: boolean) => `btn3d rounded-2xl text-left ${on ? 'btn-yellow' : 'btn-indigo'}`;
 
-// Quick Match tab: pick the opponent and the clock, then start (or open an online room)
+// Battle tab: pick the opponent and the clock, then start (or open an online room)
 const Setup: React.FC<{
   prefs: Prefs;
   onPrefs: (patch: Partial<Prefs>) => void;
@@ -194,7 +195,7 @@ const Setup: React.FC<{
   return (
     <div className="w-full max-w-xl mx-auto rise-in">
       <div className="flex items-center justify-between mb-1.5 short:sr-only">
-        <h1 className="font-display text-[22px] tall:text-3xl text-white txt-pop">Quick Match</h1>
+        <h1 className="font-display text-[22px] tall:text-3xl text-white txt-pop">Battle</h1>
       </div>
       <div className="panel p-3 tall:p-5 rounded-[26px] space-y-2 tall:space-y-4 shorter:space-y-1 shorter:py-2 text-left">
         <fieldset className="space-y-1.5" disabled={lobbyBusy}>
@@ -360,231 +361,6 @@ const DailyCard: React.FC<{ daily: DailyChallenge; progress: Progress; onPlay: (
     </section>
   );
 };
-
-// ---- Bottom tab bar ----
-
-// Rich multi-gradient glossy 3D dock icons matching Polybound's candy-arcade aesthetic
-const DockIcon3D: React.FC<{ id: HomeTab; className?: string }> = ({ id, className = 'w-7 h-7' }) => {
-  switch (id) {
-    case 'locker':
-      return (
-        <svg viewBox="0 0 36 36" className={className} aria-hidden>
-          <defs>
-            <linearGradient id="dk-wood" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#fff3b0" />
-              <stop offset="50%" stopColor="#ffbe0b" />
-              <stop offset="100%" stopColor="#c26d00" />
-            </linearGradient>
-            <linearGradient id="dk-ferrule" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#ffffff" />
-              <stop offset="55%" stopColor="#cbd5f5" />
-              <stop offset="100%" stopColor="#6474a8" />
-            </linearGradient>
-            <linearGradient id="dk-tip" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#72f5ff" />
-              <stop offset="55%" stopColor="#26a9ff" />
-              <stop offset="100%" stopColor="#1b4fd6" />
-            </linearGradient>
-          </defs>
-          {/* Soft cast shadow */}
-          <ellipse cx="18" cy="31.5" rx="11" ry="2.6" fill="rgba(80,8,45,0.28)" />
-          {/* Brush handle */}
-          <path d="M28.5 5.2c1.4 1.4 1.4 3.6 0 5L17.4 21.3l-4.7-4.7L23.5 5.2c1.4-1.4 3.6-1.4 5 0z"
-            fill="url(#dk-wood)" stroke="#6e2e00" strokeWidth="1.6" strokeLinejoin="round" />
-          {/* Handle specular streak */}
-          <path d="M25.6 7.4l-9.2 9.2" stroke="rgba(255,255,255,0.75)" strokeWidth="1.8" strokeLinecap="round" />
-          {/* Metallic ferrule */}
-          <path d="M12.7 16.6l4.7 4.7-2.6 2.6-4.7-4.7 2.6-2.6z"
-            fill="url(#dk-ferrule)" stroke="#334175" strokeWidth="1.4" strokeLinejoin="round" />
-          {/* Glossy paint-dipped bristle tip */}
-          <path d="M10.1 19.2c-2.6 1.2-3.7 3.8-4.1 6.7-.2 1.2-.8 2.1-1.6 2.8 2.9 1.3 7.5 1.1 9.8-1.2 1.5-1.5 1.8-3.8.6-5.7l-4.7-2.6z"
-            fill="url(#dk-tip)" stroke="#0f328c" strokeWidth="1.5" strokeLinejoin="round" />
-          <path d="M9.6 22.4c-.7.9-1.1 2-1.3 3.1" stroke="rgba(255,255,255,0.8)" strokeWidth="1.5" strokeLinecap="round" />
-          {/* Tiny sparkle */}
-          <path d="M8.5 9l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z" fill="#fff7b8" />
-        </svg>
-      );
-    case 'quick':
-      return (
-        <svg viewBox="0 0 36 36" className={className} aria-hidden>
-          <defs>
-            <linearGradient id="dk-bolt-face" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#fffce0" />
-              <stop offset="45%" stopColor="#ffe14d" />
-              <stop offset="100%" stopColor="#ff9900" />
-            </linearGradient>
-          </defs>
-          {/* 3D extruded bevel shadow */}
-          <path d="M20.8 4.6L8.8 19.8h7.4l-2.1 12.6L28 16.2h-7.4l2.1-11.6z"
-            fill="#8a3c00" transform="translate(0.5, 2.2)" opacity="0.55" />
-          {/* Main chunky bolt */}
-          <path d="M20.6 3.8L8.4 19.2h7.6l-2.2 12.6L27.8 15.6h-7.4l2.2-11.8z"
-            fill="url(#dk-bolt-face)" stroke="#8a3e00" strokeWidth="1.7" strokeLinejoin="round" />
-          {/* Crisp specular highlight */}
-          <path d="M18.8 7.5L12.1 16.8h4.2" fill="none" stroke="rgba(255,255,255,0.9)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-          {/* Sparkle */}
-          <path d="M28.5 7.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z" fill="#ffffff" />
-        </svg>
-      );
-    case 'home':
-      return (
-        <svg viewBox="0 0 36 36" className={className} aria-hidden>
-          <defs>
-            <linearGradient id="dk-play-face" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#ffffff" />
-              <stop offset="55%" stopColor="#fff6cc" />
-              <stop offset="100%" stopColor="#ffd24d" />
-            </linearGradient>
-          </defs>
-          {/* 3D extruded gold base */}
-          <path d="M11.2 7.2c0-2.1 2.3-3.4 4.1-2.3l14.6 9.3c1.6 1 1.6 3.4 0 4.4l-14.6 9.3c-1.8 1.1-4.1-.2-4.1-2.3V7.2z"
-            fill="#b56700" transform="translate(0, 2.4)" opacity="0.65" />
-          {/* Main glossy play triangle */}
-          <path d="M11.2 6.8c0-2.1 2.3-3.4 4.1-2.3l14.6 9.3c1.6 1 1.6 3.4 0 4.4l-14.6 9.3c-1.8 1.1-4.1-.2-4.1-2.3V6.8z"
-            fill="url(#dk-play-face)" stroke="#9e5a00" strokeWidth="1.7" strokeLinejoin="round" />
-          {/* Top gloss sheen */}
-          <path d="M14.2 9.4l10.2 6.5" stroke="rgba(255,255,255,0.95)" strokeWidth="2.4" strokeLinecap="round" />
-        </svg>
-      );
-    case 'daily':
-      return (
-        <svg viewBox="0 0 36 36" className={className} aria-hidden>
-          <defs>
-            <linearGradient id="dk-cal-top" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#ff7a8a" />
-              <stop offset="100%" stopColor="#d91e3a" />
-            </linearGradient>
-            <linearGradient id="dk-cal-body" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#ffffff" />
-              <stop offset="100%" stopColor="#e8e2ff" />
-            </linearGradient>
-            <linearGradient id="dk-cal-star" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#fff380" />
-              <stop offset="100%" stopColor="#ff9f00" />
-            </linearGradient>
-          </defs>
-          {/* 3D shadow slab */}
-          <rect x="5" y="10.5" width="26" height="22" rx="6" fill="#7a2a00" opacity="0.45" />
-          {/* Calendar body */}
-          <rect x="5" y="8.5" width="26" height="22" rx="6" fill="url(#dk-cal-body)" stroke="#7a3200" strokeWidth="1.6" />
-          {/* Red header band */}
-          <path d="M5 14.5a6 6 0 016-6h14a6 6 0 016 6v1.5H5v-1.5z" fill="url(#dk-cal-top)" stroke="#7a3200" strokeWidth="1.6" />
-          {/* Glossy spiral rings */}
-          <rect x="10.5" y="4.5" width="3.6" height="7" rx="1.8" fill="#ffffff" stroke="#7a3200" strokeWidth="1.3" />
-          <rect x="21.9" y="4.5" width="3.6" height="7" rx="1.8" fill="#ffffff" stroke="#7a3200" strokeWidth="1.3" />
-          {/* Golden star emblem */}
-          <path d="M18 18.2l1.8 3.6 4 .6-2.9 2.8.7 4-3.6-1.9-3.6 1.9.7-4-2.9-2.8 4-.6z"
-            fill="url(#dk-cal-star)" stroke="#b35c00" strokeWidth="1.1" strokeLinejoin="round" />
-        </svg>
-      );
-    case 'awards':
-      return (
-        <svg viewBox="0 0 36 36" className={className} aria-hidden>
-          <defs>
-            <linearGradient id="dk-cup" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#fff8b8" />
-              <stop offset="45%" stopColor="#ffd23f" />
-              <stop offset="100%" stopColor="#d97706" />
-            </linearGradient>
-            <linearGradient id="dk-base" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#9c4a1a" />
-              <stop offset="100%" stopColor="#522106" />
-            </linearGradient>
-          </defs>
-          {/* Cup handles */}
-          <path d="M10 9.5H6.8c0 4.8 2.2 7.5 5.4 7.8M26 9.5h3.2c0 4.8-2.2 7.5-5.4 7.8"
-            fill="none" stroke="#ffd23f" strokeWidth="3.2" strokeLinecap="round" />
-          <path d="M10 9.5H6.8c0 4.8 2.2 7.5 5.4 7.8M26 9.5h3.2c0 4.8-2.2 7.5-5.4 7.8"
-            fill="none" stroke="#8a4200" strokeWidth="1.2" strokeLinecap="round" opacity="0.55" />
-          {/* Pedestal base */}
-          <rect x="15.8" y="21.5" width="4.4" height="5" fill="#e69500" stroke="#7a3b00" strokeWidth="1.2" />
-          <rect x="11" y="26.2" width="14" height="4.8" rx="2" fill="url(#dk-base)" stroke="#3d1702" strokeWidth="1.4" />
-          {/* Main golden cup */}
-          <path d="M9.5 6.5h17v6.8c0 5.4-3.6 9.2-8.5 9.2s-8.5-3.8-8.5-9.2V6.5z"
-            fill="url(#dk-cup)" stroke="#8a4200" strokeWidth="1.6" strokeLinejoin="round" />
-          {/* Cup specular gleam */}
-          <path d="M12.5 9.2v4.2" stroke="rgba(255,255,255,0.85)" strokeWidth="2" strokeLinecap="round" />
-          {/* Embossed star */}
-          <path d="M18 10.6l1.2 2.4 2.7.4-2 1.9.5 2.7-2.4-1.3-2.4 1.3.5-2.7-2-1.9 2.7-.4z"
-            fill="#fff9d6" stroke="#b55d00" strokeWidth="0.9" strokeLinejoin="round" />
-        </svg>
-      );
-  }
-};
-
-const TABS: { id: HomeTab; label: string; ariaLabel?: string; colors: [string, string, string] }[] = [
-  { id: 'locker', label: 'Locker', colors: ['#ff9ed8', '#f23d9b', '#a81965'] },
-  { id: 'quick', label: 'Quick', ariaLabel: 'Quick Match', colors: ['#8fd8ff', '#2f9ff0', '#1a5ea3'] },
-  { id: 'home', label: 'Play', colors: ['#a6f572', '#2eb844', '#187528'] },
-  { id: 'daily', label: 'Daily', colors: ['#ffc466', '#ff7416', '#b5430a'] },
-  { id: 'awards', label: 'Awards', colors: ['#fff075', '#ffba08', '#bd7400'] },
-];
-
-const TabBar: React.FC<{ tab: HomeTab; onTab: (t: HomeTab) => void; badges: Partial<Record<HomeTab, string | null>> }> = ({ tab, onTab, badges }) => (
-  <nav className="tab-bar fixed left-0 right-0 bottom-0 z-40 flex justify-center pointer-events-none" aria-label="Menu">
-    <div
-      className="pointer-events-auto w-full max-w-md flex items-end justify-around px-2 pt-2 rounded-t-[28px] border-t-2 border-white/40"
-      style={{
-        background: 'linear-gradient(180deg, #5e44d6 0%, #3d28ab 55%, #2b1a85 100%)',
-        boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.28), 0 -8px 28px rgba(25, 10, 75, 0.38)',
-      }}
-    >
-      {TABS.map(t => {
-        const on = tab === t.id;
-        const big = t.id === 'home';
-        const size = on ? (big ? 58 : 50) : big ? 48 : 42;
-        return (
-          <button
-            key={t.id}
-            onClick={() => onTab(t.id)}
-            aria-current={on ? 'page' : undefined}
-            aria-label={t.ariaLabel}
-            title={t.ariaLabel ?? t.label}
-            className="relative flex-1 flex flex-col items-center gap-1 pb-0.5 min-w-0 group"
-          >
-            <span
-              className="relative flex items-center justify-center rounded-[18px] text-white transition-transform duration-200 overflow-visible"
-              style={{
-                width: size,
-                height: size,
-                transform: on ? 'translateY(-11px)' : 'none',
-                background: `linear-gradient(180deg, ${t.colors[0]}, ${t.colors[1]})`,
-                boxShadow: on
-                  ? `0 5px 0 ${t.colors[2]}, 0 0 0 3px #ffffff, 0 10px 18px rgba(20, 8, 70, 0.38), inset 0 3px 0 rgba(255,255,255,0.55)`
-                  : `0 3px 0 ${t.colors[2]}, inset 0 2px 0 rgba(255,255,255,0.45)`,
-                opacity: on ? 1 : 0.9,
-              }}
-            >
-              {/* Glossy top dome highlight */}
-              <span
-                className="pointer-events-none absolute top-[3px] left-[6px] right-[6px] h-[38%] rounded-t-[13px] rounded-b-full"
-                style={{ background: 'linear-gradient(180deg, rgba(255,255,255,0.48), rgba(255,255,255,0.04))' }}
-                aria-hidden
-              />
-              <DockIcon3D id={t.id} className={`relative z-[1] drop-shadow-[0_2px_1px_rgba(0,0,0,0.22)] ${on ? 'w-9 h-9' : big ? 'w-8 h-8' : 'w-7 h-7'}`} />
-              {badges[t.id] && (
-                <span
-                  className="absolute -top-2 -right-2 z-[2] min-w-[20px] h-[20px] px-1 rounded-full bg-gradient-to-b from-[#ff5e78] to-[#e01e41] text-white font-display text-[11px] leading-[20px] text-center"
-                  style={{ boxShadow: '0 2px 0 #8f0b23, 0 0 0 2px #ffffff' }}
-                  aria-hidden
-                >
-                  {badges[t.id]}
-                </span>
-              )}
-            </span>
-            <span
-              className={`font-display text-[11px] leading-none transition-all whitespace-nowrap ${
-                on ? 'text-[#fff7b8] -mt-3 drop-shadow-[0_1.5px_0_rgba(20,8,70,0.6)]' : 'text-white/80'
-              }`}
-            >
-              {t.label}
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  </nav>
-);
 
 const StarGlyph: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
   <svg viewBox="0 0 24 24" className={className} aria-hidden>
