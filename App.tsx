@@ -449,7 +449,7 @@ const App: React.FC = () => {
   };
   // What each step means, shown in the lesson panel while coaching
   const coachDetail = {
-    pick: 'Your first piece must touch your home row, the glowing strip at the bottom. The shadow shows where one can go. Tap a piece below to pick it up.',
+    pick: 'Your first piece must touch your home row at the bottom. The diamonds mark every square it can use, and the shadow shows one spot. Tap a piece below to pick it up.',
     turn: "It's turned the wrong way for its shadow. Tap Rotate to turn it a quarter turn, or just tap the piece again. Flip mirrors it.",
     place: offShadow ? 'Close! Slide it so it covers the shadow exactly.' : 'Now drag the piece onto the shadow, or simply tap the shadow.',
     confirm: "Perfect fit! Tap Confirm to lock it in. Changed your mind? Drag it somewhere else, or tap ✕ to put it back.",
@@ -2146,7 +2146,7 @@ const App: React.FC = () => {
             opponentName={playerName(opponentOf(gameState.currentPlayer))}
             lastPlacement={gameState.lastPlacement}
             recent={recentMoves}
-            anchors={showHints && !guide?.coach ? anchors : null}
+            anchors={showHints ? anchors : null}
             guide={boardGuide}
             threats={threats}
             effects={effects}
