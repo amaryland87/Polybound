@@ -56,8 +56,8 @@ const line = (x: number, y: number, len: number, vertical: boolean): [number, nu
 export const LESSONS: Lesson[] = [
   {
     title: 'Pick, turn, place',
-    goal: 'You are Crimson. Your first piece must touch your home row, the glowing strip along the bottom. Pick a piece, turn it to match its shadow, then drop it on the shadow.',
-    success: 'Every game starts this way: one piece on your home row. Cobalt does the same from the top row. You can turn any piece by tapping it or the Rotate button, and mirror it with Flip.',
+    goal: 'You are Crimson. Your first piece must touch your home row, the glowing strip along the bottom, where the diamonds are. Pick a piece, turn it to match its shadow, then drop it on the shadow.',
+    success: 'Every game starts this way: one piece on your home row. Cobalt does the same from the top row. From now on the diamonds show where your next piece can connect. Turn any piece with Rotate or by tapping it, and mirror it with Flip.',
     hand: ['5-1', '4-2', '3-2'],
     setup: [],
     isComplete: s => crimsonPieces(s) >= 1,
