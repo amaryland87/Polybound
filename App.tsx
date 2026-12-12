@@ -157,6 +157,8 @@ const App: React.FC = () => {
   const [continueOffer, setContinueOffer] = useState(false);
   const [continuesUsed, setContinuesUsed] = useState<ContinueKind[]>([]);
   const [removeMode, setRemoveMode] = useState(false);
+  // A life the continue offer took up front, given back if the player keeps playing
+  const lifeHeldRef = useRef(false);
   // Quick Match against the AI: the rating after the game and the change it made
   const [ratingResult, setRatingResult] = useState<{ rating: number; delta: number } | null>(null);
   // A short pause after the last piece lands, so it can be seen before the results cover the board
@@ -476,6 +478,7 @@ const App: React.FC = () => {
     setContinueOffer(false);
     setContinuesUsed([]);
     setRemoveMode(false);
+    lifeHeldRef.current = false;
     setFinale(false);
     finaleSoundRef.current = null;
     submittedTurnRef.current = null;
@@ -809,7 +812,8 @@ const App: React.FC = () => {
       setOutcome(rec);
       setProgress(rec.progress);
       // Only defeat or resignation on levels after World 1 costs 1 life; beating the rival keeps your life
-      if (mode === 'Ladder' && level && levelCostsLife(level.index) && costsLifeOnFinish(w === localPlayer)) {
+      // (A continue offer may already have taken it)
+      if (lossCostsLife(gs) && !lifeHeldRef.current) {
         setLives(spendLife());
       }
       // Earn boosters from Boss clears, first-time 3-star clears, Daily first wins, and Achievements
@@ -882,6 +886,10 @@ const App: React.FC = () => {
     setAnnouncement(`Game over. ${w === 'Draw' ? 'Draw' : `${playerName(w as Player)} ${w === localPlayer ? 'win' : 'wins'}`}, ${gs.scores[1]} to ${gs.scores[2]}.`);
     if (isOnline && gs.endReason === 'timeout' && w !== localPlayer) linkRef.current?.send({ t: 'timeout' });
   };
+
+  // Whether finishing this game as it stands costs a life (a lost level after World 1)
+  const lossCostsLife = (gs: GameState) =>
+    mode === 'Ladder' && !!level && levelCostsLife(level.index) && costsLifeOnFinish(gs.winner === localPlayer);
 
   // Continue after a loss (levels only): which options there are for a game that just ended
   const continueOptions = (gs: GameState) => {
@@ -976,6 +984,14 @@ const App: React.FC = () => {
       }
       // A level that's about to be lost offers a continue first; the result is recorded once it's turned down
       if (continueOptions(gameState).any) {
+        // Take the life now, not when the offer is turned down, so closing the app here can't dodge it;
+        // continuing gives it back
+        if (lossCostsLife(gameState)) {
+          const before = livesState().count;
+          const after = spendLife();
+          setLives(after);
+          lifeHeldRef.current = after.count < before;
+        }
         setContinueOffer(true);
       } else {
         recordGameEnd(gameState);
@@ -1279,6 +1295,14 @@ const App: React.FC = () => {
     setContinueOffer(false);
     setRemoveMode(false);
     recordGameEnd(stateRef.current);
+    lifeHeldRef.current = false;
+  };
+
+  // Keeping on playing hands back the life the offer took
+  const returnHeldLife = () => {
+    if (!lifeHeldRef.current) return;
+    lifeHeldRef.current = false;
+    setLives(grantLife(1));
   };
 
   const pickContinue = (kind: ContinueKind) => {
@@ -1302,6 +1326,7 @@ const App: React.FC = () => {
     setBoosters(nextInv);
     setContinuesUsed(u => [...u, 'undo']);
     setContinueOffer(false);
+    returnHeldLife();
     gameIdRef.current += 1;
     setGameId(gameIdRef.current);
     setGameState(prev => ({ ...snapshot, timers: prev.timers }));
@@ -1324,6 +1349,7 @@ const App: React.FC = () => {
     setBoosters(nextInv);
     setContinuesUsed(u => [...u, 'remove']);
     setRemoveMode(false);
+    returnHeldLife();
     setUndoStack([]);
     gameIdRef.current += 1;
     setGameId(gameIdRef.current);
@@ -2291,7 +2317,7 @@ const App: React.FC = () => {
             canUndo={opts.undo}
             canRemove={opts.remove}
             used={continuesUsed}
-            costsLife={!!level && levelCostsLife(level.index) && !lives.unlimited}
+            costsLife={lifeHeldRef.current}
             onPick={pickContinue}
             onDecline={declineContinue}
           />
