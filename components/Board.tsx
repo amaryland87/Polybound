@@ -33,7 +33,7 @@ interface BoardProps {
   opponentName?: string;         // who could fill a gap the preview leaves, e.g. the rival's name
   lastPlacement: PlacedPiece | null;
   recent?: PlacedPiece[]; // the opponent's last few placements, oldest first, outlined so they're easy to spot
-  showCoreLabel?: boolean; // the CORE ×2 words inside the Core; the gold frame says enough once a player knows it
+  showCoreLabel?: boolean; // the CORE ×2 words inside the Core; fades out when turned off
   anchors: Point[] | null;
   threats: { gap: Point; owner: Player }[] | null;
   effects: BoardEffect[];
@@ -887,7 +887,7 @@ const Board: React.FC<BoardProps> = ({
         ))}
 
         {/* Core label rendered above rocks in a rock-free Core slot so rocks never occlude it */}
-        {showCoreLabel && <g pointerEvents="none">
+        <g pointerEvents="none" aria-hidden style={{ opacity: showCoreLabel ? 1 : 0, transition: 'opacity 900ms ease' }}>
           {coreLabel.compact ? (
             <text x={coreLabel.cx} y={coreLabel.cy + 5} textAnchor="middle" fontFamily="'Lilita One', sans-serif"
               fontSize={14} letterSpacing={1.5} fill="#ffe47a" opacity={0.62}
@@ -908,7 +908,7 @@ const Board: React.FC<BoardProps> = ({
               </text>
             </>
           )}
-        </g>}
+        </g>
 
         {/* Pieces */}
         {placedHistory.map(piece => (

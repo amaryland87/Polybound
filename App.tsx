@@ -2167,8 +2167,8 @@ const App: React.FC = () => {
             opponentName={playerName(opponentOf(gameState.currentPlayer))}
             lastPlacement={replayFrame ? replayFrame.last : gameState.lastPlacement}
             recent={replayFrame ? (replayFrame.last ? [replayFrame.last] : []) : recentMoves}
-            // The words inside the Core help in the first few games; after that the gold frame and the HUD's CORE ×2 say enough
-            showCoreLabel={inLesson || progress.games < 5}
+            // The words inside the Core say what it is at the start; they fade once you've put your first piece down
+            showCoreLabel={inLesson || !hasPlaced(gameState.placedHistory, localPlayer ?? 1)}
             anchors={showHints ? anchors : null}
             guide={boardGuide}
             threats={replayFrame ? null : threats}
