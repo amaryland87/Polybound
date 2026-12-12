@@ -26,7 +26,7 @@ Other scripts: `npm test` runs the unit tests (Vitest), `npm run typecheck` runs
 ## Controls
 
 Click or tap a piece, then click or drag on the board to place it.
-`R` or right-click rotates, `F` flips, `Esc` deselects, `U` undoes, and `H` toggles the move-hint diamonds.
+`R` or right-click rotates, `F` flips, `Esc` deselects, and `H` toggles the move-hint diamonds.
 Keyboard only: tab to a piece in the tray, press Space, move it with the arrow keys and press Enter.
 
 ## Features
@@ -40,6 +40,7 @@ Keyboard only: tab to a piece in the tray, press Space, move it with the arrow k
 - **Locker:** board themes and piece skins unlocked by wins, levels cleared, streaks, enclosures and Core control.
 - **Live feedback:** a Core control bar, a points preview on the piece you're placing, a red marker on the exact edge that makes a move illegal, and a dashed **+2** on the last open side of any piece.
 - **Post-game summary:** lead chart, turning point, biggest move, and a review of how many points you left on the table (computed in the AI worker).
+- **Undo:** an Undo button (tap twice to confirm) in Easy and Medium Quick Match against the AI. There's no free undo in Local 1v1, Hard, online games or the Daily; levels have the Undo booster instead.
 - **Saved games:** a game against the AI or a local friend is saved in the browser and can be resumed from the menu.
 - **New game:** the menu's New Game button opens a setup screen for the opponent and time limit. A coin flip decides who moves first. Win/loss records are kept per mode.
 - **Settings** (gear on the menu): sound and vibration, move hints, the Locker, the tutorial and the rules. In a game, the pause button opens sound, hints, the rules and the way back to the menu; offline clocks stop while it's open.
