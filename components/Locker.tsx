@@ -85,8 +85,8 @@ const Locker: React.FC<{
   const currentTheme = (THEMES.find(t => t.item.id === theme) ?? THEMES[0]).item;
   const unlocked = [...THEMES, ...SKINS].filter(c => isUnlocked(c, progress)).length;
   return (
-    <Modal title="Style" onClose={onClose} page={page}>
-      <p className="text-[13px] text-slate-200 mb-4 text-center">Unlock looks by winning, climbing the ladder and keeping your daily streak. {unlocked} of {THEMES.length + SKINS.length} unlocked.</p>
+    <Modal title="Style" onClose={onClose} page={page} icon="locker" subtitle={`${unlocked} of ${THEMES.length + SKINS.length} looks unlocked`}>
+      <p className="text-[13px] text-slate-200 mb-4">Unlock new looks by winning games, clearing levels on the map and keeping your daily streak.</p>
       <h3 className="rule-h mb-2">Pieces</h3>
       <Grid items={SKINS} equipped={skin} progress={progress} onEquip={id => onEquip({ skin: id })}
         render={s => <Preview skin={s.id} theme={currentTheme} />} />

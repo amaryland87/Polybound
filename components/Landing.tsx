@@ -10,7 +10,8 @@ import { LivesSnapshot } from '../utils/lives';
 import { myWeek, weekTotal } from '../utils/weekly';
 import { PIECES_TEMPLATE, QUICK_BOARD_SIZES, QUICK_HAND_SIZES } from '../constants';
 import TabBar, { HomeTab } from './TabBar';
-import TopBar from './TopBar';
+import TopBar, { WheelIcon } from './TopBar';
+import PageTitle from './PageTitle';
 
 const MODES: { id: Mode; label: string; blurb: string }[] = [
   { id: 'PvP', label: 'Local 1v1', blurb: 'Pass and play' },
@@ -175,6 +176,13 @@ const OnlinePanel: React.FC<{ lobby: OnlineLobby }> = ({ lobby }) => {
   );
 };
 
+const BOARD_MODES = [
+  { id: 'classic', label: 'Classic' },
+  { id: 'shaped', label: 'Shaped' },
+  { id: 'water-ice', label: 'Water+Ice' },
+  { id: 'mix', label: 'All Mix' },
+] as const;
+
 const choice = (on: boolean) => `btn3d rounded-2xl text-left ${on ? 'btn-yellow' : 'btn-indigo'}`;
 
 // Battle tab: pick the opponent and the clock, then start (or open an online room)
@@ -187,26 +195,50 @@ const Setup: React.FC<{
 }> = ({ prefs, onPrefs, stats, online, onStart }) => {
   const lobbyBusy = prefs.mode === 'Online' && (online.status === 'hosting' || online.status === 'joining');
   const record = recordText(prefs.mode, stats);
+  const [rulesOpen, setRulesOpen] = React.useState(false);
+  const rulesSummary = [
+    TIME_OPTIONS.find(t => t.val === prefs.timeLimit)?.label ?? 'Off',
+    `${prefs.boardSize}×${prefs.boardSize}`,
+    prefs.handSize >= PIECES_TEMPLATE.length ? 'All pieces' : `${prefs.handSize} pieces`,
+    BOARD_MODES.find(m => m.id === prefs.boardMode)?.label ?? 'Classic',
+  ].join(' · ');
   return (
     <div className="w-full max-w-xl mx-auto rise-in">
-      <div className="flex items-center justify-between mb-1.5 short:sr-only">
-        <h1 className="font-display text-[22px] tall:text-3xl text-white txt-pop">Battle</h1>
-      </div>
-      <div className="panel p-3 tall:p-5 rounded-[26px] space-y-2 tall:space-y-4 shorter:space-y-1 shorter:py-2 text-left">
+      <PageTitle icon="quick" title="Battle" subtitle="Pick an opponent, then play" />
+      <div className="panel p-3 tall:p-5 rounded-[26px] space-y-3 tall:space-y-4 text-left">
         <fieldset className="space-y-1.5" disabled={lobbyBusy}>
           <legend className={`${sectionLabel} mb-1`}>Opponent</legend>
           <div className="grid grid-cols-2 gap-2 tall:gap-2.5">
             {MODES.map(m => (
               <button key={m.id} aria-pressed={prefs.mode === m.id} onClick={() => onPrefs({ mode: m.id })}
-                className={`py-1 px-3 tall:py-2.5 tall:px-3.5 ${choice(prefs.mode === m.id)} ${m.id === 'Online' ? 'col-span-2' : ''}`}>
-                <div className="font-display text-[15.5px] tall:text-[17px] leading-tight">{m.label}</div>
-                <div className={`text-[10.5px] tall:text-[11px] font-bold mt-0.5 leading-tight [@media(max-height:680px)]:hidden ${prefs.mode === m.id ? 'text-[#8a4b00]' : 'text-white/70'}`} style={{ textShadow: 'none' }}>{m.blurb}</div>
+                className={`py-2 px-3 tall:py-2.5 tall:px-3.5 ${choice(prefs.mode === m.id)} ${m.id === 'Online' ? 'col-span-2' : ''}`}>
+                <div className="font-display text-[16px] tall:text-[17px] leading-tight">{m.label}</div>
+                <div className={`text-[12px] font-bold mt-0.5 leading-tight ${prefs.mode === m.id ? 'text-[#8a4b00]' : 'text-white/75'}`} style={{ textShadow: 'none' }}>{m.blurb}</div>
               </button>
             ))}
           </div>
-          {record && <p className="text-[11.5px] text-slate-200 font-extrabold pt-0.5">{record}</p>}
+          {record && <p className="text-[12.5px] text-slate-200 font-extrabold pt-0.5">{record}</p>}
         </fieldset>
 
+        <button
+          onClick={() => setRulesOpen(o => !o)}
+          aria-expanded={rulesOpen}
+          aria-controls="battle-rules"
+          disabled={lobbyBusy}
+          className="well w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-left hover:brightness-110 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd23f]"
+        >
+          <span className="flex-1 min-w-0">
+            <span className="block font-display text-[16px] text-white leading-tight">Rules</span>
+            <span className="block text-[13px] font-bold text-[#fff3a6] truncate">{rulesSummary}</span>
+          </span>
+          <span className="text-[12px] font-display text-white/75">{rulesOpen ? 'Done' : 'Change'}</span>
+          <svg viewBox="0 0 20 20" className={`w-5 h-5 text-white/75 transition-transform ${rulesOpen ? 'rotate-180' : ''}`} fill="currentColor" aria-hidden>
+            <path fillRule="evenodd" d="M5.3 7.3a1 1 0 011.4 0L10 10.6l3.3-3.3a1 1 0 111.4 1.4l-4 4a1 1 0 01-1.4 0l-4-4a1 1 0 010-1.4z" clipRule="evenodd" />
+          </svg>
+        </button>
+
+        {rulesOpen && (
+        <div id="battle-rules" className="space-y-3">
         <fieldset className="space-y-1.5" disabled={lobbyBusy}>
           <legend className={`${sectionLabel} mb-1`}>Time limit (per player)</legend>
           <div className="grid grid-cols-4 gap-2">
@@ -250,12 +282,7 @@ const Setup: React.FC<{
         <fieldset className="space-y-1.5" disabled={lobbyBusy}>
           <legend className={`${sectionLabel} mb-1`}>Obstacles &amp; Shape</legend>
           <div className="grid grid-cols-4 gap-1.5 tall:gap-2">
-            {([
-              { id: 'classic', label: 'Classic' },
-              { id: 'shaped', label: 'Shaped' },
-              { id: 'water-ice', label: 'Water+Ice' },
-              { id: 'mix', label: 'All Mix' },
-            ] as const).map(opt => (
+            {BOARD_MODES.map(opt => (
               <button
                 key={opt.id}
                 aria-pressed={prefs.boardMode === opt.id}
@@ -268,7 +295,10 @@ const Setup: React.FC<{
           </div>
         </fieldset>
 
-        <p className="text-[11.5px] text-slate-200 text-center short:hidden">
+        </div>
+        )}
+
+        <p className="text-[12.5px] text-slate-200 text-center">
           {prefs.mode === 'Online'
             ? 'Whoever creates the game picks these settings.'
             : 'A coin flip decides who moves first.'}
@@ -438,6 +468,7 @@ const Landing: React.FC<LandingProps> = ({
 
   // Other tabs (Locker, Quick Match, Daily, Awards) keep the clean padded layout
   const weekDays = tab === 'daily' ? myWeek(progress, daily.key) : [];
+  const dailyStreak = currentStreak(progress.dailyWins, daily.key);
   const weekLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
   return (
     <div className="w-full max-w-md flex flex-col flex-1 min-h-0" style={{ paddingBottom: 'calc(90px + max(0px, env(safe-area-inset-bottom, 0px) - 18px))' }}>
@@ -445,19 +476,29 @@ const Landing: React.FC<LandingProps> = ({
       <div className="w-full pt-3 flex-1 min-h-0 overflow-y-auto overscroll-contain">
         {tab === 'daily' ? (
           <div className="space-y-3">
+            <PageTitle
+              icon="daily"
+              title="Daily"
+              subtitle={dailyStreak > 0 ? `${dailyStreak}-day streak · a new board every day` : 'A new board every day, the same for everyone'}
+              className="!mb-0"
+            />
             <DailyCard daily={daily} progress={progress} onPlay={onDaily} />
             <button
               onClick={onSpin}
-              className={`btn3d ${canSpin ? 'btn-yellow shine' : 'btn-indigo'} w-full rounded-2xl px-4 py-3 flex items-center gap-3 text-left`}
+              className="well w-full rounded-2xl px-3 py-2 flex items-center gap-3 text-left hover:brightness-110 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd23f]"
             >
-              <img src="./ui/wheel.png" alt="" aria-hidden draggable={false} className="w-11 h-11 shrink-0 object-contain drop-shadow-[0_2px_2px_rgba(0,0,0,0.28)]" />
+              <WheelIcon className={`w-9 h-9 shrink-0 ${canSpin ? 'wheel-nudge' : 'opacity-70'}`} />
               <span className="flex-1 min-w-0">
-                <span className="block font-display text-lg leading-tight">Daily Bonus Wheel</span>
-                <span className={`block text-[12px] font-bold ${canSpin ? 'text-[#8a4b00]' : 'text-white/80'}`} style={{ textShadow: 'none' }}>
-                  {canSpin ? 'Free daily spin ready — booster + 1 ♥ life!' : 'Already spun today · Come back tomorrow'}
+                <span className="block font-display text-[16px] leading-tight text-white">Bonus wheel</span>
+                <span className="block text-[12.5px] font-bold text-slate-200 truncate">
+                  {canSpin ? 'Free spin ready: a booster or a life' : 'Spun today · back tomorrow'}
                 </span>
               </span>
-              <span className="font-display text-base shrink-0">{canSpin ? 'SPIN!' : 'VIEW'}</span>
+              {canSpin ? (
+                <span className="btn3d btn-yellow px-3 py-1.5 rounded-xl font-display text-[15px] shrink-0">SPIN</span>
+              ) : (
+                <span className="font-display text-[13px] text-white/70 shrink-0">View</span>
+              )}
             </button>
 
             {/* Weekly Daily Progress Card */}
@@ -480,7 +521,7 @@ const Landing: React.FC<LandingProps> = ({
                           : 'bg-[#1b1250]/40'
                       } ${d.future ? 'opacity-45' : ''}`}
                     >
-                      <span className="text-[10px] font-extrabold text-slate-300">{weekLabels[i]}</span>
+                      <span className="text-[11px] font-extrabold text-slate-300">{weekLabels[i]}</span>
                       <span className="font-display text-sm mt-0.5 leading-none text-white">
                         {d.future ? '·' : d.score === null ? '—' : d.won ? '✓' : '×'}
                       </span>
@@ -491,7 +532,7 @@ const Landing: React.FC<LandingProps> = ({
                   );
                 })}
               </div>
-              <p className="text-[11.5px] font-bold text-slate-200 leading-snug">
+              <p className="text-[12.5px] font-bold text-slate-200 leading-snug">
                 Win today&apos;s Daily for a free booster + 1 ♥ life, and keep your streak alive.
               </p>
             </section>

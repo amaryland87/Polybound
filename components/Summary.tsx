@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import TabIcon from './TabIcons';
+import { TrophyIcon } from './AwardIcons';
 import { GameState, Player } from '../types';
 import { RecordOutcome } from '../utils/storage';
 import { cosmeticName } from '../utils/cosmetics';
@@ -68,7 +70,7 @@ const Summary: React.FC<SummaryProps> = props => {
   if (props.rewardLine) {
     rewardChips.push({
       key: 'progress',
-      icon: <span aria-hidden>🗺️</span>,
+      icon: <TabIcon id="home" className="w-5 h-5 shrink-0" />,
       label: props.rewardLine,
       bg: 'bg-gradient-to-b from-[#c29cff] to-[#8152ff]',
       text: 'text-white',
@@ -86,7 +88,7 @@ const Summary: React.FC<SummaryProps> = props => {
   outcome?.unlocked.forEach(id => {
     rewardChips.push({
       key: `unlock-${id}`,
-      icon: <span aria-hidden>🎨</span>,
+      icon: <TabIcon id="locker" className="w-5 h-5 shrink-0" />,
       label: cosmeticName(id),
       bg: 'bg-gradient-to-b from-[#fff071] to-[#ffbe0b]',
       text: 'text-[#6e3b00]',
@@ -95,7 +97,7 @@ const Summary: React.FC<SummaryProps> = props => {
   outcome?.achieved.forEach(id => {
     rewardChips.push({
       key: `ach-${id}`,
-      icon: <img src="./ui/trophy.png" alt="" aria-hidden draggable={false} className="w-5 h-5 shrink-0 rounded-[5px]" />,
+      icon: <TrophyIcon className="w-5 h-5 shrink-0" />,
       label: achievementTitle(id),
       bg: 'bg-gradient-to-b from-[#7fd6ff] to-[#2f8fe0]',
       text: 'text-white',
