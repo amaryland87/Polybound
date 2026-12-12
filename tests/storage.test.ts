@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { DEFAULT_PREFS, completeTutorialLevel, loadGame, loadPrefs, loadProgress, loadStats, recordResult, saveGame, savePrefs } from '../utils/storage';
+import { DEFAULT_PREFS, completeTutorialLevel, loadGame, loadPrefs, loadProgress, loadStats, recordResult, saveGame, savePrefs, saveOnlineGame, loadOnlineGame, clearOnlineGame } from '../utils/storage';
 import { applyMove, createInitialState } from '../utils/gameLogic';
 import { piece } from './helpers';
 
@@ -132,5 +132,26 @@ describe('storage', () => {
     // Corrupted undo entry
     setRaw({ schemaVersion: 1, mode: 'Hard', state: validState, undo: [{ broken: true }] });
     expect(loadGame()).toBeNull();
+  });
+});
+
+describe('online game save', () => {
+  const link = { anything: 1 };
+
+  it('round-trips and only clears for the window that owns it', () => {
+    const state = applyMove(createInitialState(360), piece('5-1'), { x: 0, y: 13 });
+    saveOnlineGame({ tab: 'a', state, link });
+    expect(loadOnlineGame()).toEqual({ tab: 'a', state, link });
+    clearOnlineGame('b');
+    expect(loadOnlineGame()).not.toBeNull();
+    clearOnlineGame('a');
+    expect(loadOnlineGame()).toBeNull();
+  });
+
+  it('ignores finished or broken saves', () => {
+    saveOnlineGame({ tab: 'a', state: { ...createInitialState(null), gameOver: true }, link });
+    expect(loadOnlineGame()).toBeNull();
+    localStorage.setItem('polybound-online-v1', '{nope');
+    expect(loadOnlineGame()).toBeNull();
   });
 });

@@ -5,7 +5,8 @@ import { applyMove, bridgedSquares, getOrientations, hasPlaced, isValidMove, nor
 
 // 2: pieces closed in by their own owner are sealed and score for nobody
 // 3: the host picks the board size and the starting hand
-export const PROTOCOL_VERSION = 3;
+// 4: game messages are numbered and acknowledged so a dropped link can resume without losing any
+export const PROTOCOL_VERSION = 4;
 
 export type NetMessage =
   | { t: 'hello'; v: number }
@@ -14,6 +15,94 @@ export type NetMessage =
   | { t: 'resign' }
   | { t: 'timeout' }
   | { t: 'rematch' };
+
+// What actually travels over the data channel. Game messages ride in numbered envelopes; the rest belong to the link.
+export type WireMessage =
+  | { t: 'hello'; v: number }
+  | { t: 'env'; seq: number; ack: number; m: NetMessage }
+  | { t: 'ping'; ack: number }
+  | { t: 'bye' };
+
+export function parseWire(data: unknown): WireMessage | null {
+  if (!isObj(data)) return null;
+  const isCount = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
+  switch (data.t) {
+    case 'hello':
+      return typeof data.v === 'number' ? { t: 'hello', v: data.v } : null;
+    case 'ping':
+      return isCount(data.ack) ? { t: 'ping', ack: data.ack } : null;
+    case 'bye':
+      return { t: 'bye' };
+    case 'env': {
+      if (!isCount(data.seq) || !isCount(data.ack)) return null;
+      const m = parseMessage(data.m);
+      return m && m.t !== 'hello' ? { t: 'env', seq: data.seq, ack: data.ack, m } : null;
+    }
+    default:
+      return null;
+  }
+}
+
+type Envelope = Extract<WireMessage, { t: 'env' }>;
+
+// Everything a channel needs to carry on after the page reloads
+export interface ChannelState {
+  nextSeq: number;
+  received: number;
+  outbox: { seq: number; m: NetMessage }[];
+}
+
+export function isChannelState(v: unknown): v is ChannelState {
+  if (!isObj(v)) return false;
+  const count = (n: unknown) => Number.isInteger(n) && (n as number) >= 0;
+  return count(v.nextSeq) && count(v.received) && Array.isArray(v.outbox)
+    && v.outbox.every(e => isObj(e) && count(e.seq) && parseMessage(e.m) !== null);
+}
+
+// Keeps every game message until the other side confirms it, and drops repeats on the way in.
+// After a reconnect, whatever the other side never confirmed is sent again, in order.
+export class ReliableChannel {
+  private nextSeq = 1;
+  private received = 0;
+  private outbox: { seq: number; m: NetMessage }[] = [];
+
+  constructor(saved?: ChannelState) {
+    if (saved) {
+      this.nextSeq = saved.nextSeq;
+      this.received = saved.received;
+      this.outbox = saved.outbox.map(e => ({ seq: e.seq, m: parseMessage(e.m)! }));
+    }
+  }
+
+  save(): ChannelState {
+    return { nextSeq: this.nextSeq, received: this.received, outbox: this.outbox.map(e => ({ ...e })) };
+  }
+
+  get ack() { return this.received; }
+  get unconfirmed() { return this.outbox.length; }
+
+  wrap(m: NetMessage): Envelope {
+    const seq = this.nextSeq++;
+    this.outbox.push({ seq, m });
+    return { t: 'env', seq, ack: this.received, m };
+  }
+
+  confirm(ack: number) {
+    if (this.outbox.length && this.outbox[0].seq <= ack) this.outbox = this.outbox.filter(e => e.seq > ack);
+  }
+
+  // The message to hand to the game, or null for a repeat (or one that arrived ahead of a gap; it will come again)
+  accept(env: Envelope): NetMessage | null {
+    this.confirm(env.ack);
+    if (env.seq !== this.received + 1) return null;
+    this.received = env.seq;
+    return env.m;
+  }
+
+  pending(): Envelope[] {
+    return this.outbox.map(e => ({ t: 'env', seq: e.seq, ack: this.received, m: e.m }));
+  }
+}
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const isPlayer = (v: unknown): v is Player => v === 1 || v === 2;
