@@ -1,17 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import Modal from './Modal';
 import { BOOSTERS, BoosterInventory } from '../utils/boosters';
-import { BOOSTER_PACKS, BoosterPack, buyBoosterPack, priceFor, purchasesAvailable, subscribeStorePrices } from '../utils/store';
+import { BOOSTER_PACKS, BoosterPack, buyBoosterPack, priceFor, purchasesAvailable, restoreAvailable, restorePurchases, subscribeStorePrices } from '../utils/store';
+import { isNative } from '../utils/native';
 
 const BoosterShop: React.FC<{
   boosters: BoosterInventory;
   onBought: () => void;
-  onClose: () => void;
-}> = ({ boosters, onBought, onClose }) => {
+  onClose?: () => void;
+  page?: boolean;
+}> = ({ boosters, onBought, onClose, page = false }) => {
   const [busy, setBusy] = useState<string | null>(null);
+  const [restoring, setRestoring] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [, setPriceTick] = useState(0);
   const available = purchasesAvailable();
+  const canRestore = restoreAvailable();
 
   useEffect(() => subscribeStorePrices(() => setPriceTick(t => t + 1)), []);
 
@@ -26,14 +30,42 @@ const BoosterShop: React.FC<{
     } else if (result === 'error') {
       setNote("Purchase couldn't be completed. Please check your connection or payment method and try again.");
     } else if (result === 'unavailable') {
-      setNote('In-app purchases are available in the iOS app. Earn free boosters from the Daily Wheel & 3★ clears!');
+      setNote(isNative
+        ? 'Store is currently unavailable. Please check your connection and try again.'
+        : 'In-app purchases are available in the iOS app. Earn free boosters from the Daily Wheel & 3★ clears!');
+    }
+  };
+
+  const restore = async () => {
+    if (restoring || !!busy) return;
+    setRestoring(true);
+    setNote(null);
+    const result = await restorePurchases();
+    setRestoring(false);
+    if (result === 'restored') {
+      onBought();
+      setNote('Purchases restored!');
+    } else if (result === 'none') {
+      setNote('No restorable purchases found for this account.');
+    } else if (result === 'error') {
+      setNote("Couldn't restore purchases right now. Please try again.");
+    } else {
+      setNote(isNative
+        ? 'Store is currently unavailable. Please try again shortly.'
+        : 'Restore Purchases is available in the iOS app.');
     }
   };
 
   return (
-    <Modal title="Booster Shop" onClose={onClose}>
+    <Modal
+      title={page ? 'Shop' : 'Booster Shop'}
+      icon={page ? 'shop' : undefined}
+      subtitle={page ? 'Stock up on boosters & packs' : undefined}
+      page={page}
+      onClose={onClose}
+    >
       <p className="text-[12.5px] text-slate-200 mb-3 text-center">
-        Stock up on Saga boosters — or earn free ones from the Daily Spin Wheel, Daily wins, 3★ clears & Bosses.
+        Stock up on Saga boosters — or earn free ones from the Daily Spin Wheel, Daily wins, 3★ clears &amp; Bosses.
       </p>
 
       {/* Current stash */}
@@ -55,7 +87,7 @@ const BoosterShop: React.FC<{
           <button
             key={pack.id}
             onClick={() => buy(pack)}
-            disabled={!!busy || !available}
+            disabled={!!busy || restoring || !available}
             className="btn3d btn-white w-full flex items-center gap-3 p-3 rounded-2xl text-left disabled:opacity-60"
           >
             <img
@@ -77,13 +109,23 @@ const BoosterShop: React.FC<{
         ))}
       </div>
 
-      {available && (
-        <p className="mt-3 text-[11px] font-bold text-center text-slate-300">
-          All packs are single-use consumables saved to this device and cannot be restored after use.
-        </p>
+      {(canRestore || isNative) && (
+        <div className="mt-4 flex flex-col items-center gap-2">
+          <button
+            type="button"
+            onClick={restore}
+            disabled={restoring || !!busy}
+            className="btn3d btn-indigo px-4 py-2 rounded-xl font-display text-sm disabled:opacity-60"
+          >
+            {restoring ? 'Restoring…' : 'Restore Purchases'}
+          </button>
+          <p className="text-[11px] font-bold text-center text-slate-300">
+            Booster packs are single-use consumables saved to this device.
+          </p>
+        </div>
       )}
 
-      {(note || !available) && (
+      {(note || (!available && !isNative)) && (
         <p className="mt-3 text-[12px] font-bold text-center text-slate-200" role="status">
           {note ?? 'In-app purchases are available in the iOS app. Spin the Daily Wheel for free boosters!'}
         </p>

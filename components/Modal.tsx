@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import PageTitle from './PageTitle';
 import { TabIconId } from './TabIcons';
 
@@ -12,9 +12,27 @@ const Modal: React.FC<{
   title, onClose = () => {}, children, footer, page = false, icon, subtitle,
 }) => {
   const closeRef = useRef<HTMLButtonElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [canScrollDown, setCanScrollDown] = useState(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const id = `modal-${title.replace(/\W+/g, '-').toLowerCase()}`;
+
+  const updateScrollFade = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    setCanScrollDown(el.scrollHeight - el.clientHeight - el.scrollTop > 8);
+  }, []);
+
+  useEffect(() => {
+    if (page) return;
+    updateScrollFade();
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(updateScrollFade);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [page, updateScrollFade]);
 
   useEffect(() => {
     if (page) return;
@@ -71,12 +89,20 @@ const Modal: React.FC<{
           </svg>
         </button>
         <div
+          ref={scrollRef}
+          onScroll={updateScrollFade}
           className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y no-scrollbar rounded-[26px] p-5 pt-9 pb-6 sm:p-6 sm:pt-10"
           style={{ WebkitOverflowScrolling: 'touch' }}
         >
           {children}
           {footer}
         </div>
+        {canScrollDown && (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-10 rounded-b-[26px] bg-gradient-to-t from-[#3a2fae] via-[#3a2fae]/70 to-transparent transition-opacity duration-200"
+          />
+        )}
       </div>
     </div>
   );

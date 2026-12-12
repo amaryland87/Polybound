@@ -1,7 +1,7 @@
 import React from 'react';
 import TabIcon from './TabIcons';
 
-export type HomeTab = 'locker' | 'quick' | 'home' | 'daily' | 'awards';
+export type HomeTab = 'shop' | 'quick' | 'home' | 'daily' | 'profile';
 
 // How the active tab is marked. Only the active tab gets a panel behind it; the rest sit flat on the bar.
 //  light:  a frosted white panel and a bright label (one neutral highlight for every tab)
@@ -14,11 +14,11 @@ export const TAB_BAR_STYLE: TabBarStyle = 'light';
 export const BAR_BG = 'linear-gradient(180deg, #3a2499 0%, #2a1878 60%, #21126a 100%)';
 
 export const TABS: { id: HomeTab; label: string; accent: [string, string, string] }[] = [
-  { id: 'locker', label: 'Style', accent: ['#ff8fd0', '#ef3b98', '#a3195f'] },
+  { id: 'shop', label: 'Shop', accent: ['#ff8fd0', '#ef3b98', '#a3195f'] },
   { id: 'quick', label: 'Battle', accent: ['#8fd2ff', '#2f9ff0', '#1a5ea3'] },
   { id: 'home', label: 'Map', accent: ['#93ec6a', '#2eb844', '#187528'] },
   { id: 'daily', label: 'Daily', accent: ['#ffbf66', '#ff7a1a', '#b5470a'] },
-  { id: 'awards', label: 'Awards', accent: ['#ffe066', '#ffb30f', '#b87000'] },
+  { id: 'profile', label: 'Profile', accent: ['#ffe066', '#ffb30f', '#b87000'] },
 ];
 
 const panelStyle = (style: TabBarStyle, accent: [string, string, string]): React.CSSProperties => {

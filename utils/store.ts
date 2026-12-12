@@ -4,6 +4,7 @@
 import { addHints } from './hints';
 import { MAX_LIVES, grantUnlimited, refillLives } from './lives';
 import { BoosterInventory, awardBoosters } from './boosters';
+import { isNative } from './native';
 
 export interface HintPack {
   id: string;     // App Store / RevenueCat product identifier
@@ -102,8 +103,15 @@ export function setLocalizedPrices(prices: Record<string, string>) {
   }
 }
 
+export function hasLocalizedPrice(productId: string): boolean {
+  return localizedPrices.has(productId);
+}
+
 export function priceFor(productId: string, fallback: string): string {
-  return localizedPrices.get(productId) ?? fallback;
+  const localized = localizedPrices.get(productId);
+  if (localized) return localized;
+  // On native iOS/Android, never display a hardcoded USD string before StoreKit returns localized pricing
+  return isNative ? '…' : fallback;
 }
 
 export function subscribeStorePrices(cb: () => void): () => void {
@@ -123,6 +131,7 @@ export function setRestoreProvider(p: RestoreProvider | null) {
 }
 
 export const purchasesAvailable = () => provider !== null;
+export const restoreAvailable = () => restoreProvider !== null;
 
 async function runPurchase(productId: string, onGrant: () => void): Promise<PurchaseResult> {
   if (!provider) return 'unavailable';

@@ -330,10 +330,12 @@ export const sfx = {
     tone(880, 0.025, 'triangle', 0.028, 0, 520);
     buzz('light', 6);
   },
-  // Subtle distinct placement cue for AI moves
+  // Subtle swoosh-to-thud placement cue + light tactile tap for AI moves
   aiMove: () => {
-    tone(311.13, 0.12, 'sine', 0.045, 0, 277.18);
-    tone(466.16, 0.14, 'triangle', 0.025, 0.02);
+    tone(420, 0.08, 'sine', 0.032, 0, 260);
+    tone(293.66, 0.13, 'triangle', 0.05, 0.045, 246.94);
+    tone(466.16, 0.12, 'sine', 0.025, 0.055);
+    buzz('light', 10);
   },
   // Soft warning chime + haptic when the turn timer is running low
   timerWarn: () => {
@@ -353,13 +355,13 @@ export const sfx = {
     tone(base, 0.14, 'triangle', 0.075, 0, base * 0.88);
     tone(base * 2, 0.18, 'sine', 0.06, 0.025);
     tone(base * 3, 0.14, 'sine', 0.025, 0.04);
-    buzz('light', 12);
+    buzz('medium', 16);
   },
   // Soft muted double-knock for illegal placement (gentle, never harsh)
   invalid: () => {
     tone(185, 0.11, 'triangle', 0.055, 0, 140);
     tone(155, 0.12, 'triangle', 0.045, 0.08, 125);
-    buzz('warning', [20, 30, 20]);
+    buzz('error', [22, 32, 22]);
   },
   // Shimmering ascending bell arpeggio, one note per Core square taken
   core: (squares: number) => {

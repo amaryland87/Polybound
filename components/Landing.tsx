@@ -452,9 +452,10 @@ const Landing: React.FC<LandingProps> = ({
   const currentWorldInit = Math.floor(Math.min(progress.ladder, LEVEL_COUNT - 1) / 10);
   const [visibleWorld, setVisibleWorld] = React.useState<number>(currentWorldInit);
 
+  const level1Cleared = progress.ladder > 0 || (progress.stars[0] ?? 0) > 0;
   const wonToday = !!progress.dailyTries[daily.key]?.won || progress.dailyWins.includes(daily.key);
   const dailyOpen = !wonToday && !dailyStatus(progress.dailyTries[daily.key]).done;
-  const dailyBadge = dailyOpen || canSpin ? '!' : null;
+  const dailyBadge = level1Cleared && (dailyOpen || canSpin) ? '!' : null;
   const totalStars = React.useMemo(
     () => Object.values(progress.stars).reduce((acc, s) => acc + s, 0),
     [progress.stars]
@@ -464,7 +465,7 @@ const Landing: React.FC<LandingProps> = ({
   const worldCleared = Math.max(0, Math.min(10, progress.ladder - visibleWorld * 10));
 
   const topBar = (
-    <TopBar lives={lives} totalStars={totalStars} canSpin={canSpin} onLives={onLives} onSpin={onSpin} onSettings={onSettings} />
+    <TopBar lives={lives} totalStars={totalStars} canSpin={canSpin} showSpinDot={level1Cleared} onLives={onLives} onSpin={onSpin} onSettings={onSettings} />
   );
 
   // Full-bleed Polybound 3D Saga Map view

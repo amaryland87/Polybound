@@ -4,7 +4,7 @@ import React from 'react';
 // a light band on the top edge of each shape and a small white gleam, all lit from the top left.
 // Pieces use the game's own Crimson and Cobalt colors.
 
-export type TabIconId = 'locker' | 'quick' | 'home' | 'daily' | 'awards';
+export type TabIconId = 'shop' | 'quick' | 'home' | 'daily' | 'profile' | 'locker' | 'awards';
 
 export const INK = '#2a1660';
 export const SW = 1.6; // outline width shared by every icon
@@ -35,6 +35,33 @@ const Piece: React.FC<{ cells: [number, number][]; x: number; y: number; s: numb
 
 export const TabIcon: React.FC<{ id: TabIconId; className?: string }> = ({ id, className = 'w-7 h-7' }) => {
   switch (id) {
+    // Shop: a candy storefront awning with a bright gem badge
+    case 'shop':
+      return (
+        <svg viewBox="0 0 36 36" className={className} aria-hidden>
+          <rect x="6" y="14" width="24" height="17" rx="3" fill="#fff6e6" stroke={INK} strokeWidth={SW} strokeLinejoin="round" />
+          <rect x="14" y="21" width="8" height="10" rx="1.8" fill={BLUE.fill} stroke={INK} strokeWidth={1.4} />
+          <path d="M4.5 11.5L7.5 5h21l3 6.5v2.6a3.4 3.4 0 0 1-6.8 0 3.4 3.4 0 0 1-6.7 0 3.4 3.4 0 0 1-6.7 0 3.4 3.4 0 0 1-6.8 0z" fill={RED.fill} stroke={INK} strokeWidth={SW} strokeLinejoin="round" />
+          <path d="M12.5 5l-1 6.5v2.6a3.4 3.4 0 0 0 6.5 0V5z" fill="#fff6e6" stroke={INK} strokeWidth={1.3} strokeLinejoin="round" />
+          <path d="M23.5 5l1 6.5v2.6a3.4 3.4 0 0 0 6.8 0v-2.6L28.5 5z" fill={GOLD.fill} stroke={INK} strokeWidth={1.3} strokeLinejoin="round" />
+          <rect x="8.5" y="6.8" width="19" height="2" rx="1" fill="#fff" opacity={0.5} />
+        </svg>
+      );
+
+    // Profile: a gold trophy cup with a star crest
+    case 'profile':
+      return (
+        <svg viewBox="0 0 36 36" className={className} aria-hidden>
+          <path d="M9 8.5H5.5v2.5c0 3.2 2.4 5.6 5.5 5.9M27 8.5h3.5v2.5c0 3.2-2.4 5.6-5.5 5.9" fill="none" stroke={INK} strokeWidth={4.4} strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M9 8.5H5.5v2.5c0 3.2 2.4 5.6 5.5 5.9M27 8.5h3.5v2.5c0 3.2-2.4 5.6-5.5 5.9" fill="none" stroke={GOLD.fill} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+          <rect x="15.5" y="20.5" width="5" height="6" fill="#e69a00" stroke={INK} strokeWidth={SW} />
+          <rect x="10.5" y="26" width="15" height="5.5" rx="2" fill={GOLD.fill} stroke={INK} strokeWidth={SW} />
+          <path d="M8.5 4.5h19v6.5c0 5.6-4.2 10-9.5 10s-9.5-4.4-9.5-10z" fill={GOLD.fill} stroke={INK} strokeWidth={SW} strokeLinejoin="round" />
+          <path d="M10.6 6.6h14.8v2.2H10.6z" fill={GOLD.light} opacity={0.9} />
+          <path d="M18 9.2l1.4 2.9 3.2.4-2.3 2.2.5 3.1L18 16.3l-2.8 1.5.5-3.1-2.3-2.2 3.2-.4z" fill="#fff6b0" stroke={INK} strokeWidth={1.1} strokeLinejoin="round" />
+        </svg>
+      );
+
     // Style: a paint swatch card behind a gold piece
     case 'locker':
       return (

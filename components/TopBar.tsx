@@ -114,11 +114,12 @@ export const TopBar: React.FC<{
   lives: LivesSnapshot;
   totalStars: number;
   canSpin: boolean;
+  showSpinDot?: boolean;
   onLives: () => void;
   onSpin: () => void;
   onSettings: () => void;
   barStyle?: TopBarStyle;
-}> = ({ lives, totalStars, canSpin, onLives, onSpin, onSettings, barStyle = TOP_BAR_STYLE }) => {
+}> = ({ lives, totalStars, canSpin, showSpinDot = true, onLives, onSpin, onSettings, barStyle = TOP_BAR_STYLE }) => {
   const bar = barStyle === 'bar';
   const chip = bar ? WELL : PILL;
   const livesLabel = lives.unlimited
@@ -162,11 +163,11 @@ export const TopBar: React.FC<{
           onClick={onSpin}
           className={`relative w-11 h-11 rounded-[14px] inline-flex items-center justify-center shrink-0 transition-transform active:scale-95 ${focus}`}
           style={bar ? FROST : undefined}
-          aria-label="Daily Bonus Wheel, free spin ready"
+          aria-label={showSpinDot ? 'Daily Bonus Wheel, free spin ready' : 'Daily Bonus Wheel'}
           title="Daily Bonus Wheel"
         >
-          <WheelIcon className={`wheel-nudge ${bar ? 'w-10 h-10' : 'w-11 h-11 drop-shadow-[0_3px_2px_rgba(12,6,48,0.5)]'}`} />
-          <Dot className={bar ? '-top-1 -right-1' : 'top-0 right-0'} />
+          <WheelIcon className={`${showSpinDot ? 'wheel-nudge' : ''} ${bar ? 'w-10 h-10' : 'w-11 h-11 drop-shadow-[0_3px_2px_rgba(12,6,48,0.5)]'}`} />
+          {showSpinDot && <Dot className={bar ? '-top-1 -right-1' : 'top-0 right-0'} />}
         </button>
       )}
       <button

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import Modal from './Modal';
 import { LivesSnapshot, MAX_LIVES, formatLifeTimer, formatUnlimited } from '../utils/lives';
 import { LIFE_PACKS, UNLIMITED_PACKS, UnlimitedPack, buyLifePack, buyUnlimitedPack, priceFor, purchasesAvailable, subscribeStorePrices } from '../utils/store';
+import { isNative } from '../utils/native';
 
 const HeartIcon: React.FC<{ on: boolean; className?: string }> = ({ on, className = 'w-8 h-8' }) => (
   <svg viewBox="0 0 24 24" className={className} aria-hidden>
@@ -49,7 +50,9 @@ const LivesModal: React.FC<{
     } else if (result === 'error') {
       setNote("Purchase couldn't be completed. Please check your connection or payment method and try again.");
     } else if (result === 'unavailable') {
-      setNote('In-app purchases are available in the iOS app. Your next life regenerates automatically!');
+      setNote(isNative
+        ? 'Store is currently unavailable. Your next life regenerates automatically!'
+        : 'In-app purchases are available in the iOS app. Your next life regenerates automatically!');
     }
   };
 
@@ -65,7 +68,9 @@ const LivesModal: React.FC<{
     } else if (result === 'error') {
       setNote("Purchase couldn't be completed. Please check your connection or payment method and try again.");
     } else if (result === 'unavailable') {
-      setNote('In-app purchases are available in the iOS app. Your next life regenerates automatically!');
+      setNote(isNative
+        ? 'Store is currently unavailable. Your next life regenerates automatically!'
+        : 'In-app purchases are available in the iOS app. Your next life regenerates automatically!');
     }
   };
 
@@ -91,8 +96,8 @@ const LivesModal: React.FC<{
               : `Next life in ${formatLifeTimer(lives.msToNext)}`}
         </div>
 
-        <p className="text-[12.5px] font-bold text-slate-200 leading-snug mb-4">
-          You regenerate <span className="text-white">1 life every 15 minutes</span> up to {MAX_LIVES}. Beating your rival keeps your life: you only lose one if you are defeated or resign. <span className="text-white">World 1 is free</span>, so losing there never costs a life.
+        <p className="text-[12.5px] font-bold text-slate-200 leading-snug mb-4 text-balance">
+          <span className="text-white">1 life every 15 min</span> · <span className="text-white">World 1 is always free.</span> Win to keep your life.
         </p>
 
         {/* Active life recovery guidance */}
@@ -102,7 +107,7 @@ const LivesModal: React.FC<{
           </span>
           <span className="flex-1 min-w-0">
             <span className="block font-display text-[16px] text-white leading-tight">Earn a free life</span>
-            <span className="block text-[11.5px] font-bold text-slate-200 leading-snug">
+            <span className="block text-[11.5px] font-bold text-slate-200 leading-snug text-balance">
               Win today&apos;s Daily Challenge or spin the Bonus Wheel for +1 life!
             </span>
           </span>

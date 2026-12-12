@@ -10,7 +10,8 @@ const ScoreCard: React.FC<{
   name: string;
   avatar?: string;
   localPlayer: Player | null;
-}> = ({ state: gameState, p, name, avatar, localPlayer }) => {
+  pulseKey?: number;
+}> = ({ state: gameState, p, name, avatar, localPlayer, pulseKey = 0 }) => {
   const active = gameState.currentPlayer === p && !gameState.gameOver;
   const colors = PLAYER_COLORS[p];
   const pieces = p === 1 ? gameState.player1Pieces : gameState.player2Pieces;
@@ -31,10 +32,10 @@ const ScoreCard: React.FC<{
         </span>
       )}
       {avatar ? (
-        <img src={avatar} alt="" aria-hidden draggable={false}
-          className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 rounded-[9px] sm:rounded-[11px] shadow-[0_2px_4px_rgba(0,0,0,0.32)]" />
+        <img key={pulseKey} src={avatar} alt="" aria-hidden draggable={false}
+          className={`w-7 h-7 sm:w-9 sm:h-9 shrink-0 rounded-[9px] sm:rounded-[11px] shadow-[0_2px_4px_rgba(0,0,0,0.32)] ${pulseKey > 0 ? 'avatar-pop' : ''}`} />
       ) : (
-        <span className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 rounded-[9px] sm:rounded-[11px] flex items-center justify-center" aria-hidden
+        <span key={pulseKey} className={`w-7 h-7 sm:w-9 sm:h-9 shrink-0 rounded-[9px] sm:rounded-[11px] flex items-center justify-center ${pulseKey > 0 ? 'avatar-pop' : ''}`} aria-hidden
           style={{ background: `linear-gradient(180deg, ${colors.light}, ${colors.primary} 55%, ${colors.dark})`, boxShadow: `inset 0 -3px 0 ${colors.dark}, inset 0 2px 0 rgba(255,255,255,0.55), 0 2px 4px rgba(0,0,0,0.28)` }}>
           {emblem}
         </span>

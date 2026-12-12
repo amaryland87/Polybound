@@ -86,7 +86,7 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
   // Never more than two rows, so the tray looks the same in every game: a hand that fits in two rows of
   // comfortable tiles shows whole (picking the row count that gives the biggest tiles); a bigger hand stays
   // two rows and scrolls sideways. Any height the tray doesn't need goes back to the board.
-  const MIN = 52, MAX = 58, GX = 6, GY = 10, PADX = 8, PADY = 18;
+  const MIN = 52, MAX = 58, GX = 10, GY = 12, PADX = 16, PADY = 18;
   const MAX_ROWS = 2;
   const layout = (() => {
     const n = Math.max(1, pieces.length);
@@ -131,9 +131,9 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
     <div className={`tray w-full flex flex-col gap-0 px-2 pt-1.5 pb-1 rounded-[18px] transition-all duration-300 ${disabled ? 'opacity-60 pointer-events-none saturate-[.4]' : ''}`}
       style={{ ['--accent' as string]: colors.glow }}>
       <div className="flex justify-between items-center gap-2 px-1">
-        <span className="font-display min-h-[34px] flex items-center gap-1.5 text-[#3b2fae] min-w-0" aria-live="polite">
+        <span className="font-display min-h-[38px] flex items-center gap-1.5 text-[#3b2fae] min-w-0" aria-live="polite">
           <span className="w-2.5 h-2.5 shrink-0 rounded-[3px]" style={{ background: colors.primary, boxShadow: `inset 0 -1.5px 0 ${colors.dark}, inset 0 1px 0 ${colors.light}` }} />
-          <span className="line-clamp-2 text-[12.5px] leading-[14px]" title={statusText || label}>{statusText || label}</span>
+          <span className="line-clamp-2 text-[11.5px] leading-[13.5px]" title={statusText || label}>{statusText || label}</span>
         </span>
         {headerActions ?? (
         <span className="text-[11px] font-extrabold text-[#7369c6] shrink-0">
@@ -141,7 +141,7 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
         </span>)}
       </div>
 
-      <div ref={rowRef} className={`flex items-center ${layout.scroll ? 'gap-1' : ''}`}>
+      <div ref={rowRef} className={`w-full min-w-0 overflow-hidden flex items-center ${layout.scroll ? 'gap-1' : ''}`}>
         {layout.scroll && <ScrollArrow dir={-1} enabled={canScrollLeft} onClick={() => scrollByPage(-1)} />}
         <div
           ref={scrollRef}
@@ -156,7 +156,7 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
               return { gridTemplateRows: `repeat(${layout.rows}, ${layout.tile}px)`, gridAutoFlow: 'column', gridAutoColumns: `${layout.tile}px`, WebkitMaskImage: m, maskImage: m };
             })() : { gridTemplateColumns: `repeat(${layout.cols}, ${layout.tile}px)`, justifyContent: 'center' }),
           }}
-          className={`flex-1 min-w-0 grid pt-3 pb-1.5 px-1 ${layout.scroll ? 'overflow-x-auto custom-scrollbar snap-x scroll-px-1' : ''}`}
+          className={`flex-1 min-w-0 grid pt-3 pb-2 px-2 ${layout.scroll ? 'overflow-x-auto custom-scrollbar snap-x scroll-px-2' : ''}`}
         >
           {pieces.map((piece) => {
             const isSelected = selectedPieceId === piece.id;
@@ -178,9 +178,9 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
                   ${fits ? '' : 'opacity-35 grayscale'}`}
               >
                 <PieceGlyph piece={piece} player={player} highlight={isSelected} size={Math.floor(layout.tile * 0.8)} skin={skin} />
-                <span className={`absolute -bottom-1 -right-1 min-w-[17px] h-[17px] text-[10px] leading-[17px] px-1 rounded-full font-display text-white bg-[#4a3fd0] shadow-[0_2px_0_#2a1f8f,inset_0_1px_0_rgba(255,255,255,0.35)]`}>{piece.size}</span>
+                <span className={`absolute -bottom-0.5 -right-0.5 min-w-[17px] h-[17px] text-[10px] leading-[17px] px-1 rounded-full font-display text-white bg-[#4a3fd0] shadow-[0_2px_0_#2a1f8f,inset_0_1px_0_rgba(255,255,255,0.35)]`}>{piece.size}</span>
                 {isBridge && (
-                  <span className={`absolute -top-1.5 text-[8px] px-1.5 leading-[11px] left-1/2 -translate-x-1/2 font-display tracking-wide rounded-full text-white bg-gradient-to-b from-[#a77bff] to-[#6938eb] ring-1 ring-white/80 shadow-[0_1.5px_0_#3f18a8]`}>BRIDGE</span>
+                  <span className={`absolute -top-1.5 text-[7.5px] px-1 leading-[11px] left-1/2 -translate-x-1/2 font-display tracking-wide rounded-full text-white bg-gradient-to-b from-[#a77bff] to-[#6938eb] ring-1 ring-white/80 shadow-[0_1.5px_0_#3f18a8]`}>BRIDGE</span>
                 )}
               </button>
             );

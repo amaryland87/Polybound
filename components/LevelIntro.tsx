@@ -19,7 +19,7 @@ export const LivesNote: React.FC<{ index: number; lives?: LivesSnapshot }> = ({ 
   }
   if (!free && !firstPaid) return null;
   return (
-    <p className={`mb-3 px-3 py-1.5 rounded-2xl text-center text-[12.5px] font-extrabold ${free ? 'bg-[#2fbf3a]/30 border border-[#7dff8a]/50 text-white' : 'bg-[#ff3d68]/25 border border-[#ff7a98]/50 text-white'}`}>
+    <p className={`mb-3 px-3 py-1.5 rounded-2xl text-center text-[12.5px] font-extrabold text-balance ${free ? 'bg-[#2fbf3a]/30 border border-[#7dff8a]/50 text-white' : 'bg-[#ff3d68]/25 border border-[#ff7a98]/50 text-white'}`}>
       {free
         ? <>♥ World 1 is on us: losing here never costs a life</>
         : <>♥ From World 2 on, losing a level costs a life</>}

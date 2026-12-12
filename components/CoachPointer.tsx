@@ -32,8 +32,8 @@ const CoachPointer: React.FC<{ target: string; text: string; align?: 'center' | 
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const cx = rect.left + rect.width / 2;
-  const ARROW = 34;
-  const BUBBLE = 180;
+  const ARROW = 24;
+  const BUBBLE = 172;
   const bubbleLeft = Math.max(8, Math.min(vw - BUBBLE - 8, align === 'left' ? cx + 26 - BUBBLE : cx - BUBBLE / 2));
   const pad = 4;
 
@@ -44,12 +44,12 @@ const CoachPointer: React.FC<{ target: string; text: string; align?: 'center' | 
         style={{ left: rect.left - pad, top: rect.top - pad, width: rect.width + pad * 2, height: rect.height + pad * 2 }} />
       <div className="absolute coach-bob" style={{ left: 0, top: 0, width: vw, height: vh }}>
         <div className={`absolute flex ${align === 'left' ? 'justify-end' : 'justify-center'}`} style={{ left: bubbleLeft, width: BUBBLE, bottom: vh - rect.top + pad + ARROW + 2 }}>
-          <div className="pop-in px-3 py-1.5 rounded-2xl font-display text-[14px] leading-tight text-center whitespace-nowrap text-[#3b2fae] bg-white border-[2.5px] border-[#ffbe0b] shadow-[0_4px_0_#c27a00,0_10px_22px_rgba(20,8,70,0.35)]">
+          <div className="pop-in px-2.5 py-1 rounded-xl font-display text-[13px] leading-tight text-center whitespace-nowrap text-[#3b2fae] bg-white border-[2.5px] border-[#ffbe0b] shadow-[0_3px_0_#c27a00,0_8px_18px_rgba(20,8,70,0.35)]">
             {text}
           </div>
         </div>
-        <svg className="absolute" width={30} height={ARROW} viewBox="0 0 30 34"
-          style={{ left: cx - 15, top: rect.top - pad - ARROW - 1 }}>
+        <svg className="absolute" width={26} height={ARROW} viewBox="0 0 30 34"
+          style={{ left: cx - 13, top: rect.top - pad - ARROW - 1 }}>
           <path d="M10 2h10v15h7L15 32 3 17h7z" fill="#ffbe0b" stroke="#1b1250" strokeWidth={2.5} strokeLinejoin="round" />
           <path d="M12.5 5h3v12" fill="none" stroke="white" strokeWidth={2} strokeLinecap="round" opacity={0.7} />
         </svg>

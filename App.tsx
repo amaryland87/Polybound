@@ -52,7 +52,7 @@ import { achievementTitle, achievementReward, totalStars as sumStars } from './u
 import { getLevel, quickHand, makeQuickBoard, goalMet, GoalStatus, levelStars, costsLifeOnFinish, levelCostsLife, FREE_WORLDS, LEVEL_COUNT, WORLDS } from './utils/levels';
 import { rivalAvatar } from './utils/ladder';
 import LevelIntro from './components/LevelIntro';
-import AchievementsModal from './components/AchievementsModal';
+import ProfilePage, { ProfileSection } from './components/ProfilePage';
 import WeeklyBoard from './components/WeeklyBoard';
 import { connect, Link, LinkHandle, LinkSnapshot, normalizeCode, parseLinkSnapshot, CODE_LENGTH } from './utils/online';
 import { NetMessage, applyRemoteMove } from './utils/netProtocol';
@@ -62,7 +62,6 @@ import { LevelUpAnim } from './components/LevelMap';
 import RulesModal from './components/RulesModal';
 import Landing, { HomeTab, OnlineLobby, modeLabel, recordText } from './components/Landing';
 import Summary from './components/Summary';
-import Locker from './components/Locker';
 import SettingsModal from './components/SettingsModal';
 import PauseModal from './components/PauseModal';
 import MechanicIntroModal, { MechanicId } from './components/MechanicIntroModal';
@@ -70,7 +69,7 @@ import SplashLoader from './components/SplashLoader';
 
 // On touch screens the finger hides whatever is under it, so a dragged piece is held this far above it
 // The AI waits at least this long so its move doesn't appear instantly
-const AI_MIN_DELAY = 400;
+const AI_MIN_DELAY = 520;
 
 
 
@@ -125,6 +124,8 @@ const App: React.FC = () => {
   const [showPause, setShowPause] = useState(false);
   // Which menu tab is showing (invite links open straight to Quick Match)
   const [homeTab, setHomeTab] = useState<HomeTab>(() => (initialJoinCode ? 'quick' : 'home'));
+  const [profileSection, setProfileSection] = useState<ProfileSection>('style');
+  const [rivalPulseKey, setRivalPulseKey] = useState(0);
   // The level whose intro card is open
   const [introLevel, setIntroLevel] = useState<number | null>(null);
   const [showSettings, setShowSettings] = useState(false);
@@ -934,12 +935,18 @@ const App: React.FC = () => {
     const newEffects: BoardEffect[] = [];
     const messages: string[] = [];
     if (placed && placed !== prev.lastPlacement) {
-      if (vsAI && placed.playerId === 2) sfx.aiMove();
-      else sfx.place(placed.playerId);
+      if (vsAI && placed.playerId === 2) {
+        sfx.aiMove();
+        setRivalPulseKey(k => k + 1);
+      } else sfx.place(placed.playerId);
       const cells = ownedCells(placed, gameState.board);
       const gained = gameState.breakdown[placed.playerId].core - prev.breakdown[placed.playerId].core;
       if (gained > 0) {
         sfx.core(gained);
+        if (gained >= 2) setShakeKey(k => k + 1);
+        if (vsAI && placed.playerId === 2 && gained >= 2) {
+          showToast(`${playerName(2)} grabbed +${gained} in the Core!`);
+        }
         newEffects.push({
           key: ++effectKey.current, kind: 'core', text: '', color: '#ffd23f',
           cells: cells.filter(p => isInCore(p.x, p.y, gameState.board.length)),
@@ -1866,8 +1873,17 @@ const App: React.FC = () => {
             if (doneAnim?.autoOpenNext) setIntroLevel(doneAnim.to);
           }}
           pages={{
-            locker: <Locker page progress={progress} theme={prefs.theme} skin={prefs.skin} onEquip={updatePrefs} />,
-            awards: <AchievementsModal page progress={progress} />,
+            shop: <BoosterShop page boosters={boosters} onBought={() => setBoosters(loadBoosters())} />,
+            profile: (
+              <ProfilePage
+                section={profileSection}
+                onSection={s => { sfx.tap(); setProfileSection(s); }}
+                progress={progress}
+                theme={prefs.theme}
+                skin={prefs.skin}
+                onEquip={updatePrefs}
+              />
+            ),
           }}
           progress={progress}
           daily={daily}
@@ -1912,10 +1928,10 @@ const App: React.FC = () => {
             hints={prefs.showHints} onHints={on => updatePrefs({ showHints: on })}
             calm={prefs.reduceMotion} onCalm={on => updatePrefs({ reduceMotion: on })}
             gcPlayer={gcPlayer}
-            onOpenShop={() => { setShowSettings(false); setShowBoosterShop(true); }}
+            onOpenShop={() => { setShowSettings(false); setHomeTab('shop'); }}
             onTutorial={() => { setShowSettings(false); startLesson(0); }}
             onRules={() => { setShowSettings(false); setShowRules(true); }}
-            onLocker={() => { setShowSettings(false); setHomeTab('locker'); }}
+            onLocker={() => { setShowSettings(false); setProfileSection('style'); setHomeTab('profile'); }}
             onClose={() => setShowSettings(false)} />
         )}
         {showRules && <RulesModal onClose={() => setShowRules(false)} onTutorial={() => { setShowRules(false); startLesson(0); }} />}
@@ -2033,8 +2049,8 @@ const App: React.FC = () => {
       <div className="w-full max-w-[560px] flex items-center gap-2 shrink-0">
         <ScoreCard state={gameState} p={1} name={playerName(1)} localPlayer={localPlayer} />
         <span className="hidden sm:inline font-display text-lg text-[#ffd23f] txt-pop" aria-hidden>VS</span>
-        <ScoreCard state={gameState} p={2} name={playerName(2)} avatar={rivalAvatar(playerName(2))} localPlayer={localPlayer} />
-        <button onClick={() => setShowPause(true)} className="btn3d btn-indigo btn-icon !w-10 !h-9 !rounded-xl self-start" aria-label={isOnline ? 'Menu' : 'Pause'}>
+        <ScoreCard state={gameState} p={2} name={playerName(2)} avatar={rivalAvatar(playerName(2))} localPlayer={localPlayer} pulseKey={rivalPulseKey} />
+        <button onClick={() => setShowPause(true)} className="btn3d btn-indigo btn-icon !w-11 !h-11 !rounded-xl self-center" aria-label={isOnline ? 'Menu' : 'Pause'}>
           <svg viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5" aria-hidden><rect x="4.5" y="3.5" width="4" height="13" rx="1.5" /><rect x="11.5" y="3.5" width="4" height="13" rx="1.5" /></svg>
         </button>
       </div>
@@ -2045,7 +2061,7 @@ const App: React.FC = () => {
       </div>
 
       {currentLesson && lesson !== null && (
-        <div className={`panel-light w-full max-w-[560px] mt-1.5 px-3 py-2 rounded-2xl transition-colors shrink-0 pop-in ${lessonDone ? '!bg-gradient-to-b !from-white !to-[#dcffd0]' : ''}`}
+        <div className={`panel-light w-full max-w-[560px] mt-1.5 px-3 ${lessonDone ? 'py-1.5' : 'py-2'} rounded-2xl transition-colors shrink-0 pop-in ${lessonDone ? '!bg-gradient-to-b !from-white !to-[#dcffd0]' : ''}`}
           aria-live="polite">
           <div className="flex items-center justify-between gap-3 mb-1">
             <h2 className={`font-display text-[17px] leading-none ${lessonDone ? 'text-[#1a8f2a]' : puzzleFailed ? 'text-[#c4102e]' : 'text-[#3b2fae]'}`}>
@@ -2228,7 +2244,7 @@ const App: React.FC = () => {
           skin={skinId}
           gridBudget={trayBudget}
           headerActions={selectedPiece && humanCanAct ? (
-            <div className="flex gap-1 shrink-0">
+            <div className="flex gap-1.5 shrink-0">
               <MiniBtn color="blue" onClick={handleRotate} icon={Icon.rotate} label="Rotate" showLabel={coachStep === 'turn'} coach="rotate" title="Rotate (R / right-click / tap the piece)" />
               <MiniBtn color="blue" onClick={handleFlip} icon={Icon.flip} label="Flip" title="Flip (F)" />
               <MiniBtn color="white" onClick={deselect} icon={Icon.cancel} label="Put back" title="Put the piece back (Esc)" />
@@ -2242,7 +2258,7 @@ const App: React.FC = () => {
                 label={puzzle ? (dailyKey && puzzleMovesMade(gameState) > 0 ? `Reset (${dailyStatus(progress.dailyTries[dailyKey]).left} left)` : 'Reset puzzle') : 'Reset lesson'} showLabel
                 title={puzzle ? 'Start this puzzle again (uses a try)' : 'Start this lesson again'} />
           ) : boostersAllowed ? (
-            <div className="flex gap-1 shrink-0">
+            <div className="flex gap-1.5 shrink-0">
               {BOOSTERS.map(b => {
                 const used = usedBoosters.includes(b.id);
                 const count = boosters[b.id];
@@ -2265,7 +2281,7 @@ const App: React.FC = () => {
                 ariaLabel={`Ask AI for a hint, ${hints.total} left`} badge={hints.total || '+'} />
             </div>
           ) : hintsAllowed ? (
-            <div className="flex gap-1 shrink-0">
+            <div className="flex gap-1.5 shrink-0">
               {freeUndoAllowed && (
                 <MiniBtn color={undoArmed ? 'red' : 'blue'} onClick={tapUndo} disabled={!humanCanAct || undoStack.length === 0} pressed={undoArmed}
                   icon={undoArmed ? Icon.check : Icon.undo} label={undoArmed ? 'Undo?' : 'Undo'} showLabel

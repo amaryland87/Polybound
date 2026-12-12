@@ -15,15 +15,15 @@ export function invalidText(r: InvalidReason): string {
     case 'offboard': return 'Off the board';
     case 'occupied':
       return r.water
-        ? 'Only bridge squares can cross water'
+        ? 'Only bridges cross water'
         : r.ice
-          ? 'Place next to cracked ice to shatter it'
+          ? 'Place next to ice to shatter'
           : r.rock
             ? 'Blocked by a rock'
             : 'Squares are occupied';
-    case 'ownEdge': return r.nearCore ? 'Edges can only touch inside the Core' : "Can't share an edge with your piece";
-    case 'homeRow': return 'First piece must touch your home row';
-    case 'noCorner': return 'Must touch your pieces corner to corner';
+    case 'ownEdge': return r.nearCore ? 'Edges only touch in the Core' : "Can't share an edge";
+    case 'homeRow': return 'Touch your home row';
+    case 'noCorner': return 'Must touch corner to corner';
   }
 }
 

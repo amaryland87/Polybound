@@ -36,8 +36,8 @@ export const MiniBtn: React.FC<{
   const dark = !gradient && color === 'white';
   return (
     <button onClick={onClick} disabled={disabled} title={title ?? label} aria-label={ariaLabel ?? label} aria-pressed={pressed}
-      data-coach={coach} className="group relative shrink-0 disabled:opacity-40">
-      <span className={`relative h-[34px] min-w-[36px] ${showLabel ? (image ? 'pl-1.5 pr-2.5' : 'px-2.5') : image ? 'px-0.5' : 'px-1.5'} rounded-[12px] flex items-center justify-center gap-1 transition-transform group-active:translate-y-[2px] ${pressed ? 'ring-2 ring-[#3b2fae]' : ''} ${pulse ? 'confirm-ready' : ''}`}
+      data-coach={coach} className="group relative shrink-0 min-h-[44px] min-w-[38px] -my-1 py-1 flex items-center justify-center disabled:opacity-40">
+      <span className={`relative h-[38px] min-w-[38px] ${showLabel ? (image ? 'pl-1.5 pr-2.5' : 'px-2.5') : image ? 'px-0.5' : 'px-1.5'} rounded-[12px] flex items-center justify-center gap-1 transition-transform group-active:translate-y-[2px] ${pressed ? 'ring-2 ring-[#3b2fae]' : ''} ${pulse ? 'confirm-ready' : ''}`}
         style={{ background: `linear-gradient(180deg, ${top}, ${bottom})`, boxShadow: `0 3px 0 ${edge}, inset 0 1.5px 0 rgba(255,255,255,0.55)`, color: dark ? '#3b2fae' : 'white' }}>
         <span className="shrink-0 flex" aria-hidden>
           {image ? (
