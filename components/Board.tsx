@@ -922,7 +922,7 @@ const Board: React.FC<BoardProps> = ({
           />
         ))}
 
-        {/* The opponent's last few moves: outlined, newest strongest, numbered 1 (latest) to 3 */}
+        {/* The opponent's last few moves: outlined, newest strongest; only the latest carries a number badge */}
         {recent.length > 0 && (
           <g pointerEvents="none">
             {recent.map((piece, i) => {
@@ -944,9 +944,13 @@ const Board: React.FC<BoardProps> = ({
                     <rect key={`${x}-${y}`} x={x * C + 1.5} y={y * C + 1.5} width={C - 3} height={C - 3} rx={R + 1}
                       fill="none" stroke="white" strokeWidth={age === 0 ? 2.2 : 1.8} strokeOpacity={age === 0 ? 0.85 : 0.7} strokeDasharray={age ? '4 3' : undefined} />
                   ))}
-                  <circle cx={badgeX} cy={badgeY} r={10} fill={owner.dark} stroke="white" strokeWidth={1.8} />
-                  <text x={badgeX} y={badgeY + 4.5} textAnchor="middle" fontFamily="'Lilita One', sans-serif"
-                    fontSize={13} fill="white">{age + 1}</text>
+                  {age === 0 && (
+                    <>
+                      <circle cx={badgeX} cy={badgeY} r={10} fill={owner.dark} stroke="white" strokeWidth={1.8} />
+                      <text x={badgeX} y={badgeY + 4.5} textAnchor="middle" fontFamily="'Lilita One', sans-serif"
+                        fontSize={13} fill="white">1</text>
+                    </>
+                  )}
                 </g>
               );
             })}

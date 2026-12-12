@@ -32,10 +32,10 @@ const ScoreCard: React.FC<{
         </span>
       )}
       {avatar ? (
-        <img key={pulseKey} src={avatar} alt="" aria-hidden draggable={false}
+        <img key={`avatar-${pulseKey}`} src={avatar} alt="" aria-hidden draggable={false}
           className={`w-7 h-7 sm:w-9 sm:h-9 shrink-0 rounded-[9px] sm:rounded-[11px] shadow-[0_2px_4px_rgba(0,0,0,0.32)] ${pulseKey > 0 ? 'avatar-pop' : ''}`} />
       ) : (
-        <span key={pulseKey} className={`w-7 h-7 sm:w-9 sm:h-9 shrink-0 rounded-[9px] sm:rounded-[11px] flex items-center justify-center ${pulseKey > 0 ? 'avatar-pop' : ''}`} aria-hidden
+        <span key={`avatar-${pulseKey}`} className={`w-7 h-7 sm:w-9 sm:h-9 shrink-0 rounded-[9px] sm:rounded-[11px] flex items-center justify-center ${pulseKey > 0 ? 'avatar-pop' : ''}`} aria-hidden
           style={{ background: `linear-gradient(180deg, ${colors.light}, ${colors.primary} 55%, ${colors.dark})`, boxShadow: `inset 0 -3px 0 ${colors.dark}, inset 0 2px 0 rgba(255,255,255,0.55), 0 2px 4px rgba(0,0,0,0.28)` }}>
           {emblem}
         </span>
@@ -53,7 +53,7 @@ const ScoreCard: React.FC<{
           </div>
         )}
       </div>
-      <span key={gameState.scores[p]} className="score-pop inline-block shrink-0 font-display text-[22px] sm:text-[28px] leading-none text-white txt-pop tabular-nums" aria-hidden>{gameState.scores[p]}</span>
+      <span key={`score-${gameState.scores[p]}`} className="score-pop inline-block shrink-0 font-display text-[22px] sm:text-[28px] leading-none text-white txt-pop tabular-nums" aria-hidden>{gameState.scores[p]}</span>
       {/* Subtle territory share bar tucked along the bottom edge */}
       <span className="pointer-events-none absolute left-2.5 right-2.5 bottom-0.5 h-[3px] rounded-full bg-white/10 overflow-hidden" aria-hidden>
         <span
