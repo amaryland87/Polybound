@@ -7,7 +7,7 @@ import { WorldRibbon } from './MapScenery';
 import { CODE_LENGTH, normalizeCode } from '../utils/online';
 import { publicUrl, shareOrCopy } from '../utils/native';
 import { LivesSnapshot } from '../utils/lives';
-import { myWeek, weekTotal } from '../utils/weekly';
+import { DAILY_TRIES, dailyShareText, dailyStatus, myWeek, weekTotal } from '../utils/weekly';
 import { PIECES_TEMPLATE, QUICK_BOARD_SIZES, QUICK_HAND_SIZES } from '../constants';
 import TabBar, { HomeTab } from './TabBar';
 import TopBar, { WheelIcon } from './TopBar';
@@ -314,11 +314,29 @@ const Setup: React.FC<{
 
 // ---- Daily tab ----
 
-const DailyCard: React.FC<{ daily: DailyChallenge; progress: Progress; onPlay: () => void }> = ({ daily, progress, onPlay }) => {
+const DailyCard: React.FC<{ daily: DailyChallenge; progress: Progress; saved: SavedGame | null; onPlay: () => void }> = ({ daily, progress, saved, onPlay }) => {
   const streak = currentStreak(progress.dailyWins, daily.key);
   const today = progress.dailyTries[daily.key];
   const won = !!today?.won || progress.dailyWins.includes(daily.key);
   const p = daily.puzzle;
+  const status = dailyStatus(today);
+  // A started try that was left for the menu can still be finished
+  const inProgress = !p && saved?.mode === 'Daily' && saved.daily === daily.key && !saved.state.gameOver;
+  const finished = status.done && !inProgress;
+  const [copied, setCopied] = React.useState(false);
+  const share = async () => {
+    if (await shareOrCopy({ text: dailyShareText(progress, daily.key, p ? `Puzzle: ${p.title}` : `vs ${daily.rival.name}`, publicUrl()) }) === 'copied') {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    }
+  };
+  // One pip per try: ✓ won, ✕ lost or drawn, • under way, empty if still to play
+  const pips = Array.from({ length: DAILY_TRIES }, (_, i) => {
+    const r = status.results[i];
+    if (r) return r[0] === 'W' ? 'win' : 'loss';
+    if (i < status.used) return inProgress && i === status.used - 1 ? 'live' : 'loss';
+    return 'open';
+  });
   return (
     <section
       className={`w-full max-w-lg mx-auto rounded-[28px] p-5 text-white text-left rise-in ${
@@ -375,14 +393,45 @@ const DailyCard: React.FC<{ daily: DailyChallenge; progress: Progress; onPlay: (
           <span>{streak}</span>
         </span>
       </div>
-      <p className="text-[13px] font-bold text-white/90 mt-3">
-        {p
-          ? p.goal
-          : `Same board for everyone today${today ? ` · ${today.tries} ${today.tries === 1 ? 'try' : 'tries'}, best ${today.best}` : ''}.`}
-      </p>
-      <button onClick={onPlay} className={`btn3d ${won ? 'btn-white' : 'btn-green shine txt-pop'} w-full mt-4 py-3.5 rounded-2xl font-display text-2xl`}>
-        {won ? (p ? 'SOLVED TODAY ✓ PLAY AGAIN' : 'WON TODAY ✓ PLAY AGAIN') : today ? 'TRY AGAIN' : 'PLAY TODAY'}
-      </button>
+      {p && <p className="text-[13px] font-bold text-white/90 mt-3">{p.goal}</p>}
+      <div className="flex items-center gap-2 mt-3">
+        <span className="flex gap-1" aria-label={`${status.used} of ${DAILY_TRIES} tries used`}>
+          {pips.map((k, i) => (
+            <span
+              key={i}
+              aria-hidden
+              className={`w-6 h-6 rounded-lg flex items-center justify-center font-display text-[13px] leading-none ${
+                k === 'win' ? 'bg-[#2fbf3a] text-white shadow-[0_2px_0_#16771f]'
+                  : k === 'loss' ? 'bg-[#1b1250]/45 text-white/80'
+                    : k === 'live' ? 'bg-white text-[#d9480f] shadow-[0_2px_0_rgba(120,45,0,0.35)]'
+                      : 'border-2 border-white/60'
+              }`}
+            >
+              {k === 'win' ? '✓' : k === 'loss' ? '✕' : k === 'live' ? '•' : ''}
+            </span>
+          ))}
+        </span>
+        <span className="text-[13px] font-bold text-white/90">
+          {status.won
+            ? `${p ? 'Solved' : 'Won'} in ${status.used}/${DAILY_TRIES}${today && !p ? ` · ${today.best} pts` : ''}`
+            : inProgress ? `Try ${status.used} of ${DAILY_TRIES} under way`
+              : status.left === 0 ? `Out of tries · New ${p ? 'puzzle' : 'board'} tomorrow`
+                : status.used ? `${status.left} ${status.left === 1 ? 'try' : 'tries'} left to ${p ? 'solve' : 'win'}`
+                  : p ? `${DAILY_TRIES} tries to solve it` : `${DAILY_TRIES} tries to win · Same board for everyone`}
+        </span>
+      </div>
+      {finished ? (
+        <button onClick={share} className="btn3d btn-white w-full mt-4 py-3.5 rounded-2xl font-display text-2xl">
+          {copied ? 'COPIED!' : 'SHARE RESULT'}
+        </button>
+      ) : (
+        <button onClick={onPlay} className={`btn3d ${won ? 'btn-white' : 'btn-green shine txt-pop'} w-full mt-4 py-3.5 rounded-2xl font-display text-2xl`}>
+          {p
+            ? (status.used ? `TRY AGAIN (${status.left} LEFT)` : 'PLAY TODAY')
+            : inProgress ? `RESUME TRY ${Math.max(1, status.used)}`
+              : status.used ? `TRY AGAIN (${status.left} LEFT)` : 'PLAY TODAY'}
+        </button>
+      )}
     </section>
   );
 };
@@ -395,7 +444,8 @@ const Landing: React.FC<LandingProps> = ({
   const [visibleWorld, setVisibleWorld] = React.useState<number>(currentWorldInit);
 
   const wonToday = !!progress.dailyTries[daily.key]?.won || progress.dailyWins.includes(daily.key);
-  const dailyBadge = !wonToday || canSpin ? '!' : null;
+  const dailyOpen = !wonToday && !dailyStatus(progress.dailyTries[daily.key]).done;
+  const dailyBadge = dailyOpen || canSpin ? '!' : null;
   const totalStars = React.useMemo(
     () => Object.values(progress.stars).reduce((acc, s) => acc + s, 0),
     [progress.stars]
@@ -482,7 +532,7 @@ const Landing: React.FC<LandingProps> = ({
               subtitle={dailyStreak > 0 ? `${dailyStreak}-day streak · a new board every day` : 'A new board every day, the same for everyone'}
               className="!mb-0"
             />
-            <DailyCard daily={daily} progress={progress} onPlay={onDaily} />
+            <DailyCard daily={daily} progress={progress} saved={saved} onPlay={onDaily} />
             <button
               onClick={onSpin}
               className="well w-full rounded-2xl px-3 py-2 flex items-center gap-3 text-left hover:brightness-110 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd23f]"

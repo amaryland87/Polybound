@@ -14,12 +14,12 @@ import {
 } from './utils/sound';
 import {
   Mode, Prefs, SavedGame, loadGame, saveGame, loadPrefs, savePrefs, loadStats, recordResult,
-  loadProgress, recordGame, RecordOutcome,
+  loadProgress, recordGame, RecordOutcome, startDailyTry,
   markPuzzleSolved, completeTutorialLevel, loadSeenMechanics, markMechanicsSeen,
 } from './utils/storage';
 import { dailyChallenge, dailyFirstPlayer, dateKey, currentStreak } from './utils/daily';
 import { themeById, skinById } from './utils/cosmetics';
-import { publicUrl, onAppStateChange } from './utils/native';
+import { publicUrl, onAppStateChange, shareOrCopy } from './utils/native';
 import { kvGet, kvSet } from './utils/kv';
 import { replay } from './utils/review';
 import { LESSONS, Lesson, lessonState, applyLessonMove, targetCells, matchesTarget, targetOrigin, onTarget } from './utils/lessons';
@@ -37,7 +37,7 @@ import LivesModal from './components/LivesModal';
 import BoosterShop from './components/BoosterShop';
 import { GameCenterPlayer, initGameCenter, reportGameCenterAchievements, submitGameCenterScores } from './utils/gameCenter';
 import { identifyRevenueCatUser, initRevenueCat } from './utils/revenuecat';
-import { myWeek, weekLine } from './utils/weekly';
+import { DAILY_TRIES, dailyShareText, dailyStatus } from './utils/weekly';
 import { achievementTitle, achievementReward, totalStars as sumStars } from './utils/achievements';
 import { getLevel, quickHand, makeQuickBoard, goalMet, goalProgress, goalText, GoalStatus, levelStars, costsLifeOnFinish, LEVEL_COUNT, WORLDS } from './utils/levels';
 import { rivalAvatar } from './utils/ladder';
@@ -106,6 +106,12 @@ const Icon = {
 const Svg: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = 'h-5 w-5' }) => (
   <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 20 20" fill="currentColor" aria-hidden>{children}</svg>
 );
+
+// One square per daily move of yours, for the share: gold for the Core, a burst for an enclosure
+function dailyMovesRow(state: GameState, me: Player): string {
+  return replay(state).filter(st => st.player === me)
+    .map(st => (st.enclosed ? '💥' : st.core ? '🟨' : '🟥')).join('');
+}
 
 // Tile colours shared with the menu's tab bar: [top, bottom, edge]
 const TILE: Record<string, [string, string, string]> = {
@@ -287,6 +293,7 @@ const App: React.FC = () => {
 
   const [gameState, setGameState] = useState<GameState>(() => createInitialState(null));
   const [undoStack, setUndoStack] = useState<GameState[]>([]);
+  const [puzzleCopied, setPuzzleCopied] = useState(false);
   const [selectedPiece, setSelectedPiece] = useState<Piece | null>(null);
   const [hoverCell, setHoverCell] = useState<Point | null>(null);
   // Pivot square of a piece set down on the board and awaiting confirmation
@@ -839,7 +846,11 @@ const App: React.FC = () => {
         const rec = recordGame({
           won: w === localPlayer, score: gameState.scores[localPlayer], enclosures: me.surround / 2, core: me.core,
           ...(mode === 'Ladder' ? { ladder: ladderRung, levelStars: levelResult?.stars ?? 0 } : {}),
-          ...(mode === 'Daily' && dailyKey ? { daily: dailyKey } : {}),
+          ...(mode === 'Daily' && dailyKey ? {
+            daily: dailyKey,
+            dailyResult: `${w === localPlayer ? 'W' : w === 'Draw' ? 'D' : 'L'}${gameState.scores[localPlayer]}-${gameState.scores[localPlayer === 1 ? 2 : 1]}`,
+            moves: dailyMovesRow(gameState, localPlayer),
+          } : {}),
         });
         setOutcome(rec);
         setProgress(rec.progress);
@@ -932,6 +943,7 @@ const App: React.FC = () => {
           enclosures: gameState.breakdown[1].surround / 2,
           core: gameState.breakdown[1].core,
           daily: dailyKey,
+          dailyResult: 'W',
         });
         latest = rec.progress;
         unlocked.push(...rec.achieved);
@@ -988,9 +1000,11 @@ const App: React.FC = () => {
 
   useEffect(() => {
     if (puzzleFailed) {
+      if (dailyKey) setProgress(recordDailyPuzzleLoss(dailyKey).progress);
       window.setTimeout(() => sfx.invalid(), 300);
       setAnnouncement('Out of moves. Try the puzzle again.');
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [puzzleFailed]);
 
   // A new turn clears board staging/resign state while preserving a piece pre-selected during AI turn
@@ -1037,7 +1051,8 @@ const App: React.FC = () => {
   }, []);
 
   // AI hint: the best move the strongest AI can find, set down on the board for the player to confirm
-  const hintsAllowed = !inLesson && !isOnline;
+  // No AI hints in the Daily Mini: everyone plays today's board on their own
+  const hintsAllowed = !inLesson && !isOnline && mode !== 'Daily';
   // The free hint comes back each day, so recount whenever a screen opens
   useEffect(() => setHints(hintBalance()), [view]);
   const askHint = () => {
@@ -1411,6 +1426,14 @@ const App: React.FC = () => {
     const capturedId = gameIdRef.current;
     setGameId(capturedId);
     const challenge = gameMode === 'Daily' ? dailyChallenge(opts.day ?? dateKey()) : null;
+    if (challenge) {
+      // Three tries a day; each one is spent as it starts
+      if (dailyStatus(loadProgress().dailyTries[challenge.key]).done) {
+        showToast('No daily tries left. New board tomorrow!');
+        return;
+      }
+      setProgress(startDailyTry(challenge.key));
+    }
     // Daily uses a deterministic first player so everyone shares identical opening conditions
     const first: Player = challenge ? dailyFirstPlayer(challenge.key) : coinFlip();
     saveGame(null);
@@ -1530,7 +1553,37 @@ const App: React.FC = () => {
     }
   };
 
+  // Daily Puzzles share the Daily Mini's three tries: each start or reset after a move spends one
+  const recordDailyPuzzleLoss = (key: string) => recordGame({
+    won: false, score: gameState.scores[1], enclosures: gameState.breakdown[1].surround / 2,
+    core: gameState.breakdown[1].core, daily: key, dailyResult: 'L',
+  });
+  const dailyPuzzleUnderway = () => !!puzzle && !!dailyKey && !lessonDone && !puzzleFailed;
+  const startDailyPuzzle = () => {
+    const day = dailyChallenge();
+    if (!day.puzzle) return;
+    if (dailyStatus(loadProgress().dailyTries[day.key]).done) {
+      showToast('No puzzle tries left. New puzzle tomorrow!');
+      return;
+    }
+    setProgress(startDailyTry(day.key));
+    startLesson(Math.max(0, PUZZLES.findIndex(p => p.id === day.puzzle!.id)), 'puzzles');
+    setDailyKey(day.key);
+  };
+  const resetPuzzle = () => {
+    if (lesson === null) return;
+    // Nothing placed yet: start over on the same try
+    if (!puzzle || !dailyKey || puzzleMovesMade(gameState) === 0) {
+      startLesson(lesson, track);
+      return;
+    }
+    if (dailyPuzzleUnderway()) setProgress(recordDailyPuzzleLoss(dailyKey).progress);
+    startDailyPuzzle();
+  };
+
   const goToMenu = () => {
+    // Leaving a Daily Puzzle part way through loses that try
+    if (dailyPuzzleUnderway()) recordDailyPuzzleLoss(dailyKey!);
     gameIdRef.current += 1;
     setGameId(gameIdRef.current);
     setHeadStartBusy(false);
@@ -1634,9 +1687,7 @@ const App: React.FC = () => {
           onDaily={() => {
             sfx.tap();
             if (daily.puzzle) {
-              const idx = PUZZLES.findIndex(p => p.id === daily.puzzle!.id);
-              startLesson(Math.max(0, idx), 'puzzles');
-              setDailyKey(daily.key);
+              startDailyPuzzle();
             } else if (saved?.mode === 'Daily' && saved.daily === daily.key) {
               resumeGame();
             } else {
@@ -1725,17 +1776,24 @@ const App: React.FC = () => {
         ? `You won, but the goal wasn't met. Try again!`
         : `${level.rival.name}: ${level.rival.taunt}`
     : null;
-  const shareDaily = mode === 'Daily' && dailyKey && gameState.gameOver ? () => {
-    const challenge = dailyChallenge(dailyKey);
-    const tries = outcome?.progress.dailyTries[dailyKey]?.tries ?? 1;
-    const streak = outcome ? currentStreak(outcome.progress.dailyWins, dailyKey) : 0;
-    // One square per move of yours: gold for the Core, a burst for an enclosure
-    const moves = replay(gameState).filter(st => st.player === 1)
-      .map(st => (st.enclosed ? '💥' : st.core ? '🟨' : '🟥')).join('');
-    const verb = gameState.winner === localPlayer ? 'Beat' : gameState.winner === 'Draw' ? 'Drew with' : 'Lost to';
-    const week = outcome ? `\n${weekLine(myWeek(outcome.progress, dailyKey))}` : '';
-    return `Polybound Daily #${challenge.number} 🔥${streak}\n${verb} ${challenge.rival.name} ${gameState.scores[1]}–${gameState.scores[2]}${tries > 1 ? ` (try ${tries})` : ''}\n${moves}${week}\n${publicUrl()}`;
-  } : null;
+  const dailyDay = mode === 'Daily' && dailyKey && outcome ? dailyStatus(outcome.progress.dailyTries[dailyKey]) : null;
+  const shareDaily = mode === 'Daily' && dailyKey && gameState.gameOver && outcome ? () =>
+    dailyShareText(outcome.progress, dailyKey, `vs ${dailyChallenge(dailyKey).rival.name}`, publicUrl()) : null;
+  const shareDailyPuzzle = async () => {
+    if (!puzzle || !dailyKey) return;
+    const text = dailyShareText(loadProgress(), dailyKey, `Puzzle: ${puzzle.title}`, publicUrl());
+    if (await shareOrCopy({ text }) === 'copied') {
+      setPuzzleCopied(true);
+      setTimeout(() => setPuzzleCopied(false), 1800);
+    }
+  };
+  const dailyNote = dailyDay
+    ? dailyDay.won
+      ? `Daily done in ${dailyDay.used}/${DAILY_TRIES}. New board tomorrow!`
+      : dailyDay.left > 0
+        ? `${dailyDay.left} ${dailyDay.left === 1 ? 'try' : 'tries'} left today`
+        : 'Out of tries. New board tomorrow!'
+    : null;
 
   const renderScoreCard = (p: Player) => {
     const active = gameState.currentPlayer === p && !gameState.gameOver;
@@ -1961,14 +2019,32 @@ const App: React.FC = () => {
               </ol>
             );
           })()}
-          {puzzle && (lessonDone || puzzleFailed) && (
-            <div className="flex gap-2 mt-2">
-              <button onClick={() => { startLesson(lesson, 'puzzles'); if (daily.puzzle) setDailyKey(daily.key); }} className="btn3d btn-green flex-1 py-2.5 rounded-xl font-display text-base">
-                {puzzleFailed ? 'TRY AGAIN' : 'PLAY AGAIN'}
-              </button>
-              <button onClick={() => { goToMenu(); setHomeTab('daily'); }} className="btn3d btn-indigo px-4 py-2.5 rounded-xl font-display text-base">BACK TO DAILY</button>
-            </div>
-          )}
+          {puzzle && (lessonDone || puzzleFailed) && (() => {
+            const st = dailyKey ? dailyStatus(progress.dailyTries[dailyKey]) : null;
+            return (
+              <>
+                {st && (
+                  <p className="text-[12px] font-extrabold text-[#6b5fb0] mt-1.5">
+                    {st.won ? `Solved in ${st.used}/${DAILY_TRIES}. New puzzle tomorrow!`
+                      : st.left > 0 ? `${st.left} ${st.left === 1 ? 'try' : 'tries'} left today`
+                        : 'Out of tries. New puzzle tomorrow!'}
+                  </p>
+                )}
+                <div className="flex gap-2 mt-2">
+                  {st && st.done ? (
+                    <button onClick={shareDailyPuzzle} className="btn3d btn-orange flex-1 py-2.5 rounded-xl font-display text-base">
+                      {puzzleCopied ? 'COPIED!' : 'SHARE RESULT'}
+                    </button>
+                  ) : (
+                    <button onClick={() => (dailyKey ? startDailyPuzzle() : startLesson(lesson, 'puzzles'))} className="btn3d btn-green flex-1 py-2.5 rounded-xl font-display text-base">
+                      {st ? `TRY AGAIN (${st.left} LEFT)` : puzzleFailed ? 'TRY AGAIN' : 'PLAY AGAIN'}
+                    </button>
+                  )}
+                  <button onClick={() => { goToMenu(); setHomeTab('daily'); }} className="btn3d btn-indigo px-4 py-2.5 rounded-xl font-display text-base">BACK TO DAILY</button>
+                </div>
+              </>
+            );
+          })()}
           {!puzzle && lessonDone && (
             <div className="flex gap-2 mt-2">
               {lesson + 1 < LESSONS.length ? (
@@ -2073,8 +2149,11 @@ const App: React.FC = () => {
                 icon={Icon.check} label={placement ? 'Confirm' : 'Place'} showLabel title="Confirm placement (Enter)" />
             </div>
           ) : inLesson ? (
-            <MiniBtn color="purple" onClick={() => lesson !== null && startLesson(lesson, track)} icon={Icon.undo}
-              label={puzzle ? 'Reset puzzle' : 'Reset lesson'} showLabel title={puzzle ? 'Start this puzzle again' : 'Start this lesson again'} />
+            puzzle && dailyKey && puzzleMovesMade(gameState) > 0 && dailyStatus(progress.dailyTries[dailyKey]).left === 0
+              ? undefined
+              : <MiniBtn color="purple" onClick={resetPuzzle} icon={Icon.undo}
+                label={puzzle ? (dailyKey && puzzleMovesMade(gameState) > 0 ? `Reset (${dailyStatus(progress.dailyTries[dailyKey]).left} left)` : 'Reset puzzle') : 'Reset lesson'} showLabel
+                title={puzzle ? 'Start this puzzle again (uses a try)' : 'Start this lesson again'} />
           ) : boostersAllowed ? (
             <div className="flex gap-1 shrink-0">
               {BOOSTERS.map(b => {
@@ -2164,10 +2243,11 @@ const App: React.FC = () => {
           rewardLine={rewardLine}
           dailyKey={mode === 'Daily' ? dailyKey : null}
           share={shareDaily}
+          note={dailyNote}
           onWeekly={mode === 'Daily' ? () => setShowWeekly(true) : undefined}
           levelStars={levelResult ? levelResult.stars : null}
           boosterReward={boosterReward}
-          primary={nextRung !== null
+          primary={dailyDay && dailyDay.left === 0 ? null : nextRung !== null
             ? {
               label: `NEXT: LEVEL ${nextRung + 1}`,
               onClick: () => {
@@ -2187,7 +2267,7 @@ const App: React.FC = () => {
             : opponentLeft ? null
               : {
                 label: isOnline && online.role === 'guest' ? (rematchAsked ? 'WAITING FOR HOST…' : 'ASK FOR REMATCH')
-                  : (mode === 'Daily' && gameState.winner !== localPlayer) || (levelResult && !levelResult.stars) ? 'TRY AGAIN' : mode === 'Ladder' ? 'PLAY AGAIN' : 'REMATCH',
+                  : dailyDay ? `TRY AGAIN (${dailyDay.left} LEFT)` : (levelResult && !levelResult.stars) ? 'TRY AGAIN' : mode === 'Ladder' ? 'PLAY AGAIN' : 'REMATCH',
                 onClick: rematch, disabled: rematchAsked,
               }}
           secondary={nextRung !== null ? { label: 'PLAY AGAIN', onClick: rematch } : null}
