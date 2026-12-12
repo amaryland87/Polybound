@@ -14,7 +14,7 @@ import {
   initAudioOnGesture, suspendAudioForBackground, resumeAudioFromBackground,
 } from './utils/sound';
 import {
-  Mode, Prefs, SavedGame, loadGame, saveGame, loadPrefs, savePrefs, loadStats, recordResult,
+  Mode, Prefs, SavedGame, GameRecord, loadGame, saveGame, loadPrefs, savePrefs, loadStats, recordResult,
   loadProgress, recordGame, RecordOutcome, startDailyTry,
   markPuzzleSolved, completeTutorialLevel, loadSeenMechanics, markMechanicsSeen,
   clearOnlineGame, loadOnlineGame, ONLINE_SAVE_KEY, parseOnlineGame, saveOnlineGame,
@@ -26,6 +26,7 @@ import { kvGet, kvSet } from './utils/kv';
 import { frameAt } from './utils/review';
 import { isRatedMode, recordRated, ratingTier } from './utils/rating';
 import ReplayBar from './components/ReplayBar';
+import { clearPendingResult, flushPendingResult, savePendingResult } from './utils/pendingResult';
 import ScoreCard from './components/ScoreCard';
 import { CoreBar, LevelStrip } from './components/HudStrips';
 import { Icon, MiniBtn, Svg } from './components/GameControls';
@@ -141,6 +142,15 @@ const App: React.FC = () => {
     });
   }, []);
   useEffect(() => initAudioOnGesture(), []);
+  // A level the app was closed on during its continue offer still counts as played
+  useEffect(() => {
+    const flushed = flushPendingResult();
+    if (!flushed) return;
+    setStats(flushed.stats);
+    setProgress(flushed.outcome.progress);
+    setHints(hintBalance());
+    setBoosters(loadBoosters());
+  }, []);
 
   // Settings of the game on screen (the menu selection can differ while a game is paused)
   const [mode, setMode] = useState<Mode>(prefs.mode);
@@ -793,22 +803,32 @@ const App: React.FC = () => {
   }, [view, gameState.gameOver, gameState.timeLimit, clockPaused, clockOwner]);
 
   // Records a finished game: stats, progress, lives, rewards, rating and announcements
-  const recordGameEnd = (gs: GameState) => {
+  // How a finished game goes into the stats and progress
+  const resultOf = (gs: GameState) => {
     const w = gs.winner;
-    const result = w === 'Draw' ? 'draws' : (localPlayer ?? 1) === w ? 'wins' : 'losses';
-    setStats(recordResult(mode, result));
+    return (w === 'Draw' ? 'draws' : (localPlayer ?? 1) === w ? 'wins' : 'losses') as 'wins' | 'losses' | 'draws';
+  };
+  const gameRecordOf = (gs: GameState, me: Player): GameRecord => {
+    const w = gs.winner;
+    const mine = gs.breakdown[me];
+    return {
+      won: w === me, score: gs.scores[me], enclosures: mine.surround / 2, core: mine.core,
+      ...(mode === 'Ladder' ? { ladder: ladderRung, levelStars: level ? levelResultFor(gs).stars : 0 } : {}),
+      ...(mode === 'Daily' && dailyKey ? {
+        daily: dailyKey,
+        dailyResult: `${w === me ? 'W' : w === 'Draw' ? 'D' : 'L'}${gs.scores[me]}-${gs.scores[me === 1 ? 2 : 1]}`,
+        moves: dailyMovesRow(gs, me),
+      } : {}),
+    };
+  };
+
+  const recordGameEnd = (gs: GameState) => {
+    clearPendingResult();
+    const w = gs.winner;
+    setStats(recordResult(mode, resultOf(gs)));
     if (localPlayer) {
       // Progress, unlocks, ladder and streak only count games with a player at this screen
-      const me = gs.breakdown[localPlayer];
-      const rec = recordGame({
-        won: w === localPlayer, score: gs.scores[localPlayer], enclosures: me.surround / 2, core: me.core,
-        ...(mode === 'Ladder' ? { ladder: ladderRung, levelStars: level ? levelResultFor(gs).stars : 0 } : {}),
-        ...(mode === 'Daily' && dailyKey ? {
-          daily: dailyKey,
-          dailyResult: `${w === localPlayer ? 'W' : w === 'Draw' ? 'D' : 'L'}${gs.scores[localPlayer]}-${gs.scores[localPlayer === 1 ? 2 : 1]}`,
-          moves: dailyMovesRow(gs, localPlayer),
-        } : {}),
-      });
+      const rec = recordGame(gameRecordOf(gs, localPlayer));
       setOutcome(rec);
       setProgress(rec.progress);
       // Only defeat or resignation on levels after World 1 costs 1 life; beating the rival keeps your life
@@ -992,6 +1012,8 @@ const App: React.FC = () => {
           setLives(after);
           lifeHeldRef.current = after.count < before;
         }
+        // Saved so the game still counts if the app is closed before the player chooses
+        savePendingResult({ mode, result: resultOf(gameState), record: gameRecordOf(gameState, 1) });
         setContinueOffer(true);
       } else {
         recordGameEnd(gameState);
@@ -1300,6 +1322,7 @@ const App: React.FC = () => {
 
   // Keeping on playing hands back the life the offer took
   const returnHeldLife = () => {
+    clearPendingResult();
     if (!lifeHeldRef.current) return;
     lifeHeldRef.current = false;
     setLives(grantLife(1));
