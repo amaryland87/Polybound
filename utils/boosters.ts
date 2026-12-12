@@ -5,6 +5,7 @@ import { Piece } from '../types';
 import { dateKey } from './daily';
 import { addHints } from './hints';
 import { kvGet, kvSet } from './kv';
+import { grantUnlimited } from './lives';
 
 export type BoosterId = 'undo' | 'hammer' | 'pocket' | 'bridge';
 export type BoosterInventory = Record<BoosterId, number>;
@@ -160,6 +161,7 @@ export interface SpinPrize {
   color: string;
   grant?: Partial<BoosterInventory>;
   hints?: number;
+  unlimitedMs?: number; // unlimited lives for this long
 }
 
 export const SPIN_PRIZES: SpinPrize[] = [
@@ -169,6 +171,7 @@ export const SPIN_PRIZES: SpinPrize[] = [
   { id: 'bridge', label: '+1 Bonus Bridge', short: 'Bridge', icon: '🌉', image: './boosters/bridge.png', color: '#2f9ff0', grant: { bridge: 1 } },
   { id: 'hint', label: '+1 Ask AI Hint', short: 'Ask AI', icon: '✨', image: HINT_ICON_IMAGE, color: '#2eb844', hints: 1 },
   { id: 'pack', label: '+1 Undo & +1 Rock Breaker', short: '×2 Pack', icon: '🎁', image: './ui/gift.png', color: '#f59f00', grant: { undo: 1, hammer: 1 } },
+  { id: 'unlimited', label: '30 min of Unlimited Lives', short: '∞ Lives', icon: '♾️', color: '#ff3d68', unlimitedMs: 30 * 60 * 1000 },
 ];
 
 export function lastSpinDate(): string | null {
@@ -193,5 +196,6 @@ export function claimDailySpin(
   kvSet(SPIN_KEY, today);
   const inventory = prize.grant ? awardBoosters(prize.grant) : loadBoosters();
   if (prize.hints) addHints(prize.hints);
+  if (prize.unlimitedMs) grantUnlimited(prize.unlimitedMs);
   return { index: idx, prize, inventory, alreadySpun: false };
 }

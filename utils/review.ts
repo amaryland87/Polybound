@@ -125,3 +125,35 @@ export function findMisses(start: Board, history: PlacedPiece[], player: Player,
   });
   return misses;
 }
+
+export interface ReplayFrame {
+  board: Board;
+  history: PlacedPiece[];
+  surrounded: string[];
+  scores: { 1: number; 2: number };
+  last: PlacedPiece | null;
+}
+
+// The board after the first `moves` placements of a finished game, for stepping through it move by move
+export function frameAt(state: GameState, moves: number): ReplayFrame {
+  const steps = Math.max(0, Math.min(moves, state.placedHistory.length));
+  const board = startingBoard(state.board);
+  const history: PlacedPiece[] = [];
+  let surrounded: string[] = [];
+  let sealed: string[] = [];
+  const start = { 1: startingHand(state, 1).length, 2: startingHand(state, 2).length };
+  for (let i = 0; i < steps; i++) {
+    const piece = state.placedHistory[i];
+    for (const c of piece.shape) {
+      const x = c.x + piece.origin.x, y = c.y + piece.origin.y;
+      if (board[y]?.[x] === null) board[y][x] = piece.playerId;
+    }
+    history.push(piece);
+    ({ surrounded, sealed } = classifyEnclosures(board, history, piece.playerId, surrounded, sealed));
+  }
+  const left = (p: Player) => start[p] - history.filter(h => h.playerId === p).length;
+  const b = calculateScores(board, fakeHand(left(1)), fakeHand(left(2)), history, surrounded, state.gems ?? []);
+  // The last frame is the real final board, with any points kept from pieces a continue took off it
+  const scores = steps === state.placedHistory.length ? { ...state.scores } : { 1: b[1].total, 2: b[2].total };
+  return { board, history, surrounded, scores, last: steps ? history[steps - 1] : null };
+}

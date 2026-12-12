@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { loadBoosters } from '../utils/boosters';
-import { livesState, spendLife } from '../utils/lives';
+import { MAX_LIVES, livesState, spendLife } from '../utils/lives';
 import { gcAchievementId, initGameCenter, isGameCenterSupported } from '../utils/gameCenter';
 import {
-  BOOSTER_PACKS, HINT_PACKS, LIFE_PACKS, buyBoosterPack, buyHintPack, buyLifePack,
+  BOOSTER_PACKS, HINT_PACKS, LIFE_PACKS, UNLIMITED_PACKS, buyBoosterPack, buyHintPack, buyLifePack, buyUnlimitedPack,
   restorePurchases, setPurchaseProvider, setRestoreProvider,
 } from '../utils/store';
 import { hintBalance } from '../utils/hints';
@@ -23,10 +23,14 @@ describe('store IAPs', () => {
 
     spendLife();
     spendLife();
-    expect(livesState().count).toBe(3);
+    expect(livesState().count).toBe(MAX_LIVES - 2);
     expect(await buyLifePack(LIFE_PACKS[0])).toBe('purchased');
-    expect(livesState().count).toBe(5);
+    expect(livesState().count).toBe(MAX_LIVES);
     expect(livesState().full).toBe(true);
+
+    expect(await buyUnlimitedPack(UNLIMITED_PACKS[0])).toBe('purchased');
+    expect(livesState().unlimited).toBe(true);
+    expect(spendLife().count).toBe(MAX_LIVES);
 
     const before = loadBoosters();
     expect(await buyBoosterPack(BOOSTER_PACKS[0])).toBe('purchased');

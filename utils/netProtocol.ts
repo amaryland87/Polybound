@@ -10,7 +10,7 @@ export const PROTOCOL_VERSION = 4;
 
 export type NetMessage =
   | { t: 'hello'; v: number }
-  | { t: 'start'; timeLimit: number | null; first: Player; size: number; pieces: string[] }
+  | { t: 'start'; timeLimit: number | null; first: Player; size: number; pieces: string[]; loserFirst?: boolean }
   | { t: 'move'; turn: number; pieceId: string; shape: Cell[]; origin: Point; clock: number }
   | { t: 'resign' }
   | { t: 'timeout' }
@@ -117,7 +117,7 @@ export function parseMessage(data: unknown): NetMessage | null {
       return isPlayer(data.first) && (data.timeLimit === null || typeof data.timeLimit === 'number')
         && Number.isInteger(data.size) && (data.size as number) >= 6 && (data.size as number) <= 20
         && Array.isArray(data.pieces) && data.pieces.length > 0 && data.pieces.every(id => typeof id === 'string')
-        ? { t: 'start', first: data.first, timeLimit: data.timeLimit, size: data.size as number, pieces: data.pieces as string[] }
+        ? { t: 'start', first: data.first, timeLimit: data.timeLimit, size: data.size as number, pieces: data.pieces as string[], ...(data.loserFirst === true ? { loserFirst: true } : {}) }
         : null;
     case 'move':
       if (typeof data.turn !== 'number' || typeof data.pieceId !== 'string' || typeof data.clock !== 'number') return null;

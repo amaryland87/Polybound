@@ -1,10 +1,31 @@
 import React from 'react';
 import { TargetIcon } from './AwardIcons';
 import Modal from './Modal';
-import { Level, WORLDS, goalText, levelModifiers } from '../utils/levels';
+import { Level, WORLDS, goalText, levelModifiers, levelCostsLife, FREE_WORLDS } from '../utils/levels';
 import { LESSONS } from '../utils/lessons';
 import { BOOSTERS, BoosterInventory } from '../utils/boosters';
-import { LivesSnapshot, formatLifeTimer } from '../utils/lives';
+import { LivesSnapshot, formatLifeTimer, formatUnlimited } from '../utils/lives';
+
+// World 1 is free to lose in; the first level after it says that's over
+export const LivesNote: React.FC<{ index: number; lives?: LivesSnapshot }> = ({ index, lives }) => {
+  const free = !levelCostsLife(index);
+  const firstPaid = index === FREE_WORLDS * 10;
+  if (lives?.unlimited && !free) {
+    return (
+      <p className="mb-3 px-3 py-1.5 rounded-2xl bg-[#ff3d68]/25 border border-[#ff7a98]/50 text-center text-[12.5px] font-extrabold text-white">
+        ♥ Unlimited lives for {formatUnlimited(lives.unlimitedMs)}: losing won't cost a life
+      </p>
+    );
+  }
+  if (!free && !firstPaid) return null;
+  return (
+    <p className={`mb-3 px-3 py-1.5 rounded-2xl text-center text-[12.5px] font-extrabold ${free ? 'bg-[#2fbf3a]/30 border border-[#7dff8a]/50 text-white' : 'bg-[#ff3d68]/25 border border-[#ff7a98]/50 text-white'}`}>
+      {free
+        ? <>♥ World 1 is on us: losing here never costs a life</>
+        : <>♥ From World 2 on, losing a level costs a life</>}
+    </p>
+  );
+};
 
 const Star: React.FC<{ on: boolean; size?: number }> = ({ on, size = 18 }) => (
   <svg viewBox="0 0 20 20" width={size} height={size} aria-hidden>
@@ -73,6 +94,7 @@ const LevelIntro: React.FC<{
           ))}
         </ol>
 
+        <LivesNote index={0} />
         <button onClick={onPlay} className="btn3d btn-green shine w-full py-3.5 rounded-2xl font-display text-3xl">
           {best > 0 ? 'REPLAY LESSONS' : 'PLAY!'}
         </button>
@@ -148,7 +170,9 @@ const LevelIntro: React.FC<{
         </div>
       )}
 
-      {lives && !resume && lives.count <= 0 ? (
+      <LivesNote index={level.index} lives={lives} />
+
+      {lives && !resume && lives.count <= 0 && !lives.unlimited && levelCostsLife(level.index) ? (
         <div className="space-y-2">
           <div className="px-3 py-2 rounded-2xl bg-[#ff3d68]/25 border border-[#ff7a98]/50 text-center text-[12.5px] font-extrabold text-white">
             ❤️ Out of lives · Next life in {formatLifeTimer(lives.msToNext)}

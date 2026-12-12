@@ -53,3 +53,24 @@ export function addHints(count: number) {
   const w = read();
   write({ ...w, bought: w.bought + count });
 }
+
+// Wins earn hints too: every WINS_PER_HINT wins against the AI (Quick Match or levels) adds one
+export const WINS_PER_HINT = 3;
+const WIN_KEY = 'polybound-hint-wins-v1';
+
+export function winsTowardHint(): number {
+  const n = Number(kvGet(WIN_KEY) ?? 0);
+  return Number.isFinite(n) ? Math.max(0, Math.min(WINS_PER_HINT - 1, Math.floor(n))) : 0;
+}
+
+// Counts a win; returns true when it completed a set and a hint was added
+export function recordWinForHint(): boolean {
+  const n = winsTowardHint() + 1;
+  if (n >= WINS_PER_HINT) {
+    kvSet(WIN_KEY, '0');
+    addHints(1);
+    return true;
+  }
+  kvSet(WIN_KEY, String(n));
+  return false;
+}

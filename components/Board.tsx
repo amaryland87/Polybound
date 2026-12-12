@@ -33,6 +33,7 @@ interface BoardProps {
   opponentName?: string;         // who could fill a gap the preview leaves, e.g. the rival's name
   lastPlacement: PlacedPiece | null;
   recent?: PlacedPiece[]; // the opponent's last few placements, oldest first, outlined so they're easy to spot
+  showCoreLabel?: boolean; // the CORE ×2 words inside the Core; the gold frame says enough once a player knows it
   anchors: Point[] | null;
   threats: { gap: Point; owner: Player }[] | null;
   effects: BoardEffect[];
@@ -47,6 +48,8 @@ interface BoardProps {
   onRotate: () => void;
   smashMode?: boolean;
   onSmashRock?: (cell: Point) => void;
+  removable?: PlacedPiece[] | null; // continue after a loss: pieces that can be tapped to take them off
+  onRemovePiece?: (instanceId: string) => void;
   gems?: Point[];
   guide?: { cells: Point[]; label: string } | null; // lesson shadow: where a piece is meant to go
 }
@@ -525,6 +528,7 @@ const Board: React.FC<BoardProps> = ({
   opponentName,
   lastPlacement,
   recent = [],
+  showCoreLabel = true,
   anchors,
   threats,
   effects,
@@ -539,6 +543,8 @@ const Board: React.FC<BoardProps> = ({
   onRotate,
   smashMode,
   onSmashRock,
+  removable,
+  onRemovePiece,
   gems = [],
   guide = null,
 }) => {
@@ -881,7 +887,7 @@ const Board: React.FC<BoardProps> = ({
         ))}
 
         {/* Core label rendered above rocks in a rock-free Core slot so rocks never occlude it */}
-        <g pointerEvents="none">
+        {showCoreLabel && <g pointerEvents="none">
           {coreLabel.compact ? (
             <text x={coreLabel.cx} y={coreLabel.cy + 5} textAnchor="middle" fontFamily="'Lilita One', sans-serif"
               fontSize={14} letterSpacing={1.5} fill="#ffe47a" opacity={0.62}
@@ -902,7 +908,7 @@ const Board: React.FC<BoardProps> = ({
               </text>
             </>
           )}
-        </g>
+        </g>}
 
         {/* Pieces */}
         {placedHistory.map(piece => (
@@ -929,6 +935,11 @@ const Board: React.FC<BoardProps> = ({
               const badgeY = first.y === 0 ? first.y * C + 12 : first.y * C + 10;
               return (
                 <g key={`rc-${piece.instanceId}`} opacity={[1, 0.6, 0.35][age]} className="fade-in">
+                  {age === 0 && cells.map(({ x, y }) => (
+                    // A soft white wash over the newest piece, breathing so it catches the eye
+                    <rect key={`g-${x}-${y}`} x={x * C - 1} y={y * C - 1} width={C + 2} height={C + 2} rx={R + 3}
+                      fill="white" className="last-move-glow" />
+                  ))}
                   {cells.map(({ x, y }) => (
                     <rect key={`${x}-${y}`} x={x * C + 1.5} y={y * C + 1.5} width={C - 3} height={C - 3} rx={R + 1}
                       fill="none" stroke="white" strokeWidth={age === 0 ? 2.2 : 1.8} strokeOpacity={age === 0 ? 0.85 : 0.7} strokeDasharray={age ? '4 3' : undefined} />
@@ -939,6 +950,21 @@ const Board: React.FC<BoardProps> = ({
                 </g>
               );
             })}
+          </g>
+        )}
+
+        {/* Continue after a loss: tap one of the opponent's pieces to take it off the board */}
+        {removable && onRemovePiece && (
+          <g>
+            {removable.map(piece => (
+              <g key={`rm-${piece.instanceId}`} className="cursor-pointer"
+                onPointerDown={e => { e.stopPropagation(); onRemovePiece(piece.instanceId); }}>
+                {ownedCells(piece, board).map(({ x, y }) => (
+                  <rect key={`${x}-${y}`} x={x * C + 1} y={y * C + 1} width={C - 2} height={C - 2} rx={R + 1}
+                    fill="rgba(255, 190, 11, 0.22)" stroke="#ffd23f" strokeWidth={3} className="core-pulse" />
+                ))}
+              </g>
+            ))}
           </g>
         )}
 

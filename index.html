@@ -353,6 +353,9 @@
       @keyframes coach-shadow { 50% { opacity: 0.45; } }
       .coach-step-now { animation: confirm-ready 1.1s ease-in-out infinite; }
       .threat-pulse { animation: threat 1.6s steps(48) infinite; }
+      /* The opponent's newest piece: a soft glow that breathes until you move */
+      .last-move-glow { animation: last-move-glow 1.8s ease-in-out infinite; }
+      @keyframes last-move-glow { 0%, 100% { opacity: 0.4; } 50% { opacity: 0.1; } }
       @keyframes threat { 50% { opacity: 0.35; } }
       .edge-blink { animation: edge-blink 0.7s steps(21) infinite; }
       @keyframes edge-blink { 50% { opacity: 0.35; } }

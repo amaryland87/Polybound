@@ -484,6 +484,10 @@ export function costsLifeOnFinish(won: boolean): boolean {
   return !won;
 }
 
+// World 1 (levels 1–10) is free: losing there never costs a life, so new players can learn without waiting
+export const FREE_WORLDS = 1;
+export const levelCostsLife = (index: number): boolean => Math.floor(index / 10) >= FREE_WORLDS;
+
 // Short labels for what makes a level hard, shown on its intro card
 export function levelModifiers(l: Level): { icon: string; text: string }[] {
   const out: { icon: string; text: string }[] = [];
