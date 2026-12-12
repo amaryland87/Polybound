@@ -1,7 +1,7 @@
 // Peer-to-peer connection for online games, using PeerJS and its free public signalling server.
 // Nothing about the game goes through a server: once connected, moves travel directly between browsers.
 import type { DataConnection, Peer, PeerOptions } from 'peerjs';
-import { NetMessage, parseWire, PROTOCOL_VERSION, ReliableChannel, WireMessage } from './netProtocol';
+import { ChannelState, isChannelState, NetMessage, parseWire, PROTOCOL_VERSION, ReliableChannel, WireMessage } from './netProtocol';
 import { onAppStateChange } from './native';
 
 const ID_PREFIX = 'polybound-v1-';
@@ -58,31 +58,60 @@ const DIAL_TIMEOUT_MS = 8000;
 // How long a game waits for a player who went away (a phone call, a locked phone, a lost signal) before ending
 export const RESUME_WINDOW_MS = 10 * 60 * 1000;
 
+// What a page saves to pick an online game back up after it reloads
+export interface LinkSnapshot {
+  v: number; // PROTOCOL_VERSION
+  role: 'host' | 'guest';
+  code: string;
+  token: string; // the guest's
+  guestToken: string | null; // the host's record of its guest
+  channel: ChannelState;
+  lastHeard: number;
+}
+
+export function parseLinkSnapshot(v: unknown): LinkSnapshot | null {
+  if (!v || typeof v !== 'object') return null;
+  const s = v as Record<string, unknown>;
+  if (s.v !== PROTOCOL_VERSION || (s.role !== 'host' && s.role !== 'guest')) return null;
+  if (typeof s.code !== 'string' || normalizeCode(s.code).length !== CODE_LENGTH || typeof s.token !== 'string') return null;
+  if (s.guestToken !== null && typeof s.guestToken !== 'string') return null;
+  if (typeof s.lastHeard !== 'number' || !isChannelState(s.channel)) return null;
+  // Past the window the other player has given up on us
+  if (Date.now() - s.lastHeard > RESUME_WINDOW_MS) return null;
+  return s as unknown as LinkSnapshot;
+}
+
+export interface LinkHandle {
+  // Ends the link. With farewell (the default) the other player is told you left.
+  close: (farewell?: boolean) => void;
+  // The state to save, once a game is under way
+  snapshot: () => LinkSnapshot | null;
+}
+
 const makeToken = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 
-// Opens a connection as host (code omitted) or guest. Returns a function that closes everything and tells the
-// other player you left.
+// Opens a connection as host (code omitted) or guest, or picks up a saved one after the page reloaded.
 //
 // Once a game is under way the link survives drops: an app sent to the background, a phone call, a switch from
 // Wi-Fi to mobile data. Both pages keep their place, the guest dials the host's room again, and any game messages
 // the other side missed are sent again. Only a goodbye from the other player, or a long absence, ends it.
-export function connect(events: LinkEvents, joinCode?: string): () => void {
-  const isGuest = joinCode !== undefined;
-  const hostId = isGuest ? ID_PREFIX + normalizeCode(joinCode) : '';
-  const token = makeToken(); // lets the host tell its own guest coming back from a stranger
-  const channel = new ReliableChannel();
+export function connect(events: LinkEvents, joinCode?: string, resume?: LinkSnapshot): LinkHandle {
+  const isGuest = resume ? resume.role === 'guest' : joinCode !== undefined;
+  const hostId = isGuest ? ID_PREFIX + normalizeCode(resume ? resume.code : joinCode!) : '';
+  const token = resume?.token ?? makeToken(); // lets the host tell its own guest coming back from a stranger
+  const channel = new ReliableChannel(resume?.channel);
 
   let PeerCtor: typeof Peer | null = null;
   let peer: Peer | null = null;
-  let myId = ''; // host: its room id, kept across reconnects
+  let myId = resume && !isGuest ? ID_PREFIX + normalizeCode(resume.code) : ''; // host: its room id, kept across reconnects
   let conn: DataConnection | null = null;
-  let guestToken: string | null = null;
+  let guestToken: string | null = resume?.guestToken ?? null;
   let closed = false;
-  let opened = false; // the first connection has opened; from here on drops are recovered
+  let opened = !!resume; // the first connection has opened; from here on drops are recovered
   let live = false;
   let closeNotified = false;
-  let lastHeard = 0;
-  let giveUpAt = 0;
+  let lastHeard = resume?.lastHeard ?? 0;
+  let giveUpAt = resume ? Math.max(lastHeard + RESUME_WINDOW_MS, Date.now() + MIN_RETRY_MS) : 0;
   let dialAt = 0;
   let failedDials = 0;
 
@@ -323,10 +352,23 @@ export function connect(events: LinkEvents, joinCode?: string): () => void {
       return;
     }
     if (closed) return;
-    if (!isGuest) myId = ID_PREFIX + makeCode();
+    if (!isGuest && !myId) myId = ID_PREFIX + makeCode();
     makePeer(isGuest ? null : myId);
     tickTimer = window.setInterval(tick, TICK_MS);
   })();
 
-  return () => shutdown(true);
+  if (resume) events.onOpen(link);
+
+  return {
+    close: (farewell = true) => shutdown(farewell),
+    snapshot: () => (opened && !closed ? {
+      v: PROTOCOL_VERSION,
+      role: isGuest ? 'guest' : 'host',
+      code: isGuest ? hostId.slice(ID_PREFIX.length) : myId.slice(ID_PREFIX.length),
+      token,
+      guestToken,
+      channel: channel.save(),
+      lastHeard: live ? Date.now() : lastHeard,
+    } : null),
+  };
 }

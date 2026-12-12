@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyRemoteMove, parseMessage, parseWire, ReliableChannel } from '../utils/netProtocol';
+import { applyRemoteMove, isChannelState, parseMessage, parseWire, ReliableChannel } from '../utils/netProtocol';
 import { createInitialState, getOrientations, rotatePiece } from '../utils/gameLogic';
 import { piece } from './helpers';
 
@@ -102,5 +102,22 @@ describe('parseWire', () => {
     expect(parseWire({ t: 'env', seq: -1, ack: 0, m: { t: 'resign' } })).toBeNull();
     expect(parseWire({ t: 'ping' })).toBeNull();
     expect(parseWire({ t: 'resign' })).toBeNull();
+  });
+});
+
+describe('saving a channel', () => {
+  it('carries on after a reload: same numbering, same unconfirmed messages', () => {
+    const a = new ReliableChannel();
+    const b = new ReliableChannel();
+    b.accept(a.wrap({ t: 'resign' }));
+    a.confirm(b.ack);
+    const lost = a.wrap({ t: 'rematch' });
+    const saved = JSON.parse(JSON.stringify(a.save()));
+    expect(isChannelState(saved)).toBe(true);
+    const again = new ReliableChannel(saved);
+    expect(again.pending().map(e => e.seq)).toEqual([lost.seq]);
+    expect(b.accept(again.pending()[0])).toEqual({ t: 'rematch' });
+    expect(again.wrap({ t: 'resign' }).seq).toBe(3);
+    expect(isChannelState({ nextSeq: 1, received: 0, outbox: [{ seq: 1, m: { t: 'nope' } }] })).toBe(false);
   });
 });

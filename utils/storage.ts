@@ -62,7 +62,7 @@ export interface Progress {
   stars: Record<number, number>; // best stars per level index
 }
 
-const KEYS = { game: 'polybound-game-v1', stats: 'polybound-stats-v1', prefs: 'polybound-prefs-v1', progress: 'polybound-progress-v1', seenMechanics: 'polybound-seen-mechanics-v1' };
+const KEYS = { game: 'polybound-game-v1', stats: 'polybound-stats-v1', prefs: 'polybound-prefs-v1', progress: 'polybound-progress-v1', seenMechanics: 'polybound-seen-mechanics-v1', online: 'polybound-online-v1' };
 const MAX_UNDO = 30;
 const FALLBACK_UNDO = 5;
 const VALID_SAVE_MODES = new Set<string>(['PvP', 'Easy', 'Medium', 'Hard', 'Ladder', 'Daily']);
@@ -461,4 +461,37 @@ export function recordGame(g: GameRecord): RecordOutcome {
   const achieved = newAchievements(p);
   saveProgress(p);
   return { progress: p, unlocked, achieved, ladderUp, dailyFirstWin, firstThreeStar };
+}
+
+// ---- Online game in progress ----
+// Kept so that a page the phone closed in the background (a long call, low memory) can reopen straight into the
+// game and find the other player again. `link` is the connection's own state, see LinkSnapshot in online.ts.
+
+export const ONLINE_SAVE_KEY = KEYS.online;
+
+export interface SavedOnlineGame<L = unknown> {
+  tab: string; // the window playing it; another window that takes it over writes its own
+  state: GameState;
+  link: L;
+}
+
+export function saveOnlineGame(game: SavedOnlineGame): boolean {
+  return write(KEYS.online, game);
+}
+
+// Only clears the save if this window still owns it
+export function clearOnlineGame(tab: string): void {
+  const saved = read<SavedOnlineGame>(KEYS.online);
+  if (saved && saved.tab === tab) write(KEYS.online, null);
+}
+
+export function parseOnlineGame(raw: unknown): SavedOnlineGame | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const g = raw as Record<string, unknown>;
+  if (typeof g.tab !== 'string' || !isValidGameState(g.state) || g.state.gameOver || !g.link) return null;
+  return { tab: g.tab, state: g.state, link: g.link };
+}
+
+export function loadOnlineGame(): SavedOnlineGame | null {
+  return parseOnlineGame(read<unknown>(KEYS.online));
 }

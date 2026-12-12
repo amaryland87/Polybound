@@ -45,12 +45,38 @@ export function parseWire(data: unknown): WireMessage | null {
 
 type Envelope = Extract<WireMessage, { t: 'env' }>;
 
+// Everything a channel needs to carry on after the page reloads
+export interface ChannelState {
+  nextSeq: number;
+  received: number;
+  outbox: { seq: number; m: NetMessage }[];
+}
+
+export function isChannelState(v: unknown): v is ChannelState {
+  if (!isObj(v)) return false;
+  const count = (n: unknown) => Number.isInteger(n) && (n as number) >= 0;
+  return count(v.nextSeq) && count(v.received) && Array.isArray(v.outbox)
+    && v.outbox.every(e => isObj(e) && count(e.seq) && parseMessage(e.m) !== null);
+}
+
 // Keeps every game message until the other side confirms it, and drops repeats on the way in.
 // After a reconnect, whatever the other side never confirmed is sent again, in order.
 export class ReliableChannel {
   private nextSeq = 1;
   private received = 0;
   private outbox: { seq: number; m: NetMessage }[] = [];
+
+  constructor(saved?: ChannelState) {
+    if (saved) {
+      this.nextSeq = saved.nextSeq;
+      this.received = saved.received;
+      this.outbox = saved.outbox.map(e => ({ seq: e.seq, m: parseMessage(e.m)! }));
+    }
+  }
+
+  save(): ChannelState {
+    return { nextSeq: this.nextSeq, received: this.received, outbox: this.outbox.map(e => ({ ...e })) };
+  }
 
   get ack() { return this.received; }
   get unconfirmed() { return this.outbox.length; }
