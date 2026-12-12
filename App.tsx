@@ -149,7 +149,8 @@ const MiniBtn: React.FC<{
   );
 };
 
-type OnlineState = { status: OnlineLobby['status']; role?: 'host' | 'guest'; code?: string; error?: string };
+// dropped: mid-game, the link went quiet and is being restored (a phone call, a locked phone, a lost signal)
+type OnlineState = { status: OnlineLobby['status']; role?: 'host' | 'guest'; code?: string; error?: string; dropped?: boolean };
 
 // A room code in the URL (?join=ABCDE) opens the online lobby with it filled in
 function takeJoinCode(): string {
@@ -338,6 +339,14 @@ const App: React.FC = () => {
   const isRemoteTurn = isOnline && gameState.currentPlayer !== localPlayer && !gameState.gameOver;
   const humanCanAct = view === 'game' && !gameState.gameOver && !isAITurn && !headStartBusy && !isRemoteTurn &&
     !(inLesson && lessonDone) && !puzzleFailed && !(isOnline && online.status !== 'playing');
+  const linkDropped = isOnline && online.status === 'playing' && !!online.dropped && !gameState.gameOver;
+  // Blips that mend within a moment don't get a screen of their own
+  const [reconnecting, setReconnecting] = useState(false);
+  useEffect(() => {
+    if (!linkDropped) { setReconnecting(false); return; }
+    const timer = window.setTimeout(() => setReconnecting(true), 1500);
+    return () => window.clearTimeout(timer);
+  }, [linkDropped]);
   const currentPieces = gameState.currentPlayer === 1 ? gameState.player1Pieces : gameState.player2Pieces;
   const isFirstMove = !hasPlaced(gameState.placedHistory, gameState.currentPlayer);
 
@@ -603,6 +612,8 @@ const App: React.FC = () => {
   const netRef = useRef({
     open: (_link: Link) => {},
     message: (_msg: NetMessage) => {},
+    drop: () => {},
+    resume: () => {},
     close: () => {},
     error: (_text: string) => {},
   });
@@ -614,16 +625,8 @@ const App: React.FC = () => {
       const remote = opponentOf(localPlayer ?? 1);
       switch (msg.t) {
         case 'hello':
-          // The host starts once it hears from the guest, and answers repeats until the first move
-          if (online.role !== 'host') break;
-          if (online.status === 'hosting') hostStart(prefs.timeLimit);
-          else if (!stateRef.current.placedHistory.length && !stateRef.current.gameOver) {
-            const st = stateRef.current;
-            linkRef.current?.send({
-              t: 'start', timeLimit: st.timeLimit, first: st.currentPlayer,
-              size: st.board.length, pieces: st.player1Pieces.map(p => p.id),
-            });
-          }
+          // The host starts once it hears from the guest (the link makes sure the start arrives)
+          if (online.role === 'host' && online.status === 'hosting') hostStart(prefs.timeLimit);
           break;
         case 'start':
           if (online.role === 'guest') beginOnlineGame(msg.timeLimit, msg.first, msg.size, msg.pieces);
@@ -648,10 +651,16 @@ const App: React.FC = () => {
           break;
       }
     },
+    drop: () => {
+      setOnline(o => (o.status === 'playing' ? { ...o, dropped: true } : o));
+    },
+    resume: () => {
+      setOnline(o => (o.dropped ? { ...o, dropped: false } : o));
+    },
     close: () => {
       linkRef.current = null;
       if (online.status === 'playing') {
-        setOnline(o => ({ ...o, status: 'closed' }));
+        setOnline(o => ({ ...o, status: 'closed', dropped: false }));
         if (!stateRef.current.gameOver) sfx.skip();
       } else {
         setOnline({ status: 'idle', error: 'The connection closed.' });
@@ -673,6 +682,8 @@ const App: React.FC = () => {
       onCode: c => setOnline(o => ({ ...o, code: c })),
       onOpen: link => netRef.current.open(link),
       onMessage: msg => netRef.current.message(msg),
+      onDrop: () => netRef.current.drop(),
+      onResume: () => netRef.current.resume(),
       onClose: () => netRef.current.close(),
       onError: text => netRef.current.error(text),
     }, code);
@@ -727,7 +738,7 @@ const App: React.FC = () => {
   // Chess-clock countdown for the player to move (the AI's clock doesn't run).
   // Uses wall-clock deltas so iOS timer throttling never causes drift, and pauses offline clocks on background.
   const clockOwner = isOnline ? localPlayer : null;
-  const clockPaused = isAIThinking || headStartBusy || lessonDone || mechanicIntro.length > 0 || (isOnline && online.status !== 'playing') || (!isOnline && (showPause || showRules || !appActive));
+  const clockPaused = isAIThinking || headStartBusy || lessonDone || mechanicIntro.length > 0 || (isOnline && (online.status !== 'playing' || online.dropped || !appActive)) || (!isOnline && (showPause || showRules || !appActive));
   useEffect(() => {
     if (view !== 'game' || gameState.gameOver || gameState.timeLimit === null || clockPaused) return;
     let lastTick = Date.now();
@@ -1804,7 +1815,7 @@ const App: React.FC = () => {
           ? `${playerName(2)} is thinking… (browse pieces while you wait)`
           : `${playerName(2)} is thinking…`
         : isRemoteTurn
-          ? opponentLeft ? 'Opponent disconnected' : 'Opponent’s turn'
+          ? opponentLeft ? 'Opponent left' : linkDropped ? 'Reconnecting…' : 'Opponent’s turn'
           : !selectedPiece
             ? `${localPlayer ? 'Your turn' : playerName(gameState.currentPlayer)}: pick or drag a piece`
             : !placement && invalidReason && hoverCell
@@ -2133,6 +2144,19 @@ const App: React.FC = () => {
             <h2 className="text-3xl font-display mb-2 text-white txt-pop">OPPONENT LEFT</h2>
             <p className="text-sm text-slate-200 mb-6">The connection to your opponent closed.</p>
             <button onClick={goToMenu} className="btn3d btn-green px-8 py-3 font-display text-lg rounded-2xl">MAIN MENU</button>
+          </div>
+        </div>
+      )}
+
+      {reconnecting && !opponentLeft && (
+        // The game is paused, not over: whoever went away (a call, a locked phone, a lost signal) can come back
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4 bg-[#1c1552]/60 backdrop-blur-sm fade-in">
+          <div className="panel rounded-3xl text-center p-6 pop-in max-w-xs" role="status" aria-live="polite">
+            <h2 className="text-3xl font-display mb-2 text-white txt-pop">RECONNECTING…</h2>
+            <p className="text-sm text-slate-200 mb-6">
+              The connection to your opponent dropped. The game is paused{gameState.timeLimit !== null ? ' and the clocks are stopped' : ''}, and it picks up right where it left off when you’re both back.
+            </p>
+            <button onClick={goToMenu} className="btn3d btn-red px-8 py-3 font-display text-lg rounded-2xl">LEAVE GAME</button>
           </div>
         </div>
       )}
