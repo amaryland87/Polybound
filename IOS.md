@@ -68,6 +68,8 @@ These are the gaps between "runs on an iPhone" and "ready for review". Roughly i
       - Achievements map automatically to `polybound.achievement.<id>` (with hyphens replaced by underscores).
 - [ ] **Configure RevenueCat & In-App Purchases.**
       - In App Store Connect → **In-App Purchases**, create these Consumable products (matching `utils/store.ts`):
+        - `polybound.coins.300` ($0.99 — 300 Coins)
+        - `polybound.coins.1200` ($2.99 — 1200 Coins)
         - `polybound.hints.5` ($0.99 — 5 AI Hints)
         - `polybound.hints.20` ($2.99 — 20 AI Hints)
         - `polybound.lives.refill` ($0.99 — Refill to 7 Lives)
@@ -75,7 +77,7 @@ These are the gaps between "runs on an iPhone" and "ready for review". Roughly i
         - `polybound.lives.unlimited3h` ($3.99 — 3 hours of Unlimited Lives)
         - `polybound.boosters.starter` ($1.99 — Booster Pack, +2 each)
         - `polybound.boosters.mega` ($4.99 — Mega Booster Pack, +6 each)
-      - Connect your App Store Connect app in [RevenueCat](https://app.revenuecat.com), import the 7 products,
+      - Connect your App Store Connect app in [RevenueCat](https://app.revenuecat.com), import the 9 products,
         and set `VITE_REVENUECAT_IOS_KEY` in `.env` (see `.env.example`).
 - [ ] **Invite links open the app.** Links go to the website today. Universal Links (an
       `apple-app-site-association` file on sometimesfunctional.com plus the Associated Domains

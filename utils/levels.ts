@@ -7,7 +7,7 @@
 //  - the clock: some levels give you a time limit
 //  - goals: some levels also require a goal beyond winning (hold the Core, enclose pieces, win big…)
 // Every 10th level is a boss: the next rival up, tuned harder, with a tougher goal.
-import { Piece, Point, BoardShape } from '../types';
+import { Piece, Point, BoardShape, GameState } from '../types';
 import { PIECES_TEMPLATE } from '../constants';
 import { AIProfile, AI_PROFILES } from './aiLogic';
 import { CORE_SIZE, coreStart, isInCore, makeBoardShape } from './gameLogic';
@@ -455,6 +455,15 @@ export interface GoalStatus {
   placed: number;      // pieces you've placed
   ownEnclosed: number; // your pieces that got enclosed
 }
+
+// Where player 1 stands on a goal in a game
+export const goalStatusFor = (gs: GameState): GoalStatus => ({
+  core: gs.breakdown[1].core,
+  enclosed: gs.breakdown[1].surround / 2,
+  margin: gs.scores[1] - gs.scores[2],
+  placed: gs.placedHistory.filter(p => p.playerId === 1).length,
+  ownEnclosed: gs.placedHistory.filter(p => p.playerId === 1 && gs.surrounded.includes(p.instanceId)).length,
+});
 
 export function goalProgress(g: Goal, s: GoalStatus): [number, number] {
   switch (g.kind) {

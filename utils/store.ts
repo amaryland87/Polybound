@@ -3,7 +3,8 @@
 // Until a real provider is configured, production builds return 'unavailable' while dev builds grant items immediately for testing.
 import { addHints } from './hints';
 import { MAX_LIVES, grantUnlimited, refillLives } from './lives';
-import { BoosterInventory, awardBoosters } from './boosters';
+import { BoosterId, BoosterInventory, awardBoosters } from './boosters';
+import { BOOSTER_PRICES, LIFE_REFILL_COINS, addCoins, spendCoins } from './coins';
 import { isNative } from './native';
 
 export interface HintPack {
@@ -70,7 +71,20 @@ export const BOOSTER_PACKS: BoosterPack[] = [
   },
 ];
 
+export interface CoinPack {
+  id: string;
+  coins: number;
+  price: string;
+  tag?: string;
+}
+
+export const COIN_PACKS: CoinPack[] = [
+  { id: 'polybound.coins.300', coins: 300, price: '$0.99' },
+  { id: 'polybound.coins.1200', coins: 1200, price: '$2.99', tag: 'Best value' },
+];
+
 export const ALL_PRODUCT_IDS: string[] = [
+  ...COIN_PACKS.map(p => p.id),
   ...HINT_PACKS.map(p => p.id),
   ...LIFE_PACKS.map(p => p.id),
   ...UNLIMITED_PACKS.map(p => p.id),
@@ -155,6 +169,22 @@ export const buyUnlimitedPack = (pack: UnlimitedPack): Promise<PurchaseResult> =
 
 export const buyBoosterPack = (pack: BoosterPack): Promise<PurchaseResult> =>
   runPurchase(pack.id, () => { awardBoosters(pack.grant); });
+
+export const buyCoinPack = (pack: CoinPack): Promise<PurchaseResult> =>
+  runPurchase(pack.id, () => { addCoins(pack.coins); });
+
+// Coin purchases happen on the device, with no store involved: true when there were enough coins
+export function buyBoosterWithCoins(id: BoosterId): boolean {
+  if (spendCoins(BOOSTER_PRICES[id]) === null) return false;
+  awardBoosters({ [id]: 1 });
+  return true;
+}
+
+export function refillLivesWithCoins(): boolean {
+  if (spendCoins(LIFE_REFILL_COINS) === null) return false;
+  refillLives();
+  return true;
+}
 
 export async function restorePurchases(): Promise<'restored' | 'none' | 'unavailable' | 'error'> {
   if (!restoreProvider) return 'unavailable';

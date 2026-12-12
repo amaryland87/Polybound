@@ -1,7 +1,9 @@
 import React from 'react';
 import Modal from './Modal';
 
-export type MechanicId = 'rock' | 'gem' | 'shape' | 'water' | 'ice';
+export type BoosterIntroId = 'booster-undo' | 'booster-hammer' | 'booster-pocket' | 'booster-bridge';
+export type MechanicId = 'rock' | 'gem' | 'shape' | 'water' | 'ice' | BoosterIntroId;
+export const isBoosterIntro = (id: MechanicId): id is BoosterIntroId => id.startsWith('booster-');
 
 interface MechanicInfo {
   id: MechanicId;
@@ -11,7 +13,39 @@ interface MechanicInfo {
   icon: React.ReactNode;
 }
 
+const boosterIcon = (src: string) => (
+  <img src={src} alt="" aria-hidden draggable={false} className="w-11 h-11 shrink-0 rounded-xl" />
+);
+
 const MECHANICS: Record<MechanicId, MechanicInfo> = {
+  'booster-undo': {
+    id: 'booster-undo',
+    title: 'Booster: Undo',
+    summary: 'Takes back your last move, once per level.',
+    tip: 'Here’s one on us! Tap the Undo button under the board, then tap again to confirm.',
+    icon: boosterIcon('./boosters/undo.png'),
+  },
+  'booster-hammer': {
+    id: 'booster-hammer',
+    title: 'Booster: Rock Breaker',
+    summary: 'Smashes a rock to open a path, once per level.',
+    tip: 'Here’s one on us! Tap the hammer, then tap the rock in your way.',
+    icon: boosterIcon('./boosters/hammer.png'),
+  },
+  'booster-pocket': {
+    id: 'booster-pocket',
+    title: 'Booster: Pocket 1×1',
+    summary: 'Adds a single square to your hand, perfect for plugging the last gap around a piece.',
+    tip: 'Here’s one on us! Tap +1×1 twice and it drops into your hand.',
+    icon: boosterIcon('./boosters/pocket.png'),
+  },
+  'booster-bridge': {
+    id: 'booster-bridge',
+    title: 'Booster: Bonus Bridge',
+    summary: 'Adds a bridge piece that can hop over rival squares and water.',
+    tip: 'Here’s one on us! Tap Bridge twice to add it to your hand.',
+    icon: boosterIcon('./boosters/bridge.png'),
+  },
   rock: {
     id: 'rock',
     title: 'Solid Rocks',
@@ -89,15 +123,16 @@ const MechanicIntroModal: React.FC<{
 }> = ({ mechanics, onClose }) => {
   const items = mechanics.map(id => MECHANICS[id]).filter(Boolean);
   if (!items.length) return null;
-  const title = items.length === 1 ? items[0].title : 'New on the Board!';
+  const allBoosters = mechanics.every(isBoosterIntro);
+  const title = items.length === 1 ? items[0].title : allBoosters ? 'New Boosters!' : 'New on the Board!';
 
   return (
     <Modal title={title} onClose={onClose}>
       <div className="space-y-3">
         <p className="text-center text-[13px] font-bold text-slate-200 -mt-1">
-          {items.length === 1
-            ? 'New board feature unlocked in this level:'
-            : 'New board features unlocked in this level:'}
+          {allBoosters
+            ? (items.length === 1 ? 'New booster unlocked:' : 'New boosters unlocked:')
+            : 'New in this level:'}
         </p>
 
         {items.map(item => (

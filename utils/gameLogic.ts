@@ -432,7 +432,7 @@ export interface Exposure {
   cells: Point[];
 }
 
-function openSides(piece: PlacedPiece, board: Board): { cells: Point[]; open: Map<string, Point> } {
+export function openSides(piece: PlacedPiece, board: Board): { cells: Point[]; open: Map<string, Point> } {
   const cells = ownedCells(piece, board);
   const open = new Map<string, Point>();
   for (const { x, y } of cells) {

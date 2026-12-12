@@ -6,6 +6,7 @@ import { dateKey } from './daily';
 import { addHints } from './hints';
 import { kvGet, kvSet } from './kv';
 import { grantUnlimited } from './lives';
+import { addCoins } from './coins';
 
 export type BoosterId = 'undo' | 'hammer' | 'pocket' | 'bridge';
 export type BoosterInventory = Record<BoosterId, number>;
@@ -62,6 +63,11 @@ export const BOOSTERS: BoosterMeta[] = [
 ];
 
 export const BOOSTER_IDS: BoosterId[] = ['undo', 'hammer', 'pocket', 'bridge'];
+
+// Boosters arrive one at a time on the map, each with one on the house and a card that explains it.
+// Before its level a booster isn't shown in games.
+export const BOOSTER_UNLOCK: Record<BoosterId, number> = { undo: 2, hammer: 4, pocket: 6, bridge: 8 }; // level index
+export const boosterUnlocked = (id: BoosterId, levelIndex: number) => levelIndex >= BOOSTER_UNLOCK[id];
 
 export const STARTER_BOOSTERS: BoosterInventory = {
   undo: 3,
@@ -162,6 +168,7 @@ export interface SpinPrize {
   grant?: Partial<BoosterInventory>;
   hints?: number;
   unlimitedMs?: number; // unlimited lives for this long
+  coins?: number;
 }
 
 export const SPIN_PRIZES: SpinPrize[] = [
@@ -171,6 +178,7 @@ export const SPIN_PRIZES: SpinPrize[] = [
   { id: 'bridge', label: '+1 Bonus Bridge', short: 'Bridge', icon: '🌉', image: './boosters/bridge.png', color: '#2f9ff0', grant: { bridge: 1 } },
   { id: 'hint', label: '+1 Ask AI Hint', short: 'Ask AI', icon: '✨', image: HINT_ICON_IMAGE, color: '#2eb844', hints: 1 },
   { id: 'pack', label: '+1 Undo & +1 Rock Breaker', short: '×2 Pack', icon: '🎁', image: './ui/gift.png', color: '#f59f00', grant: { undo: 1, hammer: 1 } },
+  { id: 'coins', label: '+50 Coins', short: '+50 🪙', icon: '🪙', color: '#e0a800', coins: 50 },
   { id: 'unlimited', label: '30 min of Unlimited Lives', short: '∞ Lives', icon: '♾️', color: '#ff3d68', unlimitedMs: 30 * 60 * 1000 },
 ];
 
@@ -197,5 +205,6 @@ export function claimDailySpin(
   const inventory = prize.grant ? awardBoosters(prize.grant) : loadBoosters();
   if (prize.hints) addHints(prize.hints);
   if (prize.unlimitedMs) grantUnlimited(prize.unlimitedMs);
+  if (prize.coins) addCoins(prize.coins);
   return { index: idx, prize, inventory, alreadySpun: false };
 }

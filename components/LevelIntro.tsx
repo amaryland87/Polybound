@@ -3,7 +3,8 @@ import { TargetIcon } from './AwardIcons';
 import Modal from './Modal';
 import { Level, WORLDS, goalText, levelModifiers, levelCostsLife, FREE_WORLDS } from '../utils/levels';
 import { LESSONS } from '../utils/lessons';
-import { BOOSTERS, BoosterInventory } from '../utils/boosters';
+import { BOOSTERS, BoosterInventory, boosterName, boosterUnlocked } from '../utils/boosters';
+import { levelHelp } from '../utils/levelHelp';
 import { LivesSnapshot, formatLifeTimer, formatUnlimited } from '../utils/lives';
 
 // World 1 is free to lose in; the first level after it says that's over
@@ -46,11 +47,13 @@ const LevelIntro: React.FC<{
   best: number;
   resume: boolean;
   boosters?: BoosterInventory;
+  fails?: number; // losses in a row on this level
   lives?: LivesSnapshot;
   onLives?: () => void;
   onPlay: () => void;
   onClose: () => void;
-}> = ({ level, best, resume, boosters, lives, onLives, onPlay, onClose }) => {
+}> = ({ level, best, resume, boosters, fails = 0, lives, onLives, onPlay, onClose }) => {
+  const help = levelHelp(fails);
   const world = WORLDS[level.world];
   const r = level.rival;
 
@@ -154,10 +157,20 @@ const LevelIntro: React.FC<{
         ))}
       </div>
 
-      {boosters && (
+      {help.gifts.length > 0 && !resume && (
+        <div className="flex items-center gap-2.5 p-3 rounded-2xl mb-3 bg-gradient-to-b from-[#8ff05a] to-[#2fbf3a] text-white shadow-[0_4px_0_#1a7f26]">
+          <img src="./ui/gift.png" alt="" aria-hidden draggable={false} className="w-9 h-9 shrink-0" />
+          <span className="text-left">
+            <span className="block font-display text-[15px] leading-tight">Tough one! A gift for this try</span>
+            <span className="block text-[12.5px] font-extrabold">Free {help.gifts.map(boosterName).join(' & ')} in your hand</span>
+          </span>
+        </div>
+      )}
+
+      {boosters && BOOSTERS.some(b => boosterUnlocked(b.id, level.index)) && (
         <div className="flex items-center justify-center gap-2 mb-4 px-2 py-1.5 rounded-2xl bg-[#1b1250]/35">
           <span className="text-[11px] font-extrabold text-slate-200">Boosters:</span>
-          {BOOSTERS.map(b => (
+          {BOOSTERS.filter(b => boosterUnlocked(b.id, level.index)).map(b => (
             <span
               key={b.id}
               title={`${b.name}: ${b.detail}`}

@@ -39,7 +39,7 @@ import HintShop from './components/HintShop';
 import { hintBalance, spendHint, addHints, recordWinForHint, WINS_PER_HINT } from './utils/hints';
 import {
   BOOSTERS, HINT_ICON_IMAGE, BoosterId, BoosterInventory, loadBoosters, spendBooster, awardBoosters,
-  leastHeldBooster, formatBoosterGrant, makePocketPiece, makeBridgePiece, canSpinToday,
+  leastHeldBooster, formatBoosterGrant, makePocketPiece, makeBridgePiece, canSpinToday, boosterUnlocked,
 } from './utils/boosters';
 import SpinWheelModal from './components/SpinWheelModal';
 import { LivesSnapshot, livesState, spendLife, grantLife, grantUnlimited } from './utils/lives';
@@ -49,7 +49,10 @@ import { GameCenterPlayer, initGameCenter, reportGameCenterAchievements, submitG
 import { identifyRevenueCatUser, initRevenueCat } from './utils/revenuecat';
 import { DAILY_TRIES, dailyShareText, dailyStatus } from './utils/weekly';
 import { achievementTitle, achievementReward, totalStars as sumStars } from './utils/achievements';
-import { getLevel, quickHand, makeQuickBoard, goalMet, GoalStatus, levelStars, costsLifeOnFinish, levelCostsLife, FREE_WORLDS, LEVEL_COUNT, WORLDS } from './utils/levels';
+import { coinBalance, addCoins, spendCoins, continuePrice, levelWinCoins, MAX_CONTINUES, CONTINUE_SECONDS, DAILY_WIN_COINS } from './utils/coins';
+import { clearLevelFails, giftPieces, levelFails, levelHelp, recordLevelFail } from './utils/levelHelp';
+import { canStillSucceed, closenessOf, pointsStillReachable, undoTarget, winningRemovals } from './utils/continues';
+import { getLevel, quickHand, makeQuickBoard, goalMet, goalStatusFor, levelStars, costsLifeOnFinish, levelCostsLife, FREE_WORLDS, LEVEL_COUNT, WORLDS } from './utils/levels';
 import { rivalAvatar } from './utils/ladder';
 import LevelIntro from './components/LevelIntro';
 import ProfilePage, { ProfileSection } from './components/ProfilePage';
@@ -64,7 +67,7 @@ import Landing, { HomeTab, OnlineLobby, modeLabel, recordText } from './componen
 import Summary from './components/Summary';
 import SettingsModal from './components/SettingsModal';
 import PauseModal from './components/PauseModal';
-import MechanicIntroModal, { MechanicId } from './components/MechanicIntroModal';
+import MechanicIntroModal, { MechanicId, isBoosterIntro } from './components/MechanicIntroModal';
 import SplashLoader from './components/SplashLoader';
 
 // On touch screens the finger hides whatever is under it, so a dragged piece is held this far above it
@@ -182,6 +185,10 @@ const App: React.FC = () => {
   const [track, setTrack] = useState<'tutorial' | 'puzzles'>('tutorial');
   const [hints, setHints] = useState(hintBalance);
   const [boosters, setBoosters] = useState<BoosterInventory>(loadBoosters);
+  const [coins, setCoins] = useState(coinBalance);
+  // What the shop opens on when a booster or continue can't be paid for
+  const [shopFocus, setShopFocus] = useState<BoosterId | 'coins' | undefined>(undefined);
+  const openShop = (focus?: BoosterId | 'coins') => { setShopFocus(focus); setShowBoosterShop(true); };
   const [usedBoosters, setUsedBoosters] = useState<BoosterId[]>([]);
   const [hammerMode, setHammerMode] = useState(false);
   const [pendingBooster, setPendingBooster] = useState<BoosterId | null>(null);
@@ -281,15 +288,13 @@ const App: React.FC = () => {
   const vsAI = !inLesson && (mode === 'Easy' || mode === 'Medium' || mode === 'Hard' || mode === 'Ladder' || mode === 'Daily');
   const level = mode === 'Ladder' ? getLevel(ladderRung) : null;
   const rival = level ? level.rival : mode === 'Daily' && dailyKey ? dailyChallenge(dailyKey).rival : null;
-  const aiProfile: AIProfile = level ? level.profile : rival ? rival.profile : AI_PROFILES[(mode as AIDifficulty)] ?? AI_PROFILES.Medium;
+  // A level that keeps beating you eases off a little (see utils/levelHelp.ts)
+  const easing = useMemo(() => (level ? levelHelp(levelFails(level.index)).easing : 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ladderRung, gameId, mode]);
+  const aiProfile: AIProfile = level ? (easing ? { ...level.profile, noise: level.profile.noise + easing } : level.profile) : rival ? rival.profile : AI_PROFILES[(mode as AIDifficulty)] ?? AI_PROFILES.Medium;
   // Where you stand on the level's goal (and its stars)
-  const goalStatusOf = (gs: GameState): GoalStatus => ({
-    core: gs.breakdown[1].core,
-    enclosed: gs.breakdown[1].surround / 2,
-    margin: gs.scores[1] - gs.scores[2],
-    placed: gs.placedHistory.filter(p => p.playerId === 1).length,
-    ownEnclosed: gs.placedHistory.filter(p => p.playerId === 1 && gs.surrounded.includes(p.instanceId)).length,
-  });
+  const goalStatusOf = goalStatusFor;
   const goalStatus = goalStatusOf(gameState);
   const levelResultFor = (gs: GameState) => {
     const st = goalStatusOf(gs);
@@ -363,8 +368,13 @@ const App: React.FC = () => {
   // The opponent's last three placements, oldest first (lesson setup pieces don't count)
   // Continue by removing a piece: only the rival's pieces whose removal opens a move for you light up
   const helpfulRemovals = useMemo(
-    () => (removeMode ? removablePieces(gameState, 1).filter(p => removePieceToContinue(gameState, p.instanceId, 1) !== null) : null),
-    [removeMode, gameState]
+    () => {
+      if (!removeMode) return null;
+      const ok = new Set(winningRemovals(gameState, level?.goal ?? null));
+      return removablePieces(gameState, 1).filter(p => ok.has(p.instanceId));
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [removeMode, gameState, ladderRung]
   );
   const replayFrame = useMemo(
     () => (replayAt !== null && gameState.gameOver ? frameAt(gameState, replayAt) : null),
@@ -842,7 +852,12 @@ const App: React.FC = () => {
       let bonusHints = 0;
       let lifeGranted = false;
       let unlimitedGranted = false;
+      let coinsWon = 0;
       if (mode === 'Ladder' && level) {
+        const stars = levelResultFor(gs).stars;
+        coinsWon = levelWinCoins(stars, level.boss && rec.ladderUp);
+        if (stars > 0) clearLevelFails(level.index);
+        else recordLevelFail(level.index);
         if (level.boss && rec.ladderUp) {
           // Beating a boss also gives half an hour of unlimited lives to start the next world
           setLives(grantUnlimited(BOSS_UNLIMITED_MS));
@@ -860,6 +875,7 @@ const App: React.FC = () => {
         grant[pick] = 1;
         setLives(grantLife(1));
         lifeGranted = true;
+        coinsWon = DAILY_WIN_COINS;
       }
       for (const achId of rec.achieved) {
         const r = achievementReward(achId);
@@ -885,6 +901,10 @@ const App: React.FC = () => {
         setHints(hintBalance());
       }
       const rewardParts: string[] = [];
+      if (coinsWon > 0) {
+        setCoins(addCoins(coinsWon));
+        rewardParts.push(`+${coinsWon} 🪙`);
+      }
       const boosterText = formatBoosterGrant(grant);
       if (boosterText) {
         setBoosters(awardBoosters(grant));
@@ -913,15 +933,23 @@ const App: React.FC = () => {
     mode === 'Ladder' && !!level && levelCostsLife(level.index) && costsLifeOnFinish(gs.winner === localPlayer);
 
   // Continue after a loss (levels only): which options there are for a game that just ended
+  // Only options that could still turn the level around are offered, up to MAX_CONTINUES a try
   const continueOptions = (gs: GameState) => {
-    const none = { any: false, undo: false, remove: false };
-    if (mode !== 'Ladder' || !level || level.index === 0 || !gs.gameOver || gs.endReason !== 'blocked' || localPlayer !== 1) return none;
+    const none = { any: false, undo: false, remove: false, time: false };
+    if (mode !== 'Ladder' || !level || level.index === 0 || !gs.gameOver || localPlayer !== 1) return none;
+    if (continuesUsed.length >= MAX_CONTINUES) return none;
+    if (gs.endReason === 'timeout') {
+      // Your clock ran out: more time, if the game could still be won from here
+      const time = gs.winner === 2 && gs.timeLimit !== null && canStillSucceed(gs, level.goal);
+      return { any: time, undo: false, remove: false, time };
+    }
+    if (gs.endReason !== 'blocked') return none;
     const won = gs.winner === 1;
     const failed = !won || !levelResultFor(gs).goalMet;
     if (!failed) return none;
-    const undo = undoStack.length > 0 && !continuesUsed.includes('undo');
-    const remove = !continuesUsed.includes('remove') && removablePieces(gs, 1).some(p => removePieceToContinue(gs, p.instanceId, 1) !== null);
-    return { any: undo || remove, undo, remove };
+    const undo = undoStack.length > 0 && canStillSucceed(undoStack[undoTarget(undoStack.length)], level.goal);
+    const remove = winningRemovals(gs, level.goal).length > 0;
+    return { any: undo || remove, undo, remove, time: false };
   };
 
   // Feedback for what just happened: sounds, toasts, score effects, stats and announcements
@@ -1069,7 +1097,8 @@ const App: React.FC = () => {
           const grant: Partial<BoosterInventory> = { [pick]: 1 };
           setBoosters(awardBoosters(grant));
           setLives(grantLife(1));
-          dailyBoosterText = `${formatBoosterGrant(grant)} · +1 ♥`;
+          setCoins(addCoins(DAILY_WIN_COINS));
+          dailyBoosterText = `${formatBoosterGrant(grant)} · +1 ♥ · +${DAILY_WIN_COINS} 🪙`;
         }
       }
       if (unlocked.length) {
@@ -1249,8 +1278,11 @@ const App: React.FC = () => {
       return;
     }
     if (boosters[id] <= 0) {
+      // An empty booster is one tap from buying another
       setPendingHint(false);
-      setShowBoosterShop(true);
+      setPendingBooster(null);
+      setHammerMode(false);
+      openShop(id);
       return;
     }
     setPendingHint(false);
@@ -1335,25 +1367,53 @@ const App: React.FC = () => {
     setLives(grantLife(1));
   };
 
+  // A continue is paid with its booster when you hold one, otherwise with coins (dearer each time this try)
+  const continueBooster = (kind: ContinueKind): BoosterId | null => (kind === 'undo' ? 'undo' : kind === 'remove' ? 'hammer' : null);
+  const canPayContinue = (kind: ContinueKind) => {
+    const id = continueBooster(kind);
+    const price = continuePrice(continuesUsed.length);
+    return (id !== null && boosters[id] > 0) || (price !== null && coins >= price);
+  };
+  const payContinue = (kind: ContinueKind): boolean => {
+    const id = continueBooster(kind);
+    if (id && boosters[id] > 0) {
+      const inv = spendBooster(id);
+      if (!inv) return false;
+      setBoosters(inv);
+      return true;
+    }
+    const price = continuePrice(continuesUsed.length);
+    const left = price === null ? null : spendCoins(price);
+    if (left === null) return false;
+    setCoins(left);
+    return true;
+  };
+
   const pickContinue = (kind: ContinueKind) => {
-    const id: BoosterId = kind === 'undo' ? 'undo' : 'hammer';
-    if (boosters[id] <= 0) {
-      setShowBoosterShop(true);
+    if (!canPayContinue(kind)) {
+      openShop('coins');
       return;
     }
     if (kind === 'remove') {
-      // The booster is spent once a piece is picked
+      // Paid once a piece is picked
       setContinueOffer(false);
       setRemoveMode(true);
       return;
     }
-    const nextInv = spendBooster('undo');
-    if (!nextInv || undoStack.length === 0) return;
+    if (kind === 'time') {
+      if (!payContinue('time')) return;
+      setContinuesUsed(u => [...u, 'time']);
+      setContinueOffer(false);
+      returnHeldLife();
+      setGameState(prev => ({ ...prev, gameOver: false, endReason: null, winner: null, currentPlayer: 1, timers: { ...prev.timers, 1: CONTINUE_SECONDS } }));
+      showToast(`+${CONTINUE_SECONDS} seconds. Keep going!`);
+      return;
+    }
+    if (undoStack.length === 0 || !payContinue('undo')) return;
     // Back to before your second-to-last move (or your only one)
-    const idx = Math.max(0, undoStack.length - 2);
+    const idx = undoTarget(undoStack.length);
     const snapshot = undoStack[idx];
     setUndoStack(undoStack.slice(0, idx));
-    setBoosters(nextInv);
     setContinuesUsed(u => [...u, 'undo']);
     setContinueOffer(false);
     returnHeldLife();
@@ -1367,16 +1427,17 @@ const App: React.FC = () => {
   const handleRemovePiece = (instanceId: string) => {
     if (!removeMode) return;
     const next = removePieceToContinue(stateRef.current, instanceId, 1);
-    if (!next) {
+    if (!next || !winningRemovals(stateRef.current, level?.goal ?? null).includes(instanceId)) {
       sfx.invalid();
-      showToast("That wouldn't open a move for you. Pick another");
+      showToast("That wouldn't give you a way back. Pick a lit piece");
       return;
     }
     const piece = stateRef.current.placedHistory.find(p => p.instanceId === instanceId);
     const cells = piece ? ownedCells(piece, stateRef.current.board) : [];
-    const nextInv = spendBooster('hammer');
-    if (!nextInv) return;
-    setBoosters(nextInv);
+    if (!payContinue('remove')) {
+      openShop('coins');
+      return;
+    }
     setContinuesUsed(u => [...u, 'remove']);
     setRemoveMode(false);
     returnHeldLife();
@@ -1604,6 +1665,7 @@ const App: React.FC = () => {
       existing.state.placedHistory.some(p => p.playerId === 1)
     ) {
       setLives(spendLife());
+      recordLevelFail(existing.ladder ?? 0);
     }
     if (gameMode === 'Ladder' && levelCostsLife(opts.rung ?? 0)) {
       const curLives = livesState();
@@ -1647,10 +1709,22 @@ const App: React.FC = () => {
       if (l.water.length) present.push('water');
       if (l.ice.length) present.push('ice');
       const seen = new Set(loadSeenMechanics());
-      setMechanicIntro(present.filter(id => !seen.has(id)));
+      // A booster arriving on this level comes with one on the house, given (and marked seen) right away
+      const newBoosters = BOOSTERS.filter(b => boosterUnlocked(b.id, l.index) && !seen.has(`booster-${b.id}`));
+      if (newBoosters.length) {
+        const ids = newBoosters.map(b => `booster-${b.id}` as MechanicId);
+        markMechanicsSeen(ids);
+        setBoosters(awardBoosters(Object.fromEntries(newBoosters.map(b => [b.id, 1]))));
+        present.push(...ids);
+      }
+      setMechanicIntro(present.filter(id => isBoosterIntro(id) || !seen.has(id)));
+      // Losing here again and again brings free extra pieces for the next try
+      const help = levelHelp(levelFails(l.index));
+      const gifts = giftPieces(help.gifts);
+      if (gifts.length) window.setTimeout(() => showToast(`🎁 Tough level! Free ${help.gifts.map(g => g === 'pocket' ? 'Pocket 1×1' : 'Bonus Bridge').join(' & ')} this try`), 600);
       const initial = createInitialState(l.timeLimit, opener, l.rocks, {
         size: l.size,
-        pieces: l.hand,
+        pieces: [...l.hand, ...gifts],
         pieces2: l.rivalHand,
         voids: l.voids,
         water: l.water,
@@ -1873,7 +1947,7 @@ const App: React.FC = () => {
             if (doneAnim?.autoOpenNext) setIntroLevel(doneAnim.to);
           }}
           pages={{
-            shop: <BoosterShop page boosters={boosters} onBought={() => setBoosters(loadBoosters())} />,
+            shop: <BoosterShop page boosters={boosters} onBought={() => { setBoosters(loadBoosters()); setCoins(coinBalance()); }} />,
             profile: (
               <ProfilePage
                 section={profileSection}
@@ -1906,18 +1980,20 @@ const App: React.FC = () => {
             onClaimed={inv => {
               setBoosters(inv);
               setHints(hintBalance());
+              setCoins(coinBalance());
               setLives(grantLife(1));
               setCanSpin(false);
             }}
             onClose={() => setShowSpin(false)}
           />
         )}
-        {showLives && <LivesModal lives={lives} onRefilled={() => setLives(livesState())} onClose={() => setShowLives(false)} />}
+        {showLives && <LivesModal lives={lives} onRefilled={() => { setLives(livesState()); setCoins(coinBalance()); }} onClose={() => setShowLives(false)} />}
         {showBoosterShop && (
           <BoosterShop
             boosters={boosters}
-            onBought={() => setBoosters(loadBoosters())}
-            onClose={() => setShowBoosterShop(false)}
+            onBought={() => { setBoosters(loadBoosters()); setCoins(coinBalance()); }}
+            focus={shopFocus}
+          onClose={() => setShowBoosterShop(false)}
           />
         )}
         {showSettings && (
@@ -1939,6 +2015,7 @@ const App: React.FC = () => {
           <LevelIntro level={getLevel(introLevel)} best={progress.stars[introLevel] ?? 0}
             resume={introLevel !== 0 && saved?.mode === 'Ladder' && saved.ladder === introLevel}
             boosters={boosters}
+            fails={levelFails(introLevel)}
             lives={lives}
             onLives={() => { setIntroLevel(null); setShowLives(true); }}
             onPlay={() => {
@@ -1958,7 +2035,7 @@ const App: React.FC = () => {
 
   const winnerColor = gameState.winner === 1 ? PLAYER_COLORS[1] : gameState.winner === 2 ? PLAYER_COLORS[2] : null;
   // A level with a continue on offer isn't lost yet
-  const endTitle = continueOffer || removeMode ? 'So close!'
+  const endTitle = continueOffer || removeMode ? 'Keep going!'
     : levelResult && gameState.winner === localPlayer && !levelResult.goalMet
     ? 'Goal missed'
     : gameState.winner === 'Draw'
@@ -2259,19 +2336,21 @@ const App: React.FC = () => {
                 title={puzzle ? 'Start this puzzle again (uses a try)' : 'Start this lesson again'} />
           ) : boostersAllowed ? (
             <div className="flex gap-1.5 shrink-0">
-              {BOOSTERS.map(b => {
+              {BOOSTERS.filter(b => boosterUnlocked(b.id, ladderRung)).map(b => {
                 const used = usedBoosters.includes(b.id);
                 const count = boosters[b.id];
                 const active = (b.id === 'hammer' && hammerMode) || pendingBooster === b.id;
                 const unavailable = (b.id === 'hammer' && !hasRocks) || (b.id === 'undo' && undoStack.length === 0);
-                const off = !humanCanAct || used || count <= 0 || unavailable;
+                // An empty booster stays tappable and opens the shop on it
+                const empty = count <= 0 && !used;
+                const off = !humanCanAct || used || (unavailable && !empty);
                 return (
                   <MiniBtn key={b.id} gradient={b.colors} onClick={() => useBooster(b.id)} disabled={off && !active} pressed={active}
                     image={b.image}
                     label={b.id === 'hammer' && hammerMode ? 'Cancel' : pendingBooster === b.id ? 'Confirm' : b.short}
                     showLabel={active} title={`${b.name}: ${b.detail}`}
-                    ariaLabel={`${b.name}, ${used ? 'used on this level' : `${count} left`}`}
-                    badge={used ? '✓' : count} badgeDone={used} />
+                    ariaLabel={`${b.name}, ${used ? 'used on this level' : empty ? 'none left, tap to get more' : `${count} left`}`}
+                    badge={used ? '✓' : empty ? '+' : count} badgeDone={used} />
                 );
               })}
               <MiniBtn color="green" onClick={askHint} disabled={!humanCanAct || hintBusy || gameState.gameOver}
@@ -2351,11 +2430,15 @@ const App: React.FC = () => {
           <ContinueOffer
             rivalName={playerName(2)}
             behindBy={gameState.scores[2] - gameState.scores[1]}
-            goalMissed={!levelResultFor(gameState).goalMet}
+            reachable={pointsStillReachable(gameState, 1).total}
+            closeness={closenessOf(gameState)}
+            outOfTime={gameState.endReason === 'timeout'}
             boosters={boosters}
-            canUndo={opts.undo}
-            canRemove={opts.remove}
-            used={continuesUsed}
+            coins={coins}
+            price={continuePrice(continuesUsed.length)}
+            options={opts}
+            taken={continuesUsed.length}
+            max={MAX_CONTINUES}
             costsLife={lifeHeldRef.current}
             onPick={pickContinue}
             onDecline={declineContinue}
@@ -2486,6 +2569,7 @@ const App: React.FC = () => {
         <LevelIntro level={getLevel(introLevel)} best={progress.stars[introLevel] ?? 0}
           resume={introLevel !== 0 && saved?.mode === 'Ladder' && saved.ladder === introLevel}
           boosters={boosters}
+          fails={levelFails(introLevel)}
           lives={lives}
           onLives={() => { setIntroLevel(null); setShowLives(true); }}
           onPlay={() => {
@@ -2497,11 +2581,12 @@ const App: React.FC = () => {
           }}
           onClose={() => setIntroLevel(null)} />
       )}
-      {showLives && <LivesModal lives={lives} onRefilled={() => setLives(livesState())} onClose={() => setShowLives(false)} />}
+      {showLives && <LivesModal lives={lives} onRefilled={() => { setLives(livesState()); setCoins(coinBalance()); }} onClose={() => setShowLives(false)} />}
       {showBoosterShop && (
         <BoosterShop
           boosters={boosters}
-          onBought={() => setBoosters(loadBoosters())}
+          onBought={() => { setBoosters(loadBoosters()); setCoins(coinBalance()); }}
+          focus={shopFocus}
           onClose={() => setShowBoosterShop(false)}
         />
       )}
