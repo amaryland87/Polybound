@@ -14,7 +14,7 @@ import {
 } from './utils/sound';
 import {
   Mode, Prefs, SavedGame, loadGame, saveGame, loadPrefs, savePrefs, loadStats, recordResult,
-  loadProgress, recordGame, RecordOutcome, startDailyTry, markDailyHint,
+  loadProgress, recordGame, RecordOutcome, startDailyTry,
   markPuzzleSolved, completeTutorialLevel, loadSeenMechanics, markMechanicsSeen,
 } from './utils/storage';
 import { dailyChallenge, dailyFirstPlayer, dateKey, currentStreak } from './utils/daily';
@@ -1051,18 +1051,12 @@ const App: React.FC = () => {
   }, []);
 
   // AI hint: the best move the strongest AI can find, set down on the board for the player to confirm
-  const hintsAllowed = !inLesson && !isOnline;
+  // No AI hints in the Daily Mini: everyone plays today's board on their own
+  const hintsAllowed = !inLesson && !isOnline && mode !== 'Daily';
   // The free hint comes back each day, so recount whenever a screen opens
   useEffect(() => setHints(hintBalance()), [view]);
-  // Daily Mini: one AI hint per try
-  const dailyTry = mode === 'Daily' && dailyKey ? progress.dailyTries[dailyKey] : undefined;
-  const dailyHintUsed = !!dailyTry && dailyTry.hintTry === dailyTry.tries;
   const askHint = () => {
     if (!humanCanAct || hintBusy || !hintsAllowed) return;
-    if (dailyHintUsed) {
-      showToast('One AI hint per daily try: this try has used it');
-      return;
-    }
     const now = hintBalance();
     setHints(now);
     if (now.total === 0) {
@@ -1093,7 +1087,6 @@ const App: React.FC = () => {
       if (!move || gameIdRef.current !== capturedId || stateRef.current.turn !== s.turn) return;
       spendHint();
       setHints(hintBalance());
-      if (mode === 'Daily' && dailyKey) setProgress(markDailyHint(dailyKey));
       const shape = normalizeShape(move.piece.shape);
       sfx.select();
       setSelectedPiece({ ...move.piece, shape });
@@ -2191,12 +2184,11 @@ const App: React.FC = () => {
                   icon={undoArmed ? Icon.check : Icon.undo} label={undoArmed ? 'Undo?' : 'Undo'} showLabel
                   title={undoArmed ? 'Tap again to undo your last move' : 'Undo last move'} ariaLabel={undoArmed ? 'Confirm undo' : 'Undo last move'} />
               )}
-              <MiniBtn color="purple" onClick={askHint} disabled={!humanCanAct || hintBusy || gameState.gameOver || dailyHintUsed}
+              <MiniBtn color="purple" onClick={askHint} disabled={!humanCanAct || hintBusy || gameState.gameOver}
                 pressed={pendingHint} image={HINT_ICON_IMAGE}
-                label={hintBusy ? 'Thinking' : pendingHint ? 'Confirm' : dailyHintUsed ? 'Hint used' : 'Ask AI'} showLabel
-                title={mode === 'Daily' ? 'Ask the AI for its best move (one per daily try)' : 'Ask the AI for its best move (one free a day)'}
-                ariaLabel={dailyHintUsed ? 'AI hint already used on this try' : `Ask AI for a hint, ${hints.total} left`}
-                badge={dailyHintUsed ? '✓' : hints.total || '+'} badgeDone={dailyHintUsed} />
+                label={hintBusy ? 'Thinking' : pendingHint ? 'Confirm' : 'Ask AI'} showLabel
+                title="Ask the AI for its best move (one free a day)"
+                ariaLabel={`Ask AI for a hint, ${hints.total} left`} badge={hints.total || '+'} />
             </div>
           ) : undefined}
         />
