@@ -1,7 +1,7 @@
 import React from 'react';
 import { BAR_BG } from './TabBar';
 import { GOLD, GREEN, INK, RED, SW } from './TabIcons';
-import { LivesSnapshot, formatLifeTimer } from '../utils/lives';
+import { LivesSnapshot, formatLifeTimer, formatUnlimited } from '../utils/lives';
 
 // The home screen's top bar: lives, stars, the bonus wheel and settings.
 // Its icons and fills match the bottom tab bar so the two frame the screen as one set.
@@ -121,7 +121,9 @@ export const TopBar: React.FC<{
 }> = ({ lives, totalStars, canSpin, onLives, onSpin, onSettings, barStyle = TOP_BAR_STYLE }) => {
   const bar = barStyle === 'bar';
   const chip = bar ? WELL : PILL;
-  const livesLabel = lives.full
+  const livesLabel = lives.unlimited
+    ? `Unlimited lives for ${formatUnlimited(lives.unlimitedMs)}`
+    : lives.full
     ? `${lives.count} of ${lives.max} lives, full`
     : `${lives.count} of ${lives.max} lives, next life in ${formatLifeTimer(lives.msToNext)}`;
 
@@ -130,8 +132,12 @@ export const TopBar: React.FC<{
       <button onClick={onLives} className={`inline-flex items-center min-h-[44px] pl-2 rounded-full active:translate-y-0.5 transition-transform shrink-0 ${focus}`} aria-label={livesLabel}>
         <span className="relative flex items-center gap-1.5 pl-6 pr-2.5 h-8 rounded-full font-display text-[15px] text-white" style={{ ...chip, textShadow: '0 1.5px 0 rgba(10,5,38,0.7)' }}>
           <HeartIcon className="w-[30px] h-[30px] absolute -left-2.5 top-1/2 -translate-y-1/2 drop-shadow-[0_2px_1px_rgba(12,6,48,0.45)]" />
-          <span className="leading-none">{lives.count}</span>
-          {!lives.full && (
+          <span className="leading-none">{lives.unlimited ? '∞' : lives.count}</span>
+          {lives.unlimited ? (
+            <span className="text-[11px] font-sans font-extrabold text-[#d6d0ff] leading-none tabular-nums" style={{ textShadow: 'none' }}>
+              {formatUnlimited(lives.unlimitedMs)}
+            </span>
+          ) : !lives.full && (
             <>
               <span className="text-[11px] font-sans font-extrabold text-[#d6d0ff] leading-none tabular-nums" style={{ textShadow: 'none' }}>
                 {formatLifeTimer(lives.msToNext)}

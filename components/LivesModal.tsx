@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import Modal from './Modal';
-import { LivesSnapshot, MAX_LIVES, formatLifeTimer } from '../utils/lives';
-import { LIFE_PACKS, buyLifePack, priceFor, purchasesAvailable, subscribeStorePrices } from '../utils/store';
+import { LivesSnapshot, MAX_LIVES, formatLifeTimer, formatUnlimited } from '../utils/lives';
+import { LIFE_PACKS, UNLIMITED_PACKS, UnlimitedPack, buyLifePack, buyUnlimitedPack, priceFor, purchasesAvailable, subscribeStorePrices } from '../utils/store';
 
 const HeartIcon: React.FC<{ on: boolean; className?: string }> = ({ on, className = 'w-8 h-8' }) => (
   <svg viewBox="0 0 24 24" className={className} aria-hidden>
@@ -45,7 +45,23 @@ const LivesModal: React.FC<{
     setBusy(false);
     if (result === 'purchased') {
       onRefilled?.();
-      setNote('Lives refilled to 5 / 5!');
+      setNote(`Lives refilled to ${MAX_LIVES} / ${MAX_LIVES}!`);
+    } else if (result === 'error') {
+      setNote("Purchase couldn't be completed. Please check your connection or payment method and try again.");
+    } else if (result === 'unavailable') {
+      setNote('In-app purchases are available in the iOS app. Your next life regenerates automatically!');
+    }
+  };
+
+  const buyUnlimited = async (u: UnlimitedPack) => {
+    if (busy) return;
+    setBusy(true);
+    setNote(null);
+    const result = await buyUnlimitedPack(u);
+    setBusy(false);
+    if (result === 'purchased') {
+      onRefilled?.();
+      setNote(`Unlimited lives on! No level costs a life for ${formatUnlimited(u.ms)}.`);
     } else if (result === 'error') {
       setNote("Purchase couldn't be completed. Please check your connection or payment method and try again.");
     } else if (result === 'unavailable') {
@@ -64,17 +80,19 @@ const LivesModal: React.FC<{
         </div>
 
         <div className="font-display text-2xl text-white txt-pop mt-1">
-          {lives.full ? 'Full! (5 / 5)' : `${lives.count} / ${MAX_LIVES} Lives`}
+          {lives.unlimited ? 'Unlimited lives!' : lives.full ? `Full! (${MAX_LIVES} / ${MAX_LIVES})` : `${lives.count} / ${MAX_LIVES} Lives`}
         </div>
 
         <div className="mt-1 mb-4 px-3.5 py-1 rounded-full bg-[#1b1250]/45 font-display text-[14px] text-[#fff071]" aria-live="polite">
-          {lives.full
-            ? 'Ready to play!'
-            : `Next life in ${formatLifeTimer(lives.msToNext)}`}
+          {lives.unlimited
+            ? `${formatUnlimited(lives.unlimitedMs)} left`
+            : lives.full
+              ? 'Ready to play!'
+              : `Next life in ${formatLifeTimer(lives.msToNext)}`}
         </div>
 
         <p className="text-[12.5px] font-bold text-slate-200 leading-snug mb-4">
-          You regenerate <span className="text-white">1 life every 15 minutes</span> up to 5. Beating your rival keeps your life — you only lose one if you are defeated or resign.
+          You regenerate <span className="text-white">1 life every 15 minutes</span> up to {MAX_LIVES}. Beating your rival keeps your life: you only lose one if you are defeated or resign. <span className="text-white">World 1 is free</span>, so losing there never costs a life.
         </p>
 
         {/* Active life recovery guidance */}
@@ -114,6 +132,29 @@ const LivesModal: React.FC<{
             </span>
           </button>
         )}
+
+        {available && UNLIMITED_PACKS.map(u => (
+          <button
+            key={u.id}
+            onClick={() => buyUnlimited(u)}
+            disabled={busy}
+            className="btn3d btn-white relative w-full p-3 rounded-2xl mb-3 text-left flex items-center gap-3 disabled:opacity-60"
+          >
+            {u.tag && (
+              <span className="absolute -top-2 right-3 px-2 rounded-full font-display text-[10.5px] leading-[16px] text-white bg-gradient-to-b from-[#ffb03a] to-[#ff7416]">{u.tag}</span>
+            )}
+            <span className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center font-display text-2xl text-white bg-gradient-to-b from-[#c29cff] to-[#8152ff] shadow-[0_3px_0_#4c24b8]" aria-hidden>
+              ∞
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block font-display text-[17px] text-[#3b2fae] leading-tight">{u.title}</span>
+              <span className="block text-[11.5px] font-extrabold text-[#5b4fd6]/90" style={{ textShadow: 'none' }}>{u.detail}</span>
+            </span>
+            <span className="shrink-0 px-3 py-1 rounded-full font-display text-sm text-white bg-gradient-to-b from-[#8ff05a] to-[#2fbf3a] shadow-[0_3px_0_#1a7f26]">
+              {busy ? '…' : priceFor(u.id, u.price)}
+            </span>
+          </button>
+        ))}
 
         {note && (
           <p className="mb-3 text-[12px] font-bold text-slate-200" role="status">

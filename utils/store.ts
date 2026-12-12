@@ -2,7 +2,7 @@
 // On iOS/Android, utils/revenuecat.ts plugs RevenueCat + StoreKit into setPurchaseProvider / setRestoreProvider.
 // Until a real provider is configured, production builds return 'unavailable' while dev builds grant items immediately for testing.
 import { addHints } from './hints';
-import { refillLives } from './lives';
+import { MAX_LIVES, grantUnlimited, refillLives } from './lives';
 import { BoosterInventory, awardBoosters } from './boosters';
 
 export interface HintPack {
@@ -34,7 +34,21 @@ export const HINT_PACKS: HintPack[] = [
 ];
 
 export const LIFE_PACKS: LifePack[] = [
-  { id: 'polybound.lives.refill', title: 'Refill to 5 lives', detail: 'Instant full refill so you can keep playing', price: '$0.99' },
+  { id: 'polybound.lives.refill', title: `Refill to ${MAX_LIVES} lives`, detail: 'Instant full refill so you can keep playing', price: '$0.99' },
+];
+
+export interface UnlimitedPack {
+  id: string;
+  title: string;
+  detail: string;
+  ms: number; // how long no level costs a life
+  price: string;
+  tag?: string;
+}
+
+export const UNLIMITED_PACKS: UnlimitedPack[] = [
+  { id: 'polybound.lives.unlimited1h', title: '1 hour of Unlimited Lives', detail: 'Lose as often as you like: no level costs a life', ms: 60 * 60 * 1000, price: '$1.99' },
+  { id: 'polybound.lives.unlimited3h', title: '3 hours of Unlimited Lives', detail: 'A whole evening of levels without counting hearts', ms: 3 * 60 * 60 * 1000, price: '$3.99', tag: 'Best value' },
 ];
 
 export const BOOSTER_PACKS: BoosterPack[] = [
@@ -58,6 +72,7 @@ export const BOOSTER_PACKS: BoosterPack[] = [
 export const ALL_PRODUCT_IDS: string[] = [
   ...HINT_PACKS.map(p => p.id),
   ...LIFE_PACKS.map(p => p.id),
+  ...UNLIMITED_PACKS.map(p => p.id),
   ...BOOSTER_PACKS.map(p => p.id),
 ];
 
@@ -125,6 +140,9 @@ export const buyHintPack = (pack: HintPack): Promise<PurchaseResult> =>
 
 export const buyLifePack = (pack: LifePack): Promise<PurchaseResult> =>
   runPurchase(pack.id, () => { refillLives(); });
+
+export const buyUnlimitedPack = (pack: UnlimitedPack): Promise<PurchaseResult> =>
+  runPurchase(pack.id, () => { grantUnlimited(pack.ms); });
 
 export const buyBoosterPack = (pack: BoosterPack): Promise<PurchaseResult> =>
   runPurchase(pack.id, () => { awardBoosters(pack.grant); });

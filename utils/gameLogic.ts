@@ -509,7 +509,51 @@ const piecesOf = (state: GameState, player: Player) => (player === 1 ? state.pla
 // Recomputes the score from the board, e.g. for a game saved by an older version
 export function withScores(state: GameState): GameState {
   const breakdown = calculateScores(state.board, state.player1Pieces, state.player2Pieces, state.placedHistory, state.surrounded, state.gems ?? []);
+  // A piece taken off the board by a continue keeps the points it had
+  for (const p of [1, 2] as Player[]) {
+    const k = state.kept?.[p] ?? 0;
+    if (k) breakdown[p] = { ...breakdown[p], placed: breakdown[p].placed + k, total: breakdown[p].total + k };
+  }
   return { ...state, breakdown, scores: { 1: breakdown[1].total, 2: breakdown[2].total } };
+}
+
+// Pieces a continue may take off the board: the other side's, unless enclosing it scored (taking it away
+// would take those points from the player too)
+export function removablePieces(state: GameState, player: Player): PlacedPiece[] {
+  const surrounded = new Set(state.surrounded);
+  return state.placedHistory.filter(p => p.playerId !== player && !surrounded.has(p.instanceId) && ownedCells(p, state.board).length > 0);
+}
+
+// Continue after a loss: take one of the opponent's pieces off the board and hand the turn back to the
+// player. The opponent keeps the points the piece was worth; its squares open up. Returns null when the
+// piece can't be taken or taking it still leaves the player with no move.
+export function removePieceToContinue(state: GameState, instanceId: string, player: Player): GameState | null {
+  const piece = removablePieces(state, player).find(p => p.instanceId === instanceId);
+  if (!piece) return null;
+  const owner = piece.playerId;
+  const cells = ownedCells(piece, state.board);
+  const n = state.board.length;
+  const core = cells.filter(c => isInCore(c.x, c.y, n)).length;
+  const board = state.board.map(row => [...row]);
+  for (const c of cells) board[c.y][c.x] = null;
+  const placedHistory = state.placedHistory.filter(p => p.instanceId !== instanceId);
+  const kept = { 1: state.kept?.[1] ?? 0, 2: state.kept?.[2] ?? 0 };
+  kept[owner] += piece.shape.length + core;
+  const ownPieces = player === 1 ? state.player1Pieces : state.player2Pieces;
+  if (!canPlayerMove(player, ownPieces, board, placedHistory)) return null;
+  return withScores({
+    ...state,
+    board,
+    placedHistory,
+    sealed: (state.sealed ?? []).filter(id => id !== instanceId),
+    kept,
+    currentPlayer: player,
+    gameOver: false,
+    endReason: null,
+    winner: null,
+    skipped: null,
+    lastPlacement: null,
+  });
 }
 
 export interface Variant {

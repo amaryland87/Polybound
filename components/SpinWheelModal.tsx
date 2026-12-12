@@ -128,7 +128,7 @@ const SpinWheelModal: React.FC<{
           {won
             ? 'Bonus + 1 ♥ life added to your stash!'
             : available
-              ? 'Spin once a day for a free booster or hint — plus +1 ♥ life!'
+              ? 'Spin once a day for a booster, a hint or unlimited lives, plus +1 ♥ life!'
               : 'You already spun today. Come back tomorrow!'}
         </p>
 

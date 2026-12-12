@@ -4,7 +4,8 @@ import { PIECES_TEMPLATE, PLAYER_COLORS } from './constants';
 import {
   rotatePiece, flipPiece, normalizeShape, isValidMove, applyMove, createInitialState, finishGame,
   getAnchors, hasPlaced, opponentOf, clampOrigin, originAround, pivotOf, ownedCells, isInCore, withScores,
-  explainInvalid, moveGain, bridgedSquares, analyzeTurnMoves, enclosureThreats, InvalidReason, placePiece,
+  explainInvalid, moveGain, bridgedSquares, analyzeTurnMoves, enclosureThreats, placePiece,
+  removablePieces, removePieceToContinue,
 } from './utils/gameLogic';
 import { AIDifficulty, AIProfile, AI_PROFILES } from './utils/aiLogic';
 import { requestAIMove } from './utils/aiClient';
@@ -22,25 +23,32 @@ import { dailyChallenge, dailyFirstPlayer, dateKey, currentStreak } from './util
 import { themeById, skinById } from './utils/cosmetics';
 import { publicUrl, onAppStateChange, shareOrCopy } from './utils/native';
 import { kvGet, kvSet } from './utils/kv';
-import { replay } from './utils/review';
+import { frameAt } from './utils/review';
+import { isRatedMode, recordRated, ratingTier } from './utils/rating';
+import ReplayBar from './components/ReplayBar';
+import ScoreCard from './components/ScoreCard';
+import { CoreBar, LevelStrip } from './components/HudStrips';
+import { Icon, MiniBtn, Svg } from './components/GameControls';
+import { cellName, dailyMovesRow, invalidText } from './utils/gameText';
+import ContinueOffer, { ContinueKind } from './components/ContinueOffer';
 import { LESSONS, Lesson, lessonState, applyLessonMove, targetCells, matchesTarget, targetOrigin, onTarget } from './utils/lessons';
 import CoachPointer from './components/CoachPointer';
 import { PUZZLES, puzzleMovesMade } from './utils/puzzles';
 import HintShop from './components/HintShop';
-import { hintBalance, spendHint, addHints } from './utils/hints';
+import { hintBalance, spendHint, addHints, recordWinForHint, WINS_PER_HINT } from './utils/hints';
 import {
   BOOSTERS, HINT_ICON_IMAGE, BoosterId, BoosterInventory, loadBoosters, spendBooster, awardBoosters,
   leastHeldBooster, formatBoosterGrant, makePocketPiece, makeBridgePiece, canSpinToday,
 } from './utils/boosters';
 import SpinWheelModal from './components/SpinWheelModal';
-import { LivesSnapshot, livesState, spendLife, grantLife } from './utils/lives';
+import { LivesSnapshot, livesState, spendLife, grantLife, grantUnlimited } from './utils/lives';
 import LivesModal from './components/LivesModal';
 import BoosterShop from './components/BoosterShop';
 import { GameCenterPlayer, initGameCenter, reportGameCenterAchievements, submitGameCenterScores } from './utils/gameCenter';
 import { identifyRevenueCatUser, initRevenueCat } from './utils/revenuecat';
 import { DAILY_TRIES, dailyShareText, dailyStatus } from './utils/weekly';
 import { achievementTitle, achievementReward, totalStars as sumStars } from './utils/achievements';
-import { getLevel, quickHand, makeQuickBoard, goalMet, goalProgress, goalText, GoalStatus, levelStars, costsLifeOnFinish, LEVEL_COUNT, WORLDS } from './utils/levels';
+import { getLevel, quickHand, makeQuickBoard, goalMet, GoalStatus, levelStars, costsLifeOnFinish, levelCostsLife, FREE_WORLDS, LEVEL_COUNT, WORLDS } from './utils/levels';
 import { rivalAvatar } from './utils/ladder';
 import LevelIntro from './components/LevelIntro';
 import AchievementsModal from './components/AchievementsModal';
@@ -63,98 +71,18 @@ import SplashLoader from './components/SplashLoader';
 // The AI waits at least this long so its move doesn't appear instantly
 const AI_MIN_DELAY = 400;
 
-const formatTime = (seconds: number) => {
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-};
 
-// What to say when a piece doesn't fit
-function invalidText(r: InvalidReason): string {
-  switch (r.kind) {
-    case 'offboard': return 'Off the board';
-    case 'occupied':
-      return r.water
-        ? 'Only bridge squares can cross water'
-        : r.ice
-          ? 'Place next to cracked ice to shatter it'
-          : r.rock
-            ? 'Blocked by a rock'
-            : 'Squares are occupied';
-    case 'ownEdge': return r.nearCore ? 'Edges can only touch inside the Core' : "Can't share an edge with your piece";
-    case 'homeRow': return 'First piece must touch your home row';
-    case 'noCorner': return 'Must touch your pieces corner to corner';
-  }
-}
 
-// Board coordinates as spoken to screen readers: columns A–N from the left, rows 1–14 from Crimson's side
-const cellName = (p: Point, n: number) => `${String.fromCharCode(65 + p.x)}${n - p.y}`;
 
 // How long the board stays in view after the last piece before the results appear
 const FINALE_MS = 2900;
+// Unlimited lives for clearing a boss level
+const BOSS_UNLIMITED_MS = 30 * 60 * 1000;
 
-const Icon = {
-  rotate: <path fillRule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clipRule="evenodd" />,
-  flip: <path fillRule="evenodd" d="M10 2a1 1 0 011 1v14a1 1 0 11-2 0V3a1 1 0 011-1zM7.3 5.3a.75.75 0 01.2.5v8.4a.75.75 0 01-1.3.5L2.4 10.5a.75.75 0 010-1l3.8-4.2a.75.75 0 011.1 0zm5.4 0a.75.75 0 011.1 0l3.8 4.2a.75.75 0 010 1l-3.8 4.2a.75.75 0 01-1.3-.5V5.8a.75.75 0 01.2-.5z" clipRule="evenodd" />,
-  undo: <path fillRule="evenodd" d="M7.7 3.3a1 1 0 010 1.4L5.4 7H11a6 6 0 010 12H9a1 1 0 110-2h2a4 4 0 000-8H5.4l2.3 2.3a1 1 0 11-1.4 1.4l-4-4a1 1 0 010-1.4l4-4a1 1 0 011.4 0z" clipRule="evenodd" />,
-  spark: <path d="M10 1.5l1.9 4.6 4.6 1.9-4.6 1.9L10 14.5l-1.9-4.6L3.5 8l4.6-1.9L10 1.5zM15.5 13l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9.9-2.1z" />,
-  hint: <path d="M10 2a6 6 0 00-3.5 10.9V15a1 1 0 001 1h5a1 1 0 001-1v-2.1A6 6 0 0010 2zM8 17.5a.5.5 0 01.5-.5h3a.5.5 0 01.5.5 1.5 1.5 0 01-1.5 1.5h-1A1.5 1.5 0 018 17.5z" />,
-  check: <path fillRule="evenodd" d="M16.7 5.3a1 1 0 010 1.4l-8 8a1 1 0 01-1.4 0l-4-4a1 1 0 111.4-1.4L8 12.6l7.3-7.3a1 1 0 011.4 0z" clipRule="evenodd" />,
-  cancel: <path fillRule="evenodd" d="M4.3 4.3a1 1 0 011.4 0L10 8.6l4.3-4.3a1 1 0 111.4 1.4L11.4 10l4.3 4.3a1 1 0 01-1.4 1.4L10 11.4l-4.3 4.3a1 1 0 01-1.4-1.4L8.6 10 4.3 5.7a1 1 0 010-1.4z" clipRule="evenodd" />,
-  flag: <path fillRule="evenodd" d="M3 2a1 1 0 011 1v.3l1.3-.4a8 8 0 015.3.2l.2.1a6 6 0 004 .2l1.9-.6A1 1 0 0118 3.7v8a1 1 0 01-.7 1l-2.3.7a8 8 0 01-5.3-.2l-.2-.1a6 6 0 00-4-.2L4 13.4V18a1 1 0 11-2 0V3a1 1 0 011-1z" clipRule="evenodd" />,
-};
 
-const Svg: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = 'h-5 w-5' }) => (
-  <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 20 20" fill="currentColor" aria-hidden>{children}</svg>
-);
 
-// One square per daily move of yours, for the share: gold for the Core, a burst for an enclosure
-function dailyMovesRow(state: GameState, me: Player): string {
-  return replay(state).filter(st => st.player === me)
-    .map(st => (st.enclosed ? '💥' : st.core ? '🟨' : '🟥')).join('');
-}
 
-// Tile colours shared with the menu's tab bar: [top, bottom, edge]
-const TILE: Record<string, [string, string, string]> = {
-  blue: ['#8fd8ff', '#2f9ff0', '#1a5ea3'],
-  green: ['#a6f07a', '#36b04f', '#1c6e30'],
-  purple: ['#c9a4ff', '#8152ff', '#4c24b8'],
-  yellow: ['#fff071', '#ffbe0b', '#c27a00'],
-  red: ['#ff9aa8', '#ff3d5a', '#a3112a'],
-  white: ['#ffffff', '#dfe3ff', '#9ea6e3'],
-};
 
-// Game control that sits in the piece tray's header line; icon-only unless showLabel, so the status text keeps room
-const MiniBtn: React.FC<{
-  onClick: () => void; icon?: React.ReactNode; emoji?: string; image?: string; label: string; color?: keyof typeof TILE; gradient?: readonly string[]; disabled?: boolean;
-  showLabel?: boolean; title?: string; ariaLabel?: string; badge?: React.ReactNode; badgeDone?: boolean; pressed?: boolean; pulse?: boolean;
-  coach?: string; // lets the lesson coach point at this button
-}> = ({ onClick, icon, emoji, image, label, color = 'blue', gradient, disabled, showLabel, title, ariaLabel, badge, badgeDone, pressed, pulse, coach }) => {
-  const [top, bottom, edge] = gradient ?? TILE[color];
-  const dark = !gradient && color === 'white';
-  return (
-    <button onClick={onClick} disabled={disabled} title={title ?? label} aria-label={ariaLabel ?? label} aria-pressed={pressed}
-      data-coach={coach} className="group relative shrink-0 disabled:opacity-40">
-      <span className={`relative h-[34px] min-w-[36px] ${showLabel ? (image ? 'pl-1.5 pr-2.5' : 'px-2.5') : image ? 'px-0.5' : 'px-1.5'} rounded-[12px] flex items-center justify-center gap-1 transition-transform group-active:translate-y-[2px] ${pressed ? 'ring-2 ring-[#3b2fae]' : ''} ${pulse ? 'confirm-ready' : ''}`}
-        style={{ background: `linear-gradient(180deg, ${top}, ${bottom})`, boxShadow: `0 3px 0 ${edge}, inset 0 1.5px 0 rgba(255,255,255,0.55)`, color: dark ? '#3b2fae' : 'white' }}>
-        <span className="shrink-0 flex" aria-hidden>
-          {image ? (
-            <img src={image} alt="" draggable={false} className={`${showLabel ? 'w-[26px] h-[26px] rounded-[7px]' : 'w-[31px] h-[31px] rounded-[10px]'}`} />
-          ) : emoji ? (
-            <span className="text-[15px] leading-none">{emoji}</span>
-          ) : (
-            <Svg className="h-[18px] w-[18px]">{icon}</Svg>
-          )}
-        </span>
-        {showLabel && <span className="font-display text-[12px] leading-none whitespace-nowrap" style={{ textShadow: dark ? 'none' : '0 1px 0 rgba(0,0,0,0.28)' }}>{label}</span>}
-        {badge !== undefined && (
-          <span className={`absolute -top-1.5 -right-1.5 min-w-[16px] h-[16px] px-1 rounded-full font-display text-[9.5px] leading-[16px] text-center ${badgeDone ? 'bg-[#2fbf3a] text-white' : 'bg-[#ffbe0b] text-[#6e3b00]'}`}
-            style={{ boxShadow: '0 1.5px 0 rgba(0,0,0,0.25)' }} aria-hidden>{badge}</span>
-        )}
-      </span>
-    </button>
-  );
-};
 
 // dropped: mid-game, the link went quiet and is being restored (a phone call, a locked phone, a lost signal)
 // Tells this window's saved online game from one another window is playing
@@ -223,6 +151,14 @@ const App: React.FC = () => {
   // End of game: what it unlocked and whether the summary is hidden to see the board
   const [outcome, setOutcome] = useState<RecordOutcome | null>(null);
   const [peek, setPeek] = useState(false);
+  // Moves shown while replaying a finished game, or null when not replaying
+  const [replayAt, setReplayAt] = useState<number | null>(null);
+  // Continue after a loss: the offer on screen, the options already used this try, and picking a piece to remove
+  const [continueOffer, setContinueOffer] = useState(false);
+  const [continuesUsed, setContinuesUsed] = useState<ContinueKind[]>([]);
+  const [removeMode, setRemoveMode] = useState(false);
+  // Quick Match against the AI: the rating after the game and the change it made
+  const [ratingResult, setRatingResult] = useState<{ rating: number; delta: number } | null>(null);
   // A short pause after the last piece lands, so it can be seen before the results cover the board
   const [finale, setFinale] = useState(false);
   const finaleSoundRef = useRef<boolean | null>(null);
@@ -334,16 +270,21 @@ const App: React.FC = () => {
   const rival = level ? level.rival : mode === 'Daily' && dailyKey ? dailyChallenge(dailyKey).rival : null;
   const aiProfile: AIProfile = level ? level.profile : rival ? rival.profile : AI_PROFILES[(mode as AIDifficulty)] ?? AI_PROFILES.Medium;
   // Where you stand on the level's goal (and its stars)
-  const goalStatus: GoalStatus = {
-    core: gameState.breakdown[1].core,
-    enclosed: gameState.breakdown[1].surround / 2,
-    margin: gameState.scores[1] - gameState.scores[2],
-    placed: gameState.placedHistory.filter(p => p.playerId === 1).length,
-    ownEnclosed: gameState.placedHistory.filter(p => p.playerId === 1 && gameState.surrounded.includes(p.instanceId)).length,
+  const goalStatusOf = (gs: GameState): GoalStatus => ({
+    core: gs.breakdown[1].core,
+    enclosed: gs.breakdown[1].surround / 2,
+    margin: gs.scores[1] - gs.scores[2],
+    placed: gs.placedHistory.filter(p => p.playerId === 1).length,
+    ownEnclosed: gs.placedHistory.filter(p => p.playerId === 1 && gs.surrounded.includes(p.instanceId)).length,
+  });
+  const goalStatus = goalStatusOf(gameState);
+  const levelResultFor = (gs: GameState) => {
+    const st = goalStatusOf(gs);
+    const met = level ? goalMet(level.goal, st) : true;
+    return { goalMet: met, stars: level ? levelStars(level, gs.winner === 1, met, st.margin) : 0 };
   };
-  const levelResult = level && gameState.gameOver
-    ? { goalMet: goalMet(level.goal, goalStatus), stars: levelStars(level, gameState.winner === 1, goalMet(level.goal, goalStatus), goalStatus.margin) }
-    : null;
+  // While a continue is on offer the level isn't over yet
+  const levelResult = level && gameState.gameOver && !continueOffer ? levelResultFor(gameState) : null;
   // The player at this screen, or null in pass-and-play where both players share it
   const localPlayer: Player | null = inLesson || vsAI ? 1 : isOnline ? (online.role === 'guest' ? 2 : 1) : null;
   const isAITurn = vsAI && gameState.currentPlayer === 2 && !gameState.gameOver && !headStartBusy;
@@ -407,6 +348,15 @@ const App: React.FC = () => {
   const bridged = useMemo(() => bridgedSquares(gameState.placedHistory, gameState.board), [gameState.placedHistory, gameState.board]);
 
   // The opponent's last three placements, oldest first (lesson setup pieces don't count)
+  // Continue by removing a piece: only the rival's pieces whose removal opens a move for you light up
+  const helpfulRemovals = useMemo(
+    () => (removeMode ? removablePieces(gameState, 1).filter(p => removePieceToContinue(gameState, p.instanceId, 1) !== null) : null),
+    [removeMode, gameState]
+  );
+  const replayFrame = useMemo(
+    () => (replayAt !== null && gameState.gameOver ? frameAt(gameState, replayAt) : null),
+    [replayAt, gameState]
+  );
   const recentMoves = useMemo(() => {
     const them = opponentOf(localPlayer ?? gameState.currentPlayer);
     return gameState.placedHistory.filter(p => p.playerId === them && !p.instanceId.startsWith('lesson-')).slice(-3);
@@ -521,6 +471,11 @@ const App: React.FC = () => {
     setOutcome(null);
     setBoosterReward(null);
     setPeek(false);
+    setReplayAt(null);
+    setRatingResult(null);
+    setContinueOffer(false);
+    setContinuesUsed([]);
+    setRemoveMode(false);
     setFinale(false);
     finaleSoundRef.current = null;
     submittedTurnRef.current = null;
@@ -602,9 +557,15 @@ const App: React.FC = () => {
 
   // Who moves first is a coin flip, announced when the game starts
   const coinFlip = (): Player => (Math.random() < 0.5 ? 1 : 2);
-  const announceFirst = useRef(false);
+  // How the first player was picked, for the toast once the new game is on screen (false: say nothing)
+  const announceFirst = useRef<false | 'coin' | 'loser'>(false);
+  // In a rematch the player who lost moves first; a draw goes to a coin flip
+  const rematchFirst = (): Player | null => {
+    const w = stateRef.current.winner;
+    return stateRef.current.gameOver && (w === 1 || w === 2) ? opponentOf(w) : null;
+  };
 
-  const beginOnlineGame = (timeLimit: number | null, first: Player, size: number, pieceIds: string[]) => {
+  const beginOnlineGame = (timeLimit: number | null, first: Player, size: number, pieceIds: string[], loserFirst = false) => {
     const pieces = PIECES_TEMPLATE.filter(p => pieceIds.includes(p.id));
     gameIdRef.current += 1;
     setGameId(gameIdRef.current);
@@ -612,19 +573,20 @@ const App: React.FC = () => {
     setLesson(null);
     resetUi();
     loadState(createInitialState(timeLimit, first, [], { size, pieces: pieces.length ? pieces : PIECES_TEMPLATE }));
-    announceFirst.current = true;
+    announceFirst.current = loserFirst ? 'loser' : 'coin';
     setUndoStack([]);
     setOnline(o => ({ ...o, status: 'playing', error: undefined }));
     setView('game');
   };
 
   // Host only: start a game (or rematch) and tell the guest
-  const hostStart = (timeLimit: number | null) => {
-    const first = coinFlip();
+  const hostStart = (timeLimit: number | null, loser: Player | null = null) => {
+    const first = loser ?? coinFlip();
     const size = prefs.boardSize;
     const pieces = quickHand(prefs.handSize).map(p => p.id);
-    linkRef.current?.send({ t: 'start', timeLimit, first, size, pieces });
-    beginOnlineGame(timeLimit, first, size, pieces);
+    const loserFirst = loser !== null;
+    linkRef.current?.send({ t: 'start', timeLimit, first, size, pieces, ...(loserFirst ? { loserFirst } : {}) });
+    beginOnlineGame(timeLimit, first, size, pieces, loserFirst);
   };
 
   // Network events arrive outside React, so they go through a ref that always sees the latest render
@@ -648,7 +610,7 @@ const App: React.FC = () => {
           if (online.role === 'host' && online.status === 'hosting') hostStart(prefs.timeLimit);
           break;
         case 'start':
-          if (online.role === 'guest') beginOnlineGame(msg.timeLimit, msg.first, msg.size, msg.pieces);
+          if (online.role === 'guest') beginOnlineGame(msg.timeLimit, msg.first, msg.size, msg.pieces, !!msg.loserFirst);
           break;
         case 'move': {
           // After a reload a move can arrive twice; the copy is already on the board
@@ -667,7 +629,7 @@ const App: React.FC = () => {
         case 'rematch':
           if (online.role === 'host' && stateRef.current.gameOver) {
             showToast('Your opponent wants a rematch');
-            hostStart(stateRef.current.timeLimit);
+            hostStart(stateRef.current.timeLimit, rematchFirst());
           }
           break;
       }
@@ -827,6 +789,112 @@ const App: React.FC = () => {
     return () => clearInterval(interval);
   }, [view, gameState.gameOver, gameState.timeLimit, clockPaused, clockOwner]);
 
+  // Records a finished game: stats, progress, lives, rewards, rating and announcements
+  const recordGameEnd = (gs: GameState) => {
+    const w = gs.winner;
+    const result = w === 'Draw' ? 'draws' : (localPlayer ?? 1) === w ? 'wins' : 'losses';
+    setStats(recordResult(mode, result));
+    if (localPlayer) {
+      // Progress, unlocks, ladder and streak only count games with a player at this screen
+      const me = gs.breakdown[localPlayer];
+      const rec = recordGame({
+        won: w === localPlayer, score: gs.scores[localPlayer], enclosures: me.surround / 2, core: me.core,
+        ...(mode === 'Ladder' ? { ladder: ladderRung, levelStars: level ? levelResultFor(gs).stars : 0 } : {}),
+        ...(mode === 'Daily' && dailyKey ? {
+          daily: dailyKey,
+          dailyResult: `${w === localPlayer ? 'W' : w === 'Draw' ? 'D' : 'L'}${gs.scores[localPlayer]}-${gs.scores[localPlayer === 1 ? 2 : 1]}`,
+          moves: dailyMovesRow(gs, localPlayer),
+        } : {}),
+      });
+      setOutcome(rec);
+      setProgress(rec.progress);
+      // Only defeat or resignation on levels after World 1 costs 1 life; beating the rival keeps your life
+      if (mode === 'Ladder' && level && levelCostsLife(level.index) && costsLifeOnFinish(w === localPlayer)) {
+        setLives(spendLife());
+      }
+      // Earn boosters from Boss clears, first-time 3-star clears, Daily first wins, and Achievements
+      const grant: Partial<BoosterInventory> = {};
+      let bonusHints = 0;
+      let lifeGranted = false;
+      let unlimitedGranted = false;
+      if (mode === 'Ladder' && level) {
+        if (level.boss && rec.ladderUp) {
+          // Beating a boss also gives half an hour of unlimited lives to start the next world
+          setLives(grantUnlimited(BOSS_UNLIMITED_MS));
+          unlimitedGranted = true;
+          grant.undo = 1;
+          grant.hammer = 1;
+          grant.pocket = 1;
+          grant.bridge = 1;
+        } else if (rec.firstThreeStar) {
+          const pick = leastHeldBooster(loadBoosters());
+          grant[pick] = 1;
+        }
+      } else if (mode === 'Daily' && rec.dailyFirstWin) {
+        const pick = leastHeldBooster(loadBoosters());
+        grant[pick] = 1;
+        setLives(grantLife(1));
+        lifeGranted = true;
+      }
+      for (const achId of rec.achieved) {
+        const r = achievementReward(achId);
+        if (!r) continue;
+        if (r.kind === 'hint') bonusHints += r.amount;
+        else if (r.kind === 'booster' && r.booster) {
+          grant[r.booster] = (grant[r.booster] ?? 0) + r.amount;
+        }
+      }
+      // Quick Match against the AI is rated
+      if (isRatedMode(mode)) {
+        const r = recordRated(mode, w === localPlayer ? 1 : w === 'Draw' ? 0.5 : 0);
+        if (r) setRatingResult({ rating: r.rating.rating, delta: r.delta });
+      }
+      // Every few wins against the AI earn a hint
+      let winHint = false;
+      if (w === localPlayer && (isRatedMode(mode) || mode === 'Ladder') && recordWinForHint()) {
+        winHint = true;
+        setHints(hintBalance());
+      }
+      if (bonusHints > 0) {
+        addHints(bonusHints);
+        setHints(hintBalance());
+      }
+      const rewardParts: string[] = [];
+      const boosterText = formatBoosterGrant(grant);
+      if (boosterText) {
+        setBoosters(awardBoosters(grant));
+        rewardParts.push(boosterText);
+      }
+      if (bonusHints > 0) rewardParts.push(`+${bonusHints} AI ${bonusHints === 1 ? 'Hint' : 'Hints'}`);
+      if (winHint) rewardParts.push(`+1 AI Hint for ${WINS_PER_HINT} wins`);
+      if (lifeGranted) rewardParts.push('+1 ♥ Life');
+      if (unlimitedGranted) rewardParts.push('30 min ∞ Lives');
+      const rewardText = rewardParts.join(' · ');
+      if (rewardText) setBoosterReward(rewardText);
+      if (rec.unlocked.length || rec.achieved.length || rewardText) sfx.unlock();
+      submitGameCenterScores({
+        stars: sumStars(rec.progress),
+        streak: currentStreak(rec.progress.dailyWins),
+        bestScore: rec.progress.bestScore,
+      });
+      if (rec.achieved.length) reportGameCenterAchievements(rec.achieved);
+    }
+    setAnnouncement(`Game over. ${w === 'Draw' ? 'Draw' : `${playerName(w as Player)} ${w === localPlayer ? 'win' : 'wins'}`}, ${gs.scores[1]} to ${gs.scores[2]}.`);
+    if (isOnline && gs.endReason === 'timeout' && w !== localPlayer) linkRef.current?.send({ t: 'timeout' });
+  };
+
+  // Continue after a loss (levels only): which options there are for a game that just ended
+  const continueOptions = (gs: GameState) => {
+    const none = { any: false, undo: false, remove: false };
+    if (mode !== 'Ladder' || !level || level.index === 0 || !gs.gameOver || gs.endReason !== 'blocked' || localPlayer !== 1) return none;
+    const won = gs.winner === 1;
+    const failed = !won || !levelResultFor(gs).goalMet;
+    if (!failed) return none;
+    const undo = undoStack.length > 0 && !continuesUsed.includes('undo');
+    const remove = !continuesUsed.includes('remove') && removablePieces(gs, 1).some(p => removePieceToContinue(gs, p.instanceId, 1) !== null);
+    return { any: undo || remove, undo, remove };
+  };
+
   // Feedback for what just happened: sounds, toasts, score effects, stats and announcements
   useEffect(() => {
     const prev = prevRef.current;
@@ -906,78 +974,12 @@ const App: React.FC = () => {
       } else {
         sfx.gameOver(happy);
       }
-      const result = w === 'Draw' ? 'draws' : (localPlayer ?? 1) === w ? 'wins' : 'losses';
-      setStats(recordResult(mode, result));
-      if (localPlayer) {
-        // Progress, unlocks, ladder and streak only count games with a player at this screen
-        const me = gameState.breakdown[localPlayer];
-        const rec = recordGame({
-          won: w === localPlayer, score: gameState.scores[localPlayer], enclosures: me.surround / 2, core: me.core,
-          ...(mode === 'Ladder' ? { ladder: ladderRung, levelStars: levelResult?.stars ?? 0 } : {}),
-          ...(mode === 'Daily' && dailyKey ? {
-            daily: dailyKey,
-            dailyResult: `${w === localPlayer ? 'W' : w === 'Draw' ? 'D' : 'L'}${gameState.scores[localPlayer]}-${gameState.scores[localPlayer === 1 ? 2 : 1]}`,
-            moves: dailyMovesRow(gameState, localPlayer),
-          } : {}),
-        });
-        setOutcome(rec);
-        setProgress(rec.progress);
-        // Only defeat or resignation on Saga levels (2–100) costs 1 life; beating the rival keeps your life
-        if (mode === 'Ladder' && level && level.index > 0 && costsLifeOnFinish(w === localPlayer)) {
-          setLives(spendLife());
-        }
-        // Earn boosters from Boss clears, first-time 3-star clears, Daily first wins, and Achievements
-        const grant: Partial<BoosterInventory> = {};
-        let bonusHints = 0;
-        let lifeGranted = false;
-        if (mode === 'Ladder' && level) {
-          if (level.boss && rec.ladderUp) {
-            grant.undo = 1;
-            grant.hammer = 1;
-            grant.pocket = 1;
-            grant.bridge = 1;
-          } else if (rec.firstThreeStar) {
-            const pick = leastHeldBooster(loadBoosters());
-            grant[pick] = 1;
-          }
-        } else if (mode === 'Daily' && rec.dailyFirstWin) {
-          const pick = leastHeldBooster(loadBoosters());
-          grant[pick] = 1;
-          setLives(grantLife(1));
-          lifeGranted = true;
-        }
-        for (const achId of rec.achieved) {
-          const r = achievementReward(achId);
-          if (!r) continue;
-          if (r.kind === 'hint') bonusHints += r.amount;
-          else if (r.kind === 'booster' && r.booster) {
-            grant[r.booster] = (grant[r.booster] ?? 0) + r.amount;
-          }
-        }
-        if (bonusHints > 0) {
-          addHints(bonusHints);
-          setHints(hintBalance());
-        }
-        const rewardParts: string[] = [];
-        const boosterText = formatBoosterGrant(grant);
-        if (boosterText) {
-          setBoosters(awardBoosters(grant));
-          rewardParts.push(boosterText);
-        }
-        if (bonusHints > 0) rewardParts.push(`+${bonusHints} AI ${bonusHints === 1 ? 'Hint' : 'Hints'}`);
-        if (lifeGranted) rewardParts.push('+1 ♥ Life');
-        const rewardText = rewardParts.join(' · ');
-        if (rewardText) setBoosterReward(rewardText);
-        if (rec.unlocked.length || rec.achieved.length || rewardText) sfx.unlock();
-        submitGameCenterScores({
-          stars: sumStars(rec.progress),
-          streak: currentStreak(rec.progress.dailyWins),
-          bestScore: rec.progress.bestScore,
-        });
-        if (rec.achieved.length) reportGameCenterAchievements(rec.achieved);
+      // A level that's about to be lost offers a continue first; the result is recorded once it's turned down
+      if (continueOptions(gameState).any) {
+        setContinueOffer(true);
+      } else {
+        recordGameEnd(gameState);
       }
-      setAnnouncement(`Game over. ${w === 'Draw' ? 'Draw' : `${playerName(w as Player)} ${w === localPlayer ? 'win' : 'wins'}`}, ${gameState.scores[1]} to ${gameState.scores[2]}.`);
-      if (isOnline && gameState.endReason === 'timeout' && w !== localPlayer) linkRef.current?.send({ t: 'timeout' });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameState]);
@@ -985,10 +987,12 @@ const App: React.FC = () => {
   // Say who won the coin flip once the new game is on screen
   useEffect(() => {
     if (!announceFirst.current || view !== 'game') return;
+    const how = announceFirst.current;
     announceFirst.current = false;
     const p = gameState.currentPlayer;
     const name = playerName(p);
-    showToast(`Coin flip: ${name === 'You' ? 'you go' : `${name} goes`} first`);
+    const who = name === 'You' ? 'you go' : `${name} goes`;
+    showToast(how === 'loser' ? `Rematch: ${who} first` : `Coin flip: ${who} first`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, gameState]);
 
@@ -1269,6 +1273,69 @@ const App: React.FC = () => {
     showToast(id === 'pocket' ? 'Pocket 1×1 added to your hand!' : 'Bonus Bridge added to your hand!');
   };
 
+  // ---- Continue after a loss ----
+
+  const declineContinue = () => {
+    setContinueOffer(false);
+    setRemoveMode(false);
+    recordGameEnd(stateRef.current);
+  };
+
+  const pickContinue = (kind: ContinueKind) => {
+    const id: BoosterId = kind === 'undo' ? 'undo' : 'hammer';
+    if (boosters[id] <= 0) {
+      setShowBoosterShop(true);
+      return;
+    }
+    if (kind === 'remove') {
+      // The booster is spent once a piece is picked
+      setContinueOffer(false);
+      setRemoveMode(true);
+      return;
+    }
+    const nextInv = spendBooster('undo');
+    if (!nextInv || undoStack.length === 0) return;
+    // Back to before your second-to-last move (or your only one)
+    const idx = Math.max(0, undoStack.length - 2);
+    const snapshot = undoStack[idx];
+    setUndoStack(undoStack.slice(0, idx));
+    setBoosters(nextInv);
+    setContinuesUsed(u => [...u, 'undo']);
+    setContinueOffer(false);
+    gameIdRef.current += 1;
+    setGameId(gameIdRef.current);
+    setGameState(prev => ({ ...snapshot, timers: prev.timers }));
+    sfx.undo();
+    showToast(idx < undoStack.length - 1 ? 'Last 2 turns undone. Keep going!' : 'Last turn undone. Keep going!');
+  };
+
+  const handleRemovePiece = (instanceId: string) => {
+    if (!removeMode) return;
+    const next = removePieceToContinue(stateRef.current, instanceId, 1);
+    if (!next) {
+      sfx.invalid();
+      showToast("That wouldn't open a move for you. Pick another");
+      return;
+    }
+    const piece = stateRef.current.placedHistory.find(p => p.instanceId === instanceId);
+    const cells = piece ? ownedCells(piece, stateRef.current.board) : [];
+    const nextInv = spendBooster('hammer');
+    if (!nextInv) return;
+    setBoosters(nextInv);
+    setContinuesUsed(u => [...u, 'remove']);
+    setRemoveMode(false);
+    setUndoStack([]);
+    gameIdRef.current += 1;
+    setGameId(gameIdRef.current);
+    setGameState(next);
+    sfx.surround(1);
+    setShakeKey(k => k + 1);
+    const k = ++effectKey.current;
+    setEffects(list => [...list, { key: k, kind: 'enclose', text: '💥', color: '#ffd23f', cells }]);
+    window.setTimeout(() => setEffects(list => list.filter(e => e.key !== k)), 1400);
+    showToast('Piece removed. Your move!');
+  };
+
   const handleSmashRock = useCallback((cell: Point) => {
     if (!hammerMode || !boostersAllowed || !humanCanAct) return;
     if (stateRef.current.board[cell.y]?.[cell.x] !== ROCK) return;
@@ -1469,23 +1536,23 @@ const App: React.FC = () => {
 
   // ---- Starting and leaving games ----
 
-  const startGame = (gameMode: Mode, timeLimit: number | null, opts: { rung?: number; day?: string } = {}) => {
+  const startGame = (gameMode: Mode, timeLimit: number | null, opts: { rung?: number; day?: string; first?: Player | null } = {}) => {
     // Abandoning an in-progress Saga level (after making at least one move) to start another game
     // counts as a forfeit so pausing to the menu cannot be used to dodge losing a life.
     const existing = saved ?? loadGame();
     if (
       existing &&
       existing.mode === 'Ladder' &&
-      (existing.ladder ?? 0) > 0 &&
+      levelCostsLife(existing.ladder ?? 0) &&
       !existing.state.gameOver &&
       existing.state.placedHistory.some(p => p.playerId === 1)
     ) {
       setLives(spendLife());
     }
-    if (gameMode === 'Ladder' && (opts.rung ?? 0) > 0) {
+    if (gameMode === 'Ladder' && levelCostsLife(opts.rung ?? 0)) {
       const curLives = livesState();
       setLives(curLives);
-      if (curLives.count <= 0) {
+      if (curLives.count <= 0 && !curLives.unlimited) {
         setShowLives(true);
         return;
       }
@@ -1503,7 +1570,7 @@ const App: React.FC = () => {
       setProgress(startDailyTry(challenge.key));
     }
     // Daily uses a deterministic first player so everyone shares identical opening conditions
-    const first: Player = challenge ? dailyFirstPlayer(challenge.key) : coinFlip();
+    const first: Player = challenge ? dailyFirstPlayer(challenge.key) : opts.first ?? coinFlip();
     saveGame(null);
     setSaved(null);
     setMode(gameMode);
@@ -1570,7 +1637,7 @@ const App: React.FC = () => {
         gems: qb.gems,
       }));
     }
-    announceFirst.current = !challenge;
+    announceFirst.current = challenge ? false : opts.first ? 'loser' : 'coin';
     setUndoStack([]);
     setView('game');
   };
@@ -1675,9 +1742,11 @@ const App: React.FC = () => {
 
   const rematch = () => {
     if (!isOnline) {
-      startGame(mode, gameState.timeLimit, { rung: ladderRung, day: dailyKey ?? undefined });
+      // Levels and the Daily keep their own opener; other games give the loser the first move
+      const first = mode === 'Ladder' || mode === 'Daily' ? null : rematchFirst();
+      startGame(mode, gameState.timeLimit, { rung: ladderRung, day: dailyKey ?? undefined, first });
     } else if (online.role === 'host') {
-      hostStart(gameState.timeLimit);
+      hostStart(gameState.timeLimit, rematchFirst());
     } else {
       linkRef.current?.send({ t: 'rematch' });
       setRematchAsked(true);
@@ -1823,7 +1892,9 @@ const App: React.FC = () => {
   }
 
   const winnerColor = gameState.winner === 1 ? PLAYER_COLORS[1] : gameState.winner === 2 ? PLAYER_COLORS[2] : null;
-  const endTitle = levelResult && gameState.winner === localPlayer && !levelResult.goalMet
+  // A level with a continue on offer isn't lost yet
+  const endTitle = continueOffer || removeMode ? 'So close!'
+    : levelResult && gameState.winner === localPlayer && !levelResult.goalMet
     ? 'Goal missed'
     : gameState.winner === 'Draw'
     ? 'Draw'
@@ -1864,61 +1935,6 @@ const App: React.FC = () => {
         : 'Out of tries. New board tomorrow!'
     : null;
 
-  const renderScoreCard = (p: Player) => {
-    const active = gameState.currentPlayer === p && !gameState.gameOver;
-    const colors = PLAYER_COLORS[p];
-    const pieces = p === 1 ? gameState.player1Pieces : gameState.player2Pieces;
-    const lowTime = gameState.timeLimit !== null && gameState.timers[p] < 30;
-    const totalPts = Math.max(1, gameState.scores[1] + gameState.scores[2]);
-    const sharePct = Math.round((gameState.scores[p] / totalPts) * 100);
-    const name = playerName(p);
-    const avatar = p === 2 ? rivalAvatar(name) : undefined;
-    const emblem = p === 1
-      ? <span className="w-2.5 h-2.5 rounded-full bg-white/90 shadow-[0_1px_2px_rgba(0,0,0,0.3)]" />
-      : <span className="w-3 h-3 rounded-full border-[3px] border-white/90 shadow-[0_1px_2px_rgba(0,0,0,0.3)]" />;
-    return (
-      <div key={`score-${p}`} className={`score-card relative flex-1 min-w-0 flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-2xl ${p === 2 ? 'flex-row-reverse text-right' : ''} ${active ? 'active' : 'opacity-75'}`}
-        style={{ ['--accent' as string]: colors.glow, ['--accent-solid' as string]: colors.primary }}
-        aria-label={`${name}, ${colors.name}: ${gameState.scores[p]} points, ${pieces.length} pieces left${active ? ', to move' : ''}`}>
-        {active && (
-          <span className="turn-chip absolute -top-3 left-1/2 -translate-x-1/2 px-2.5 rounded-full font-display text-[10px] leading-[13px] text-white whitespace-nowrap z-10 tracking-wide"
-            style={{ background: colors.primary, boxShadow: `0 2px 0 ${colors.dark}, inset 0 1px 0 rgba(255,255,255,0.45)` }} aria-hidden>
-            {localPlayer === p ? 'YOUR TURN' : 'TURN'}
-          </span>
-        )}
-        {avatar ? (
-          <img src={avatar} alt="" aria-hidden draggable={false}
-            className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 rounded-[9px] sm:rounded-[11px] shadow-[0_2px_4px_rgba(0,0,0,0.32)]" />
-        ) : (
-          <span className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 rounded-[9px] sm:rounded-[11px] flex items-center justify-center" aria-hidden
-            style={{ background: `linear-gradient(180deg, ${colors.light}, ${colors.primary} 55%, ${colors.dark})`, boxShadow: `inset 0 -3px 0 ${colors.dark}, inset 0 2px 0 rgba(255,255,255,0.55), 0 2px 4px rgba(0,0,0,0.28)` }}>
-            {emblem}
-          </span>
-        )}
-        <div className="flex-1 min-w-0 flex flex-col gap-[3px]" aria-hidden>
-          <div className={`flex items-center gap-1 text-[10px] sm:text-[11px] font-extrabold text-white/85 leading-none ${p === 2 ? 'justify-end' : ''}`}>
-            <span className="truncate">{name}</span>
-            <span className="hud-pieces shrink-0 text-[9.5px] leading-[13px] text-white/90 bg-white/15 px-1.5 rounded-full">{pieces.length}◼</span>
-          </div>
-          {gameState.timeLimit !== null && (
-            <div className={`flex ${p === 2 ? 'justify-end' : ''}`}>
-              <span className={`font-display text-[10.5px] leading-[15px] px-1.5 rounded-full tabular-nums ${lowTime ? 'bg-[#ff3d5a] text-white animate-pulse' : 'bg-[#1b1250]/80 text-white/95 ring-1 ring-white/15'}`}>
-                {formatTime(gameState.timers[p])}
-              </span>
-            </div>
-          )}
-        </div>
-        <span key={gameState.scores[p]} className="score-pop inline-block shrink-0 font-display text-[22px] sm:text-[28px] leading-none text-white txt-pop tabular-nums" aria-hidden>{gameState.scores[p]}</span>
-        {/* Subtle territory share bar tucked along the bottom edge */}
-        <span className="pointer-events-none absolute left-2.5 right-2.5 bottom-0.5 h-[3px] rounded-full bg-white/10 overflow-hidden" aria-hidden>
-          <span
-            className={`block h-full rounded-full transition-all duration-500 ${p === 2 ? 'ml-auto' : ''}`}
-            style={{ width: `${sharePct}%`, background: `linear-gradient(90deg, ${colors.light}, ${colors.primary})` }}
-          />
-        </span>
-      </div>
-    );
-  };
 
   const statusText = gameState.gameOver
     ? 'Game over'
@@ -1966,77 +1982,17 @@ const App: React.FC = () => {
       )}
       <div className="game-hud w-[calc(100%+12px)] -mx-1.5 -mt-2 lg:-mt-4 px-2.5 pb-1.5 flex flex-col items-center shrink-0 rounded-b-[22px]">
       <div className="w-full max-w-[560px] flex items-center gap-2 shrink-0">
-        {renderScoreCard(1)}
+        <ScoreCard state={gameState} p={1} name={playerName(1)} localPlayer={localPlayer} />
         <span className="hidden sm:inline font-display text-lg text-[#ffd23f] txt-pop" aria-hidden>VS</span>
-        {renderScoreCard(2)}
+        <ScoreCard state={gameState} p={2} name={playerName(2)} avatar={rivalAvatar(playerName(2))} localPlayer={localPlayer} />
         <button onClick={() => setShowPause(true)} className="btn3d btn-indigo btn-icon !w-10 !h-9 !rounded-xl self-start" aria-label={isOnline ? 'Menu' : 'Pause'}>
           <svg viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5" aria-hidden><rect x="4.5" y="3.5" width="4" height="13" rx="1.5" /><rect x="11.5" y="3.5" width="4" height="13" rx="1.5" /></svg>
         </button>
       </div>
 
-      {!inLesson && (() => {
-        const c1 = gameState.breakdown[1].core, c2 = gameState.breakdown[2].core;
-        return (
-          <div className="w-full max-w-[560px] mt-2 flex items-center gap-1.5 shrink-0 font-display text-[11px] leading-none"
-            role="img" aria-label={`Core: ${playerName(1)} ${c1} squares, ${playerName(2)} ${c2} squares, out of 16`}>
-            <span className="w-4 text-right text-white txt-pop tabular-nums" aria-hidden>{c1}</span>
-            <div className="well flex-1 flex gap-[2px] h-[9px] p-[2px] rounded-full" aria-hidden>
-              {Array.from({ length: 16 }, (_, i) => {
-                const owner = i < c1 ? 1 : i >= 16 - c2 ? 2 : null;
-                const col = owner ? PLAYER_COLORS[owner] : null;
-                return (
-                  <span key={i} className="flex-1 rounded-full transition-all duration-500"
-                    style={col
-                      ? { background: `linear-gradient(180deg, ${col.light}, ${col.primary})`, boxShadow: `inset 0 -1px 0 ${col.dark}, 0 0 6px ${col.glow}` }
-                      : { background: 'rgba(255, 210, 63, 0.16)' }} />
-                );
-              })}
-            </div>
-            <span className="w-4 text-white txt-pop tabular-nums" aria-hidden>{c2}</span>
-            <span className={`px-1.5 rounded-full text-[10px] leading-[15px] text-[#5a2b00] bg-gradient-to-b from-[#fff071] to-[#ffbe0b] shadow-[0_1.5px_0_#c27a00,inset_0_1px_0_rgba(255,255,255,0.65)] ${c1 + c2 > 0 ? 'ring-1 ring-[#fff7b8]/80' : ''}`} aria-hidden>CORE ×2</span>
-          </div>
-        );
-      })()}
+      {!inLesson && <CoreBar state={gameState} playerName={playerName} />}
 
-      {level && (() => {
-        const progress = level.goal ? goalProgress(level.goal, goalStatus) : null;
-        const met = progress ? progress[0] >= progress[1] : false;
-        return (
-          <div className="w-full max-w-[560px] mt-1.5 flex items-center gap-1.5 font-display text-[11px] text-white" aria-live="polite">
-            <span className="px-2 py-0.5 rounded-full shrink-0 txt-pop" style={{ background: `linear-gradient(180deg, rgba(16,8,54,0.35), rgba(16,8,54,0.45)), linear-gradient(180deg, ${WORLDS[level.world].sky[0]}, ${WORLDS[level.world].sky[1]})`, boxShadow: '0 0 0 1.5px rgba(255,255,255,0.85)' }}>
-              {level.boss ? 'BOSS ' : ''}LVL {level.number}
-            </span>
-            {level.goal && progress ? (
-              <span className={`flex-1 min-w-0 truncate px-2 py-0.5 rounded-full ${met ? 'bg-[#2fbf3a]' : 'bg-[#1b1250]/50'}`}>
-                {goalText(level.goal)} · {level.goal.kind === 'safe' ? (met ? 'safe' : 'missed') : `${Math.min(progress[0], progress[1])}/${progress[1]}`}{met ? ' ✓' : ''}
-              </span>
-            ) : <span className="flex-1" />}
-            {(() => {
-              const lead = gameState.scores[1] - gameState.scores[2];
-              const lit = lead >= level.stars[1] ? 3 : lead >= level.stars[0] ? 2 : lead > 0 ? 1 : 0;
-              return (
-                <span
-                  className="shrink-0 inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#1b1250]/45"
-                  title={`1★: win · 2★: win by ${level.stars[0]}+ · 3★: win by ${level.stars[1]}+`}
-                  aria-label={`${lit} of 3 stars at current score. 2 stars at +${level.stars[0]}, 3 stars at +${level.stars[1]}.`}
-                >
-                  {[1, 2, 3].map(s => (
-                    <svg key={s} viewBox="0 0 24 24" className={`w-3.5 h-3.5 transition-transform duration-300 ${s <= lit ? 'scale-110' : 'opacity-40'}`} aria-hidden>
-                      <path
-                        d="M12 2.5l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.3 6.2 20.4l1.1-6.5-4.7-4.6 6.5-.9z"
-                        fill={s <= lit ? '#ffd23f' : 'rgba(255,255,255,0.28)'}
-                        stroke={s <= lit ? '#a85d00' : 'rgba(255,255,255,0.4)'}
-                        strokeWidth="1.6"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  ))}
-                </span>
-              );
-            })()}
-          </div>
-        );
-      })()}
+      {level && <LevelStrip level={level} state={gameState} goalStatus={goalStatus} />}
       </div>
 
       {currentLesson && lesson !== null && (
@@ -2133,9 +2089,9 @@ const App: React.FC = () => {
         <div className="relative">
           <Board
             size={boardSize}
-            board={gameState.board}
-            placedHistory={gameState.placedHistory}
-            surrounded={gameState.surrounded}
+            board={replayFrame?.board ?? gameState.board}
+            placedHistory={replayFrame?.history ?? gameState.placedHistory}
+            surrounded={replayFrame?.surrounded ?? gameState.surrounded}
             currentPlayer={gameState.currentPlayer}
             selectedPiece={humanCanAct ? selectedPiece : null}
             previewOrigin={previewOrigin}
@@ -2144,12 +2100,14 @@ const App: React.FC = () => {
             invalid={invalidReason}
             gain={previewGain}
             opponentName={playerName(opponentOf(gameState.currentPlayer))}
-            lastPlacement={gameState.lastPlacement}
-            recent={recentMoves}
+            lastPlacement={replayFrame ? replayFrame.last : gameState.lastPlacement}
+            recent={replayFrame ? (replayFrame.last ? [replayFrame.last] : []) : recentMoves}
+            // The words inside the Core help in the first few games; after that the gold frame and the HUD's CORE ×2 say enough
+            showCoreLabel={inLesson || progress.games < 5}
             anchors={showHints ? anchors : null}
             guide={boardGuide}
-            threats={threats}
-            effects={effects}
+            threats={replayFrame ? null : threats}
+            effects={replayFrame ? [] : effects}
             shakeKey={shakeKey}
             invalidShake={invalidShake}
             theme={boardTheme}
@@ -2161,6 +2119,8 @@ const App: React.FC = () => {
             onRotate={handleRotate}
             smashMode={hammerMode}
             onSmashRock={handleSmashRock}
+            removable={removeMode ? helpfulRemovals : null}
+            onRemovePiece={handleRemovePiece}
             gems={gameState.gems}
           />
 
@@ -2169,6 +2129,15 @@ const App: React.FC = () => {
               <span>🔨 Tap any rock to smash it</span>
               <button onClick={() => setHammerMode(false)} className="px-3 py-1.5 rounded-full bg-white/90 text-[#3b2fae] text-[12px] leading-none hover:bg-white">
                 Cancel
+              </button>
+            </div>
+          )}
+
+          {removeMode && (
+            <div role="status" className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3.5 py-1.5 rounded-full font-display text-[13px] whitespace-nowrap text-[#5a2b00] bg-gradient-to-b from-[#ffe27a] to-[#ffb800] shadow-[0_3px_0_#a86a00,0_8px_18px_rgba(20,8,70,0.35)] border-2 border-white pop-in">
+              <span>🔨 Tap a {playerName(2)} piece to remove it</span>
+              <button onClick={() => { setRemoveMode(false); setContinueOffer(true); }} className="px-3 py-1.5 rounded-full bg-white/90 text-[#3b2fae] text-[12px] leading-none hover:bg-white">
+                Back
               </button>
             </div>
           )}
@@ -2311,7 +2280,25 @@ const App: React.FC = () => {
         </button>
       )}
 
-      {gameState.gameOver && !peek && !finale && (
+      {gameState.gameOver && continueOffer && !finale && (() => {
+        const opts = continueOptions(gameState);
+        return (
+          <ContinueOffer
+            rivalName={playerName(2)}
+            behindBy={gameState.scores[2] - gameState.scores[1]}
+            goalMissed={!levelResultFor(gameState).goalMet}
+            boosters={boosters}
+            canUndo={opts.undo}
+            canRemove={opts.remove}
+            used={continuesUsed}
+            costsLife={!!level && levelCostsLife(level.index) && !lives.unlimited}
+            onPick={pickContinue}
+            onDecline={declineContinue}
+          />
+        );
+      })()}
+
+      {gameState.gameOver && !peek && !finale && replayAt === null && !continueOffer && !removeMode && (
         <Summary
           state={gameState}
           title={endTitle}
@@ -2321,11 +2308,14 @@ const App: React.FC = () => {
           playerName={playerName}
           localPlayer={localPlayer}
           record={record ? `${modeLabel(mode)}${rival ? ` · ${rival.name}` : ''} · ${record.replace('Your record: ', '')}` : null}
+          rating={ratingResult ? { ...ratingResult, tier: ratingTier(ratingResult.rating) } : null}
           outcome={outcome}
           rewardLine={rewardLine}
           dailyKey={mode === 'Daily' ? dailyKey : null}
           share={shareDaily}
-          note={dailyNote}
+          note={dailyNote ?? (level && level.index === FREE_WORLDS * 10 - 1 && levelResult && levelResult.stars > 0
+            ? 'World 1 complete! From World 2 on, losing a level costs a life ♥'
+            : null)}
           onWeekly={mode === 'Daily' ? () => setShowWeekly(true) : undefined}
           levelStars={levelResult ? levelResult.stars : null}
           boosterReward={boosterReward}
@@ -2370,7 +2360,14 @@ const App: React.FC = () => {
             }
           }}
           onPeek={() => setPeek(true)}
+          onReplay={gameState.placedHistory.length > 0 ? () => setReplayAt(0) : undefined}
         />
+      )}
+
+      {gameState.gameOver && replayAt !== null && replayFrame && (
+        <ReplayBar at={replayAt} total={gameState.placedHistory.length} scores={replayFrame.scores}
+          mover={replayFrame.last?.playerId ?? null} playerName={playerName}
+          onSeek={setReplayAt} onClose={() => setReplayAt(null)} />
       )}
 
       {gameState.gameOver && peek && !finale && (
@@ -2411,7 +2408,7 @@ const App: React.FC = () => {
           onResign={!inLesson && !gameState.gameOver ? () => { setShowPause(false); resignNow(); } : undefined}
           onMenu={() => { setShowPause(false); goToMenu(); }}
           onClose={() => setShowPause(false)}
-          leaveCostsLife={mode === 'Ladder' && !!level && level.index > 0 && gameState.placedHistory.some(p => p.playerId === 1)}
+          leaveCostsLife={mode === 'Ladder' && !!level && levelCostsLife(level.index) && !lives.unlimited && gameState.placedHistory.some(p => p.playerId === 1)}
         />
       )}
       {showRules && (

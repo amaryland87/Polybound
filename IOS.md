@@ -70,10 +70,12 @@ These are the gaps between "runs on an iPhone" and "ready for review". Roughly i
       - In App Store Connect → **In-App Purchases**, create these Consumable products (matching `utils/store.ts`):
         - `polybound.hints.5` ($0.99 — 5 AI Hints)
         - `polybound.hints.20` ($2.99 — 20 AI Hints)
-        - `polybound.lives.refill` ($0.99 — Refill to 5 Lives)
+        - `polybound.lives.refill` ($0.99 — Refill to 7 Lives)
+        - `polybound.lives.unlimited1h` ($1.99 — 1 hour of Unlimited Lives)
+        - `polybound.lives.unlimited3h` ($3.99 — 3 hours of Unlimited Lives)
         - `polybound.boosters.starter` ($1.99 — Booster Pack, +2 each)
         - `polybound.boosters.mega` ($4.99 — Mega Booster Pack, +6 each)
-      - Connect your App Store Connect app in [RevenueCat](https://app.revenuecat.com), import the 5 products,
+      - Connect your App Store Connect app in [RevenueCat](https://app.revenuecat.com), import the 7 products,
         and set `VITE_REVENUECAT_IOS_KEY` in `.env` (see `.env.example`).
 - [ ] **Invite links open the app.** Links go to the website today. Universal Links (an
       `apple-app-site-association` file on sometimesfunctional.com plus the Associated Domains

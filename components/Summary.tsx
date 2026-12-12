@@ -30,6 +30,8 @@ export interface SummaryProps {
   dailyKey: string | null;
   onMenu: () => void;
   onPeek: () => void;
+  onReplay?: () => void;        // step through the game move by move
+  rating?: { rating: number; delta: number; tier: string } | null; // Quick Match against the AI
 }
 
 const CONFETTI = Array.from({ length: 36 }, (_, i) => ({
@@ -216,6 +218,17 @@ const Summary: React.FC<SummaryProps> = props => {
           </div>
         </div>
 
+        {props.rating && (
+          <p className="relative z-10 mt-2 mb-0.5 inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#1b1250]/55 font-display text-[13px] text-white"
+            aria-label={`Rating ${props.rating.rating}, ${props.rating.delta >= 0 ? 'up' : 'down'} ${Math.abs(props.rating.delta)}`}>
+            <span className="text-white/75">Rating</span>
+            <span className="tabular-nums">{props.rating.rating}</span>
+            <span className={`tabular-nums ${props.rating.delta >= 0 ? 'text-[#7dff8a]' : 'text-[#ff9aa8]'}`}>
+              {props.rating.delta >= 0 ? '+' : '−'}{Math.abs(props.rating.delta)}
+            </span>
+            <span className="text-[11px] text-[#fff3a6]">· {props.rating.tier}</span>
+          </p>
+        )}
         {props.record && (
           <p className="relative z-10 text-[11px] text-white/80 font-extrabold mt-1.5 mb-1.5">{props.record}</p>
         )}
@@ -244,8 +257,11 @@ const Summary: React.FC<SummaryProps> = props => {
               {props.secondary.label}
             </button>
           )}
-          <div className="grid grid-cols-2 gap-2">
+          <div className={`grid ${props.onReplay ? 'grid-cols-3' : 'grid-cols-2'} gap-2`}>
             <button onClick={props.onPeek} className="btn3d btn-white py-2 rounded-2xl font-display text-[15px]">See board</button>
+            {props.onReplay && (
+              <button onClick={props.onReplay} className="btn3d btn-yellow py-2 rounded-2xl font-display text-[15px]">Replay</button>
+            )}
             <button onClick={props.onMenu} className="btn3d btn-indigo py-2 rounded-2xl font-display text-[15px]">Main menu</button>
           </div>
         </div>

@@ -83,23 +83,23 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
     if (h > lockedH) setLockedH(h);
   });
 
-  // Tiles never drop below a comfortable size. Show every piece when they all fit at that size (picking the
-  // row count that gives the biggest tiles); otherwise use as many rows as the height allows and scroll sideways.
+  // Never more than two rows, so the tray looks the same in every game: a hand that fits in two rows of
+  // comfortable tiles shows whole (picking the row count that gives the biggest tiles); a bigger hand stays
+  // two rows and scrolls sideways. Any height the tray doesn't need goes back to the board.
   const MIN = 52, MAX = 58, GX = 6, GY = 10, PADX = 8, PADY = 18;
+  const MAX_ROWS = 2;
   const layout = (() => {
     const n = Math.max(1, pieces.length);
     const byH = (rows: number) => (gridBudget - PADY - GY * (rows - 1)) / rows;
     let best: { rows: number; cols: number; tile: number } | null = null;
-    for (let rows = 1; rows <= 4; rows++) {
+    for (let rows = 1; rows <= MAX_ROWS; rows++) {
       const cols = Math.ceil(n / rows);
       const tile = Math.floor(Math.min((rowW - PADX - GX * (cols - 1)) / cols, byH(rows), MAX));
       if (tile >= MIN && (!best || tile > best.tile)) best = { rows, cols, tile };
     }
     if (best) return { ...best, scroll: false };
-    // Scrolling: at least two rows of comfortable tiles; if the height budget is short the board gives up a little room
     const SCROLL_TILE = 54;
-    let rows = 2;
-    while (rows < 4 && byH(rows + 1) >= SCROLL_TILE) rows++;
+    const rows = MAX_ROWS;
     return { rows, cols: Math.ceil(n / rows), tile: Math.max(SCROLL_TILE, Math.min(MAX, Math.floor(byH(rows)))), scroll: true };
   })();
 

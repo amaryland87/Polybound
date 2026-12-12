@@ -12,6 +12,7 @@ import { PIECES_TEMPLATE, QUICK_BOARD_SIZES, QUICK_HAND_SIZES } from '../constan
 import TabBar, { HomeTab } from './TabBar';
 import TopBar, { WheelIcon } from './TopBar';
 import PageTitle from './PageTitle';
+import { isRatedMode, loadRating, ratingTier } from '../utils/rating';
 
 const MODES: { id: Mode; label: string; blurb: string }[] = [
   { id: 'PvP', label: 'Local 1v1', blurb: 'Pass and play' },
@@ -218,6 +219,14 @@ const Setup: React.FC<{
             ))}
           </div>
           {record && <p className="text-[12.5px] text-slate-200 font-extrabold pt-0.5">{record}</p>}
+          {isRatedMode(prefs.mode) && (() => {
+            const r = loadRating();
+            return (
+              <p className="text-[12.5px] font-extrabold pt-0.5 text-[#fff3a6]">
+                Your rating: {r.rating} · {ratingTier(r.rating)}{r.games ? ` · best ${r.best}` : ' · play to get rated'}
+              </p>
+            );
+          })()}
         </fieldset>
 
         <button
@@ -301,7 +310,7 @@ const Setup: React.FC<{
         <p className="text-[12.5px] text-slate-200 text-center">
           {prefs.mode === 'Online'
             ? 'Whoever creates the game picks these settings.'
-            : 'A coin flip decides who moves first.'}
+            : 'A coin flip decides who moves first. In a rematch, whoever lost goes first.'}
         </p>
 
         {prefs.mode === 'Online'
