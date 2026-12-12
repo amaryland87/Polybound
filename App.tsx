@@ -91,7 +91,7 @@ function invalidText(r: InvalidReason): string {
 const cellName = (p: Point, n: number) => `${String.fromCharCode(65 + p.x)}${n - p.y}`;
 
 // How long the board stays in view after the last piece before the results appear
-const FINALE_MS = 2400;
+const FINALE_MS = 2900;
 
 const Icon = {
   rotate: <path fillRule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clipRule="evenodd" />,
@@ -2301,11 +2301,11 @@ const App: React.FC = () => {
       {gameState.gameOver && finale && (
         // The game is over but the results wait a moment. The banner sits over the tray, which is done with,
         // so it never hides the board; a tap anywhere shows the results now
-        <button onClick={endFinale} aria-label="Game over. Show results"
+        <button onClick={endFinale} aria-label={`${endTitle || 'Game over'}. Show results`}
           className="fixed inset-0 z-50 flex items-end justify-center cursor-pointer fade-in"
           style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 40px)' }}>
           <span className="pop-in flex flex-col items-center px-6 py-2.5 rounded-3xl text-[#5a2b00] bg-gradient-to-b from-[#fff071] to-[#ffbe0b] border-[3px] border-white shadow-[0_4px_0_#a86a00,0_14px_30px_rgba(20,8,70,0.45)]">
-            <span className="font-display text-[26px] leading-none tracking-wide">GAME OVER</span>
+            <span className="font-display text-[26px] leading-none tracking-wide">{(endTitle || 'Game over').toUpperCase()}</span>
             <span className="mt-1 font-bold text-[12.5px] leading-none">No moves left · tap for results</span>
           </span>
         </button>
