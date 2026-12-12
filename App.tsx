@@ -16,6 +16,7 @@ import {
   Mode, Prefs, SavedGame, loadGame, saveGame, loadPrefs, savePrefs, loadStats, recordResult,
   loadProgress, recordGame, RecordOutcome, startDailyTry,
   markPuzzleSolved, completeTutorialLevel, loadSeenMechanics, markMechanicsSeen,
+  clearOnlineGame, loadOnlineGame, ONLINE_SAVE_KEY, parseOnlineGame, saveOnlineGame,
 } from './utils/storage';
 import { dailyChallenge, dailyFirstPlayer, dateKey, currentStreak } from './utils/daily';
 import { themeById, skinById } from './utils/cosmetics';
@@ -44,7 +45,7 @@ import { rivalAvatar } from './utils/ladder';
 import LevelIntro from './components/LevelIntro';
 import AchievementsModal from './components/AchievementsModal';
 import WeeklyBoard from './components/WeeklyBoard';
-import { connect, Link, normalizeCode, CODE_LENGTH } from './utils/online';
+import { connect, Link, LinkHandle, LinkSnapshot, normalizeCode, parseLinkSnapshot, CODE_LENGTH } from './utils/online';
 import { NetMessage, applyRemoteMove } from './utils/netProtocol';
 import Board, { BoardEffect, applyTouchLift, cellFromPoint, TOUCH_LIFT } from './components/Board';
 import PieceTray, { PieceGlyph } from './components/PieceTray';
@@ -155,7 +156,11 @@ const MiniBtn: React.FC<{
   );
 };
 
-type OnlineState = { status: OnlineLobby['status']; role?: 'host' | 'guest'; code?: string; error?: string };
+// dropped: mid-game, the link went quiet and is being restored (a phone call, a locked phone, a lost signal)
+// Tells this window's saved online game from one another window is playing
+const TAB_ID = Math.random().toString(36).slice(2);
+
+type OnlineState = { status: OnlineLobby['status']; role?: 'host' | 'guest'; code?: string; error?: string; dropped?: boolean };
 
 // A room code in the URL (?join=ABCDE) opens the online lobby with it filled in
 function takeJoinCode(): string {
@@ -289,7 +294,7 @@ const App: React.FC = () => {
   const [joinCode, setJoinCode] = useState(initialJoinCode);
   const [rematchAsked, setRematchAsked] = useState(false);
   const linkRef = useRef<Link | null>(null);
-  const closeLinkRef = useRef<(() => void) | null>(null);
+  const linkHandleRef = useRef<LinkHandle | null>(null);
 
   const [gameState, setGameState] = useState<GameState>(() => createInitialState(null));
   const [undoStack, setUndoStack] = useState<GameState[]>([]);
@@ -345,6 +350,14 @@ const App: React.FC = () => {
   const isRemoteTurn = isOnline && gameState.currentPlayer !== localPlayer && !gameState.gameOver;
   const humanCanAct = view === 'game' && !gameState.gameOver && !isAITurn && !headStartBusy && !isRemoteTurn &&
     !(inLesson && lessonDone) && !puzzleFailed && !(isOnline && online.status !== 'playing');
+  const linkDropped = isOnline && online.status === 'playing' && !!online.dropped && !gameState.gameOver;
+  // Blips that mend within a moment don't get a screen of their own
+  const [reconnecting, setReconnecting] = useState(false);
+  useEffect(() => {
+    if (!linkDropped) { setReconnecting(false); return; }
+    const timer = window.setTimeout(() => setReconnecting(true), 1500);
+    return () => window.clearTimeout(timer);
+  }, [linkDropped]);
   const currentPieces = gameState.currentPlayer === 1 ? gameState.player1Pieces : gameState.player2Pieces;
   const isFirstMove = !hasPlaced(gameState.placedHistory, gameState.currentPlayer);
 
@@ -544,6 +557,13 @@ const App: React.FC = () => {
 
   const persistRef = useRef<() => void>(() => {});
   persistRef.current = () => {
+    if (view === 'game' && !inLesson && mode === 'Online') {
+      // An online game is kept until it ends, so a page the phone closed in the background can pick it back up
+      const link = online.status === 'playing' ? linkHandleRef.current?.snapshot() : null;
+      if (stateRef.current.gameOver) clearOnlineGame(TAB_ID);
+      else if (link) saveOnlineGame({ tab: TAB_ID, state: stateRef.current, link });
+      return;
+    }
     if (view !== 'game' || inLesson || mode === 'Online') return;
     const state = stateRef.current;
     // Nothing worth resuming until a piece is down
@@ -557,7 +577,7 @@ const App: React.FC = () => {
   };
   useEffect(() => {
     persistRef.current();
-  }, [view, gameState.turn, gameState.gameOver, undoStack]);
+  }, [view, gameState.turn, gameState.gameOver, undoStack, online.status]);
   useEffect(() => {
     // Clocks tick every second, so their latest values are saved when the page is hidden instead
     const save = () => persistRef.current();
@@ -572,9 +592,10 @@ const App: React.FC = () => {
 
   // ---- Online play ----
 
-  const closeLink = useCallback(() => {
-    closeLinkRef.current?.();
-    closeLinkRef.current = null;
+  // farewell: tell the other player you left (not when another window of yours is taking the game over)
+  const closeLink = useCallback((farewell = true) => {
+    linkHandleRef.current?.close(farewell);
+    linkHandleRef.current = null;
     linkRef.current = null;
   }, []);
   useEffect(() => closeLink, [closeLink]);
@@ -610,6 +631,8 @@ const App: React.FC = () => {
   const netRef = useRef({
     open: (_link: Link) => {},
     message: (_msg: NetMessage) => {},
+    drop: () => {},
+    resume: () => {},
     close: () => {},
     error: (_text: string) => {},
   });
@@ -621,21 +644,15 @@ const App: React.FC = () => {
       const remote = opponentOf(localPlayer ?? 1);
       switch (msg.t) {
         case 'hello':
-          // The host starts once it hears from the guest, and answers repeats until the first move
-          if (online.role !== 'host') break;
-          if (online.status === 'hosting') hostStart(prefs.timeLimit);
-          else if (!stateRef.current.placedHistory.length && !stateRef.current.gameOver) {
-            const st = stateRef.current;
-            linkRef.current?.send({
-              t: 'start', timeLimit: st.timeLimit, first: st.currentPlayer,
-              size: st.board.length, pieces: st.player1Pieces.map(p => p.id),
-            });
-          }
+          // The host starts once it hears from the guest (the link makes sure the start arrives)
+          if (online.role === 'host' && online.status === 'hosting') hostStart(prefs.timeLimit);
           break;
         case 'start':
           if (online.role === 'guest') beginOnlineGame(msg.timeLimit, msg.first, msg.size, msg.pieces);
           break;
         case 'move': {
+          // After a reload a move can arrive twice; the copy is already on the board
+          if (msg.turn < stateRef.current.turn) break;
           const next = applyRemoteMove(stateRef.current, msg, remote);
           if (next) setGameState(next);
           else showToast('Received a move that doesn’t fit this board');
@@ -655,10 +672,17 @@ const App: React.FC = () => {
           break;
       }
     },
+    drop: () => {
+      setOnline(o => (o.status === 'playing' ? { ...o, dropped: true } : o));
+    },
+    resume: () => {
+      setOnline(o => (o.dropped ? { ...o, dropped: false } : o));
+    },
     close: () => {
       linkRef.current = null;
+      clearOnlineGame(TAB_ID);
       if (online.status === 'playing') {
-        setOnline(o => ({ ...o, status: 'closed' }));
+        setOnline(o => ({ ...o, status: 'closed', dropped: false }));
         if (!stateRef.current.gameOver) sfx.skip();
       } else {
         setOnline({ status: 'idle', error: 'The connection closed.' });
@@ -673,17 +697,61 @@ const App: React.FC = () => {
     },
   };
 
-  const openLink = (role: 'host' | 'guest', code?: string) => {
+  const openLink = (role: 'host' | 'guest', code?: string, resume?: LinkSnapshot) => {
     closeLink();
-    setOnline({ status: role === 'host' ? 'hosting' : 'joining', role });
-    closeLinkRef.current = connect({
+    if (!resume) setOnline({ status: role === 'host' ? 'hosting' : 'joining', role });
+    linkHandleRef.current = connect({
       onCode: c => setOnline(o => ({ ...o, code: c })),
       onOpen: link => netRef.current.open(link),
       onMessage: msg => netRef.current.message(msg),
+      onDrop: () => netRef.current.drop(),
+      onResume: () => netRef.current.resume(),
       onClose: () => netRef.current.close(),
       onError: text => netRef.current.error(text),
-    }, code);
+    }, code, resume);
   };
+
+  // Reopened mid-game (the phone closed the page during a call, or it was reloaded): go straight back in
+  const resumeOnline = (state: GameState, link: LinkSnapshot) => {
+    gameIdRef.current += 1;
+    setGameId(gameIdRef.current);
+    setMode('Online');
+    setLesson(null);
+    resetUi();
+    loadState(state);
+    setUndoStack([]);
+    setOnline({ status: 'playing', role: link.role, code: link.code, dropped: true });
+    setView('game');
+    openLink(link.role, undefined, link);
+  };
+  const resumeRef = useRef(resumeOnline);
+  resumeRef.current = resumeOnline;
+  useEffect(() => {
+    if (initialJoinCode) return; // a fresh invite wins over an old game
+    const saved = loadOnlineGame();
+    const link = saved && parseLinkSnapshot(saved.link);
+    if (saved && link) resumeRef.current(saved.state, link);
+    else if (saved) clearOnlineGame(saved.tab);
+  }, [initialJoinCode]);
+
+  // The same game opened in another window takes it over; this one steps aside quietly
+  const takenOverRef = useRef(() => {});
+  takenOverRef.current = () => {
+    if (!isOnline || !linkHandleRef.current) return;
+    closeLink(false);
+    goToMenu();
+    showToast('This game continued in another window');
+  };
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== ONLINE_SAVE_KEY || !e.newValue) return;
+      let other: ReturnType<typeof parseOnlineGame> = null;
+      try { other = parseOnlineGame(JSON.parse(e.newValue)); } catch { /* not ours to read */ }
+      if (other && other.tab !== TAB_ID) takenOverRef.current();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
   const lobby: OnlineLobby = {
     status: online.status,
@@ -734,7 +802,7 @@ const App: React.FC = () => {
   // Chess-clock countdown for the player to move (the AI's clock doesn't run).
   // Uses wall-clock deltas so iOS timer throttling never causes drift, and pauses offline clocks on background.
   const clockOwner = isOnline ? localPlayer : null;
-  const clockPaused = isAIThinking || headStartBusy || lessonDone || mechanicIntro.length > 0 || (isOnline && online.status !== 'playing') || (!isOnline && (showPause || showRules || !appActive));
+  const clockPaused = isAIThinking || headStartBusy || lessonDone || mechanicIntro.length > 0 || (isOnline && (online.status !== 'playing' || online.dropped || !appActive)) || (!isOnline && (showPause || showRules || !appActive));
   useEffect(() => {
     if (view !== 'game' || gameState.gameOver || gameState.timeLimit === null || clockPaused) return;
     let lastTick = Date.now();
@@ -1590,6 +1658,7 @@ const App: React.FC = () => {
     persistRef.current();
     if (isOnline) {
       closeLink();
+      clearOnlineGame(TAB_ID);
       setOnline({ status: 'idle' });
     }
     setLesson(null);
@@ -1862,7 +1931,7 @@ const App: React.FC = () => {
           ? `${playerName(2)} is thinking… (browse pieces while you wait)`
           : `${playerName(2)} is thinking…`
         : isRemoteTurn
-          ? opponentLeft ? 'Opponent disconnected' : 'Opponent’s turn'
+          ? opponentLeft ? 'Opponent left' : linkDropped ? 'Reconnecting…' : 'Opponent’s turn'
           : !selectedPiece
             ? `${localPlayer ? 'Your turn' : playerName(gameState.currentPlayer)}: pick or drag a piece`
             : !placement && invalidReason && hoverCell
@@ -2212,6 +2281,19 @@ const App: React.FC = () => {
             <h2 className="text-3xl font-display mb-2 text-white txt-pop">OPPONENT LEFT</h2>
             <p className="text-sm text-slate-200 mb-6">The connection to your opponent closed.</p>
             <button onClick={goToMenu} className="btn3d btn-green px-8 py-3 font-display text-lg rounded-2xl">MAIN MENU</button>
+          </div>
+        </div>
+      )}
+
+      {reconnecting && !opponentLeft && (
+        // The game is paused, not over: whoever went away (a call, a locked phone, a lost signal) can come back
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4 bg-[#1c1552]/60 backdrop-blur-sm fade-in">
+          <div className="panel rounded-3xl text-center p-6 pop-in max-w-xs" role="status" aria-live="polite">
+            <h2 className="text-3xl font-display mb-2 text-white txt-pop">RECONNECTING…</h2>
+            <p className="text-sm text-slate-200 mb-6">
+              The connection to your opponent dropped. The game is paused{gameState.timeLimit !== null ? ' and the clocks are stopped' : ''}, and it picks up right where it left off when you’re both back.
+            </p>
+            <button onClick={goToMenu} className="btn3d btn-red px-8 py-3 font-display text-lg rounded-2xl">LEAVE GAME</button>
           </div>
         </div>
       )}
