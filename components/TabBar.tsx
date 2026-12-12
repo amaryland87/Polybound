@@ -10,6 +10,9 @@ export type HomeTab = 'locker' | 'quick' | 'home' | 'daily' | 'awards';
 export type TabBarStyle = 'light' | 'gold' | 'accent';
 export const TAB_BAR_STYLE: TabBarStyle = 'light';
 
+// The bar's fill, shared with the top bar so the two read as one frame
+export const BAR_BG = 'linear-gradient(180deg, #3a2499 0%, #2a1878 60%, #21126a 100%)';
+
 export const TABS: { id: HomeTab; label: string; accent: [string, string, string] }[] = [
   { id: 'locker', label: 'Style', accent: ['#ff8fd0', '#ef3b98', '#a3195f'] },
   { id: 'quick', label: 'Battle', accent: ['#8fd2ff', '#2f9ff0', '#1a5ea3'] },
@@ -54,7 +57,7 @@ export const TabBar: React.FC<{
     <div
       className="pointer-events-auto w-full max-w-md flex items-stretch justify-around gap-1 px-2 pt-2 pb-2 rounded-t-[26px] border-t-2 border-white/25"
       style={{
-        background: 'linear-gradient(180deg, #3a2499 0%, #2a1878 60%, #21126a 100%)',
+        background: BAR_BG,
         boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.14), 0 -8px 28px rgba(25, 10, 75, 0.38)',
       }}
     >

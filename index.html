@@ -265,6 +265,10 @@
       .landing-padded { padding-top: max(12px, calc(env(safe-area-inset-top, 0px) - 4px)); }
       @media (min-width: 640px) { .landing-padded { padding-top: 1.5rem; } }
       .map-top-hud { padding-top: max(10px, calc(env(safe-area-inset-top, 0px) - 6px)); }
+      /* The full-width top bar reaches the screen edges and the top, under the notch */
+      .top-hud-bar { margin: calc(-1 * max(12px, calc(env(safe-area-inset-top, 0px) - 4px))) -1rem 0; padding-top: max(10px, env(safe-area-inset-top, 0px)); border-radius: 0 0 26px 26px; }
+      .map-top-hud .top-hud-bar { margin: calc(-1 * max(10px, calc(env(safe-area-inset-top, 0px) - 6px))) -0.75rem 0; }
+      @media (min-width: 640px) { .landing-padded .top-hud-bar { margin: 0 -0.5rem; padding-top: 8px; border-radius: 26px; } }
       .game-shell { overflow: hidden; }
       /* Dialog panels: fit the space the browser actually shows. On phones, vh is measured with the toolbars hidden,
          so 88vh alone ran behind Chrome/Safari's bars and cut off the end of the list. 100% is the overlay's padded box. */

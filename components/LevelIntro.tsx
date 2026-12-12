@@ -1,4 +1,5 @@
 import React from 'react';
+import { TargetIcon } from './AwardIcons';
 import Modal from './Modal';
 import { Level, WORLDS, goalText, levelModifiers } from '../utils/levels';
 import { LESSONS } from '../utils/lessons';
@@ -101,7 +102,7 @@ const LevelIntro: React.FC<{
 
       {level.goal && (
         <div className="flex items-center gap-2.5 p-3 rounded-2xl mb-3 bg-gradient-to-b from-[#fff071] to-[#ffbe0b] text-[#6e3b00] shadow-[0_4px_0_#c27a00]">
-          <img src="./ui/target.png" alt="" aria-hidden draggable={false} className="w-9 h-9 shrink-0 rounded-xl shadow-[0_2px_0_rgba(0,0,0,0.2)]" />
+          <TargetIcon className="w-9 h-9 shrink-0 drop-shadow-[0_2px_1px_rgba(0,0,0,0.2)]" />
           <span className="text-left">
             <span className="block font-display text-[15px] leading-tight">Goal</span>
             <span className="block text-[13px] font-extrabold">Win and {goalText(level.goal).toLowerCase()}</span>

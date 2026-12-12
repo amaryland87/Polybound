@@ -1,9 +1,15 @@
 import React, { useEffect, useRef } from 'react';
+import PageTitle from './PageTitle';
+import { TabIconId } from './TabIcons';
 
 // Dialog shell: focuses itself while open, closes on Escape or a click outside, then hands focus back.
 // With `page`, the same panel renders in place as a full tab page on the menu, with no overlay or close button.
-const Modal: React.FC<{ title: string; onClose?: () => void; children: React.ReactNode; footer?: React.ReactNode; page?: boolean }> = ({
-  title, onClose = () => {}, children, footer, page = false,
+// A page shows `icon` and `subtitle` in its title; a dialog keeps the ribbon title.
+const Modal: React.FC<{
+  title: string; onClose?: () => void; children: React.ReactNode; footer?: React.ReactNode; page?: boolean;
+  icon?: TabIconId; subtitle?: React.ReactNode;
+}> = ({
+  title, onClose = () => {}, children, footer, page = false, icon, subtitle,
 }) => {
   const closeRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
@@ -30,11 +36,13 @@ const Modal: React.FC<{ title: string; onClose?: () => void; children: React.Rea
 
   if (page) {
     return (
-      <section aria-labelledby={id} className="relative w-full max-w-lg mx-auto panel rounded-[28px] mt-6 text-left rise-in">
-        <div className="absolute -top-5 left-1/2 -translate-x-1/2 z-10">
-          <h2 id={id} className="ribbon font-display text-2xl text-white txt-pop whitespace-nowrap">{title}</h2>
-        </div>
-        <div className="p-5 pt-9 sm:p-6 sm:pt-10">
+      <section aria-labelledby={id} className="relative w-full max-w-lg mx-auto text-left rise-in">
+        {icon ? (
+          <PageTitle id={id} icon={icon} title={title} subtitle={subtitle} />
+        ) : (
+          <h2 id={id} className="font-display text-[26px] text-white txt-pop px-1 mb-3">{title}</h2>
+        )}
+        <div className="panel rounded-[28px] p-4 sm:p-6">
           {children}
           {footer}
         </div>

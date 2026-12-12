@@ -7,7 +7,7 @@ export const Toggle: React.FC<{ label: string; detail: string; on: boolean; onCh
     className="well w-full flex items-center justify-between gap-4 p-3 rounded-2xl text-left transition-all hover:brightness-110">
     <span>
       <span className="block font-display text-[17px] text-white">{label}</span>
-      <span className="block text-[12px] text-slate-300 mt-0.5">{detail}</span>
+      <span className="block text-[12.5px] text-slate-300 mt-0.5">{detail}</span>
     </span>
     <span className={`relative w-14 h-8 shrink-0 rounded-full transition-colors shadow-[inset_0_3px_0_rgba(0,0,0,0.2)] ${on ? 'bg-[#2fbf3a]' : 'bg-[#1c1552]'}`} aria-hidden>
       <span className={`absolute top-1 w-6 h-6 rounded-full bg-gradient-to-b from-white to-[#dfe4ff] shadow-[0_2px_0_#a3aae6] transition-all ${on ? 'left-7' : 'left-1'}`} />
@@ -15,7 +15,18 @@ export const Toggle: React.FC<{ label: string; detail: string; on: boolean; onCh
   </button>
 );
 
-const linkBtn = 'btn3d btn-indigo w-full p-3 rounded-2xl text-left font-display text-[17px]';
+// One row in the Settings link list
+const LinkRow: React.FC<{ label: string; detail?: string; onClick: () => void }> = ({ label, detail, onClick }) => (
+  <button onClick={onClick} className="w-full flex items-center gap-3 px-3 py-3 text-left hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#ffd23f]">
+    <span className="flex-1 min-w-0">
+      <span className="block font-display text-[17px] text-white leading-tight">{label}</span>
+      {detail && <span className="block text-[12.5px] text-slate-300">{detail}</span>}
+    </span>
+    <svg viewBox="0 0 20 20" className="w-5 h-5 text-white/60 shrink-0" fill="currentColor" aria-hidden>
+      <path fillRule="evenodd" d="M7.3 5.3a1 1 0 011.4 0l4 4a1 1 0 010 1.4l-4 4a1 1 0 01-1.4-1.4L10.6 10 7.3 6.7a1 1 0 010-1.4z" clipRule="evenodd" />
+    </svg>
+  </button>
+);
 
 const SettingsModal: React.FC<{
   sound: boolean;
@@ -62,6 +73,7 @@ const SettingsModal: React.FC<{
           </div>
         )}
 
+        <h3 className="rule-h !mb-0 pt-1">Sound &amp; feel</h3>
         {onToggleHaptics ? (
           <>
             <Toggle label="Sound" detail="Effects and chimes" on={sound} onChange={onSound} />
@@ -71,17 +83,18 @@ const SettingsModal: React.FC<{
           <Toggle label="Sound & vibration" detail="Effects, chimes and phone buzzes" on={sound} onChange={onSound} />
         )}
         <Toggle label="Calming music" detail="Soft ambient melody in the background" on={music} onChange={onMusic} />
-        <Toggle label="Move hints" detail="Diamonds where you can connect, and +2 on a piece's last open side" on={hints} onChange={onHints} />
         <Toggle label="Reduce motion" detail="No shaking, pulsing or confetti. Always on when your device asks for reduced motion" on={calm} onChange={onCalm} />
 
-        {onOpenShop && (
-          <button onClick={onOpenShop} className={linkBtn}>
-            Booster Shop <span className="text-white/75 font-sans font-bold text-[12px]" style={{ textShadow: 'none' }}>· extra boosters & packs</span>
-          </button>
-        )}
-        <button onClick={onLocker} className={linkBtn}>Style <span className="text-white/75 font-sans font-bold text-[12px]" style={{ textShadow: 'none' }}>· board themes and piece skins</span></button>
-        <button onClick={onTutorial} className={linkBtn}>Replay the tutorial</button>
-        <button onClick={onRules} className={linkBtn}>How to play</button>
+        <h3 className="rule-h !mb-0 pt-2">Gameplay</h3>
+        <Toggle label="Move hints" detail="Diamonds where you can connect, and +2 on a piece's last open side" on={hints} onChange={onHints} />
+
+        <h3 className="rule-h !mb-0 pt-2">More</h3>
+        <div className="well rounded-2xl overflow-hidden divide-y divide-white/10">
+          {onOpenShop && <LinkRow label="Booster Shop" detail="Extra boosters and packs" onClick={onOpenShop} />}
+          <LinkRow label="Style" detail="Board themes and piece skins" onClick={onLocker} />
+          <LinkRow label="Replay the tutorial" onClick={onTutorial} />
+          <LinkRow label="How to play" onClick={onRules} />
+        </div>
       </div>
     </Modal>
   );
