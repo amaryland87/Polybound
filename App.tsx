@@ -1164,8 +1164,8 @@ const App: React.FC = () => {
     });
   };
 
-  // Free Undo is available in Local 1v1 (PvP) and casual Quick Match (Easy / Medium)
-  const freeUndoAllowed = !inLesson && !isOnline && (mode === 'PvP' || mode === 'Easy' || mode === 'Medium') && !gameState.gameOver;
+  // Free Undo is available only in casual Quick Match against the AI (Easy / Medium)
+  const freeUndoAllowed = !inLesson && !isOnline && (mode === 'Easy' || mode === 'Medium') && !gameState.gameOver;
   const handleFreeUndo = useCallback(() => {
     if (!freeUndoAllowed || !humanCanAct || undoStack.length === 0) return;
     const snapshot = undoStack[undoStack.length - 1];
