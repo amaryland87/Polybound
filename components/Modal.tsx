@@ -71,7 +71,7 @@ const Modal: React.FC<{
           </svg>
         </button>
         <div
-          className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y rounded-[26px] p-5 pt-9 pb-6 sm:p-6 sm:pt-10"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y no-scrollbar rounded-[26px] p-5 pt-9 pb-6 sm:p-6 sm:pt-10"
           style={{ WebkitOverflowScrolling: 'touch' }}
         >
           {children}

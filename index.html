@@ -273,7 +273,7 @@
       /* Dialog panels: fit the space the browser actually shows. On phones, vh is measured with the toolbars hidden,
          so 88vh alone ran behind Chrome/Safari's bars and cut off the end of the list. 100% is the overlay's padded box. */
       .modal-panel { max-height: 88vh; max-height: min(88dvh, 100%); }
-      .modal-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+      .modal-scroll { min-height: 0; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
       /* Game screen bars, in the same style as the menu's tab bar */
       .game-hud {
         padding-top: max(12px, calc(env(safe-area-inset-top, 0px) + 4px));
@@ -454,6 +454,9 @@
       @keyframes map-shimmer { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.8; } }
       .level-map { scrollbar-width: none; }
       .level-map::-webkit-scrollbar { display: none; }
+      /* Scroll by touch, trackpad, wheel or keys without showing a scroll bar */
+      .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+      .no-scrollbar::-webkit-scrollbar, .modal-scroll::-webkit-scrollbar { display: none; }
       .ladder-ping { animation: ladder-ping 1.6s ease-out infinite; }
       @keyframes ladder-ping { from { transform: scale(0.9); opacity: 0.9; } to { transform: scale(1.35); opacity: 0; } }
       .tab-bar > div { padding-bottom: max(6px, calc(env(safe-area-inset-bottom, 0px) - 18px)); }
