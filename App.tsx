@@ -75,7 +75,7 @@ const AI_MIN_DELAY = 400;
 
 
 // How long the board stays in view after the last piece before the results appear
-const FINALE_MS = 2400;
+const FINALE_MS = 2900;
 // Unlimited lives for clearing a boss level
 const BOSS_UNLIMITED_MS = 30 * 60 * 1000;
 
@@ -399,7 +399,7 @@ const App: React.FC = () => {
   };
   // What each step means, shown in the lesson panel while coaching
   const coachDetail = {
-    pick: 'Your first piece must touch your home row, the glowing strip at the bottom. The shadow shows where one can go. Tap a piece below to pick it up.',
+    pick: 'Your first piece must touch your home row at the bottom. The diamonds mark every square it can use, and the shadow shows one spot. Tap a piece below to pick it up.',
     turn: "It's turned the wrong way for its shadow. Tap Rotate to turn it a quarter turn, or just tap the piece again. Flip mirrors it.",
     place: offShadow ? 'Close! Slide it so it covers the shadow exactly.' : 'Now drag the piece onto the shadow, or simply tap the shadow.',
     confirm: "Perfect fit! Tap Confirm to lock it in. Changed your mind? Drag it somewhere else, or tap ✕ to put it back.",
@@ -1892,7 +1892,9 @@ const App: React.FC = () => {
   }
 
   const winnerColor = gameState.winner === 1 ? PLAYER_COLORS[1] : gameState.winner === 2 ? PLAYER_COLORS[2] : null;
-  const endTitle = levelResult && gameState.winner === localPlayer && !levelResult.goalMet
+  // A level with a continue on offer isn't lost yet
+  const endTitle = continueOffer || removeMode ? 'So close!'
+    : levelResult && gameState.winner === localPlayer && !levelResult.goalMet
     ? 'Goal missed'
     : gameState.winner === 'Draw'
     ? 'Draw'
@@ -2102,7 +2104,7 @@ const App: React.FC = () => {
             recent={replayFrame ? (replayFrame.last ? [replayFrame.last] : []) : recentMoves}
             // The words inside the Core help in the first few games; after that the gold frame and the HUD's CORE ×2 say enough
             showCoreLabel={inLesson || progress.games < 5}
-            anchors={showHints && !guide?.coach ? anchors : null}
+            anchors={showHints ? anchors : null}
             guide={boardGuide}
             threats={replayFrame ? null : threats}
             effects={replayFrame ? [] : effects}
@@ -2268,11 +2270,11 @@ const App: React.FC = () => {
       {gameState.gameOver && finale && (
         // The game is over but the results wait a moment. The banner sits over the tray, which is done with,
         // so it never hides the board; a tap anywhere shows the results now
-        <button onClick={endFinale} aria-label="Game over. Show results"
+        <button onClick={endFinale} aria-label={`${endTitle || 'Game over'}. Show results`}
           className="fixed inset-0 z-50 flex items-end justify-center cursor-pointer fade-in"
           style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 40px)' }}>
           <span className="pop-in flex flex-col items-center px-6 py-2.5 rounded-3xl text-[#5a2b00] bg-gradient-to-b from-[#fff071] to-[#ffbe0b] border-[3px] border-white shadow-[0_4px_0_#a86a00,0_14px_30px_rgba(20,8,70,0.45)]">
-            <span className="font-display text-[26px] leading-none tracking-wide">GAME OVER</span>
+            <span className="font-display text-[26px] leading-none tracking-wide">{(endTitle || 'Game over').toUpperCase()}</span>
             <span className="mt-1 font-bold text-[12.5px] leading-none">No moves left · tap for results</span>
           </span>
         </button>

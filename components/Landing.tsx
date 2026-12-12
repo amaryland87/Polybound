@@ -532,7 +532,7 @@ const Landing: React.FC<LandingProps> = ({
   return (
     <div className="w-full max-w-md flex flex-col flex-1 min-h-0" style={{ paddingBottom: 'calc(90px + max(0px, env(safe-area-inset-bottom, 0px) - 18px))' }}>
       {topBar}
-      <div className="w-full pt-3 flex-1 min-h-0 overflow-y-auto overscroll-contain">
+      <div className="w-full pt-3 flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar">
         {tab === 'daily' ? (
           <div className="space-y-3">
             <PageTitle
