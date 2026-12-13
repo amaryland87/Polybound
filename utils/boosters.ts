@@ -8,7 +8,7 @@ import { kvGet, kvSet } from './kv';
 import { grantUnlimited } from './lives';
 import { addCoins } from './coins';
 
-export type BoosterId = 'undo' | 'hammer' | 'pocket' | 'bridge';
+export type BoosterId = 'undo' | 'hammer' | 'pocket' | 'bridge' | 'swap';
 export type BoosterInventory = Record<BoosterId, number>;
 
 export interface BoosterMeta {
@@ -35,38 +35,47 @@ export const BOOSTERS: BoosterMeta[] = [
   },
   {
     id: 'hammer',
-    name: 'Rock Breaker',
-    short: 'Smash',
-    detail: 'Tap any rock on the board to smash it open',
+    name: 'Shockwave',
+    short: 'Blast',
+    detail: 'Clear a 2×2 area of rocks and rival squares. Their squares count for you',
     icon: '🔨',
     image: './boosters/hammer.png',
     colors: ['#ffc466', '#ff7416', '#b5430a'],
   },
   {
     id: 'pocket',
-    name: 'Pocket 1×1',
-    short: '+1×1',
-    detail: 'Add an extra single-square piece to your hand',
+    name: 'Wild Square',
+    short: 'Wild',
+    detail: 'A single square you can put on any empty square, no corner needed',
     icon: '◆',
     image: './boosters/pocket.png',
     colors: ['#ff9ed8', '#f23d9b', '#a81965'],
   },
   {
     id: 'bridge',
-    name: 'Bonus Bridge',
-    short: '+Bridge',
-    detail: 'Add an extra bridge piece to your hand',
+    name: 'Core Bridge',
+    short: 'Bridge',
+    detail: 'A 5-long bridge whose solid ends score double anywhere',
     icon: '🌉',
     image: './boosters/bridge.png',
     colors: ['#8fd8ff', '#2f9ff0', '#1a5ea3'],
   },
+  {
+    id: 'swap',
+    name: 'Swap',
+    short: 'Swap',
+    detail: "Trade a piece in your hand for the rival's best unplayed piece",
+    icon: '⇄',
+    image: './boosters/swap.png',
+    colors: ['#9ff0c4', '#21c178', '#0f7a4a'],
+  },
 ];
 
-export const BOOSTER_IDS: BoosterId[] = ['undo', 'hammer', 'pocket', 'bridge'];
+export const BOOSTER_IDS: BoosterId[] = ['undo', 'hammer', 'pocket', 'bridge', 'swap'];
 
 // Boosters arrive one at a time on the map, each with one on the house and a card that explains it.
 // Before its level a booster isn't shown in games.
-export const BOOSTER_UNLOCK: Record<BoosterId, number> = { undo: 2, hammer: 4, pocket: 6, bridge: 8 }; // level index
+export const BOOSTER_UNLOCK: Record<BoosterId, number> = { undo: 2, hammer: 4, pocket: 6, bridge: 8, swap: 13 }; // level index
 export const boosterUnlocked = (id: BoosterId, levelIndex: number) => levelIndex >= BOOSTER_UNLOCK[id];
 
 export const STARTER_BOOSTERS: BoosterInventory = {
@@ -74,6 +83,7 @@ export const STARTER_BOOSTERS: BoosterInventory = {
   hammer: 3,
   pocket: 3,
   bridge: 2,
+  swap: 1,
 };
 
 const KEY = 'polybound-boosters-v1';
@@ -84,12 +94,12 @@ export function loadBoosters(): BoosterInventory {
     const raw = kvGet(KEY);
     if (!raw) return { ...STARTER_BOOSTERS };
     const parsed = JSON.parse(raw) as Partial<BoosterInventory>;
-    return {
-      undo: typeof parsed.undo === 'number' && parsed.undo >= 0 ? Math.floor(parsed.undo) : STARTER_BOOSTERS.undo,
-      hammer: typeof parsed.hammer === 'number' && parsed.hammer >= 0 ? Math.floor(parsed.hammer) : STARTER_BOOSTERS.hammer,
-      pocket: typeof parsed.pocket === 'number' && parsed.pocket >= 0 ? Math.floor(parsed.pocket) : STARTER_BOOSTERS.pocket,
-      bridge: typeof parsed.bridge === 'number' && parsed.bridge >= 0 ? Math.floor(parsed.bridge) : STARTER_BOOSTERS.bridge,
-    };
+    const out = { ...STARTER_BOOSTERS };
+    for (const id of BOOSTER_IDS) {
+      const v = parsed[id];
+      if (typeof v === 'number' && v >= 0) out[id] = Math.floor(v);
+    }
+    return out;
   } catch {
     return { ...STARTER_BOOSTERS };
   }
@@ -109,12 +119,8 @@ export function spendBooster(id: BoosterId): BoosterInventory | null {
 
 export function awardBoosters(grant: Partial<BoosterInventory>): BoosterInventory {
   const inv = loadBoosters();
-  const next: BoosterInventory = {
-    undo: inv.undo + Math.max(0, grant.undo ?? 0),
-    hammer: inv.hammer + Math.max(0, grant.hammer ?? 0),
-    pocket: inv.pocket + Math.max(0, grant.pocket ?? 0),
-    bridge: inv.bridge + Math.max(0, grant.bridge ?? 0),
-  };
+  const next = { ...inv };
+  for (const id of BOOSTER_IDS) next[id] = inv[id] + Math.max(0, grant[id] ?? 0);
   saveBoosters(next);
   return next;
 }
@@ -139,19 +145,22 @@ export function formatBoosterGrant(grant: Partial<BoosterInventory>): string {
   return entries.map(([id, n]) => `+${n} ${boosterName(id)}`).join(' · ');
 }
 
-export function makePocketPiece(): Piece {
-  return { id: 'boost-1', size: 1, shape: [{ x: 0, y: 0 }] };
+// Wild Square: one square that goes on any empty square
+export function makePocketPiece(id = 'boost-W'): Piece {
+  return { id, size: 1, shape: [{ x: 0, y: 0, wild: true }] };
 }
 
-export function makeBridgePiece(): Piece {
+// Core Bridge: solid ends that score double, three bridge squares between them
+export function makeBridgePiece(id = 'boost-CB'): Piece {
   return {
-    id: 'boost-B',
-    size: 4,
+    id,
+    size: 5,
     shape: [
-      { x: 0, y: 0 },
+      { x: 0, y: 0, double: true },
       { x: 1, y: 0, bridge: true },
       { x: 2, y: 0, bridge: true },
-      { x: 3, y: 0 },
+      { x: 3, y: 0, bridge: true },
+      { x: 4, y: 0, double: true },
     ],
   };
 }
@@ -172,12 +181,12 @@ export interface SpinPrize {
 }
 
 export const SPIN_PRIZES: SpinPrize[] = [
-  { id: 'hammer', label: '+1 Rock Breaker', short: 'Smash', icon: '🔨', image: './boosters/hammer.png', color: '#ff7416', grant: { hammer: 1 } },
+  { id: 'hammer', label: '+1 Shockwave', short: 'Blast', icon: '🔨', image: './boosters/hammer.png', color: '#ff7416', grant: { hammer: 1 } },
   { id: 'undo', label: '+1 Undo', short: 'Undo', icon: '↩', image: './boosters/undo.png', color: '#8152ff', grant: { undo: 1 } },
-  { id: 'pocket', label: '+1 Pocket 1×1', short: '+1×1', icon: '◆', image: './boosters/pocket.png', color: '#f23d9b', grant: { pocket: 1 } },
-  { id: 'bridge', label: '+1 Bonus Bridge', short: 'Bridge', icon: '🌉', image: './boosters/bridge.png', color: '#2f9ff0', grant: { bridge: 1 } },
+  { id: 'pocket', label: '+1 Wild Square', short: 'Wild', icon: '◆', image: './boosters/pocket.png', color: '#f23d9b', grant: { pocket: 1 } },
+  { id: 'bridge', label: '+1 Core Bridge', short: 'Bridge', icon: '🌉', image: './boosters/bridge.png', color: '#2f9ff0', grant: { bridge: 1 } },
   { id: 'hint', label: '+1 Ask AI Hint', short: 'Ask AI', icon: '✨', image: HINT_ICON_IMAGE, color: '#2eb844', hints: 1 },
-  { id: 'pack', label: '+1 Undo & +1 Rock Breaker', short: '×2 Pack', icon: '🎁', image: './ui/gift.png', color: '#f59f00', grant: { undo: 1, hammer: 1 } },
+  { id: 'pack', label: '+1 Undo & +1 Shockwave', short: '×2 Pack', icon: '🎁', image: './ui/gift.png', color: '#f59f00', grant: { undo: 1, hammer: 1 } },
   { id: 'coins', label: '+50 Coins', short: '+50 🪙', icon: '🪙', color: '#e0a800', coins: 50 },
   { id: 'unlimited', label: '30 min of Unlimited Lives', short: '∞ Lives', icon: '♾️', color: '#ff3d68', unlimitedMs: 30 * 60 * 1000 },
 ];

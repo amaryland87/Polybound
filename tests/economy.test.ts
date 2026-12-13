@@ -121,10 +121,10 @@ describe('help after losses', () => {
 });
 
 describe('booster unlocks', () => {
-  it('arrive one at a time early in World 1', () => {
+  it('arrive one at a time, the first four in World 1', () => {
     const levels = Object.values(BOOSTER_UNLOCK);
     expect(new Set(levels).size).toBe(levels.length);
-    expect(Math.max(...levels)).toBeLessThan(10);
+    expect(levels.filter(l => l < 10)).toHaveLength(4);
     expect(boosterUnlocked('undo', BOOSTER_UNLOCK.undo - 1)).toBe(false);
     expect(boosterUnlocked('undo', BOOSTER_UNLOCK.undo)).toBe(true);
   });

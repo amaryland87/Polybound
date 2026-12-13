@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { TargetIcon } from './AwardIcons';
 import Modal from './Modal';
 import { Level, WORLDS, goalText, levelModifiers, levelCostsLife, FREE_WORLDS } from '../utils/levels';
 import { LESSONS } from '../utils/lessons';
 import { BOOSTERS, BoosterInventory, boosterName, boosterUnlocked } from '../utils/boosters';
 import { levelHelp } from '../utils/levelHelp';
+import { MAX_PRE_LEVEL, PRE_LEVEL, PreLevelPick, preLevelCost } from '../utils/preLevel';
 import { LivesSnapshot, formatLifeTimer, formatUnlimited } from '../utils/lives';
 
 // World 1 is free to lose in; the first level after it says that's over
@@ -48,12 +49,17 @@ const LevelIntro: React.FC<{
   resume: boolean;
   boosters?: BoosterInventory;
   fails?: number; // losses in a row on this level
+  coins?: number;
   lives?: LivesSnapshot;
   onLives?: () => void;
-  onPlay: () => void;
+  onPlay: (picks?: PreLevelPick[]) => void;
   onClose: () => void;
-}> = ({ level, best, resume, boosters, fails = 0, lives, onLives, onPlay, onClose }) => {
+}> = ({ level, best, resume, boosters, fails = 0, coins, lives, onLives, onPlay, onClose }) => {
   const help = levelHelp(fails);
+  const [picks, setPicks] = useState<PreLevelPick[]>([]);
+  const cost = preLevelCost(picks);
+  const togglePick = (id: PreLevelPick) =>
+    setPicks(p => (p.includes(id) ? p.filter(x => x !== id) : p.length < MAX_PRE_LEVEL ? [...p, id] : p));
   const world = WORLDS[level.world];
   const r = level.rival;
 
@@ -98,7 +104,7 @@ const LevelIntro: React.FC<{
         </ol>
 
         <LivesNote index={0} />
-        <button onClick={onPlay} className="btn3d btn-green shine w-full py-3.5 rounded-2xl font-display text-3xl">
+        <button onClick={() => onPlay()} className="btn3d btn-green shine w-full py-3.5 rounded-2xl font-display text-3xl">
           {best > 0 ? 'REPLAY LESSONS' : 'PLAY!'}
         </button>
       </Modal>
@@ -183,6 +189,33 @@ const LevelIntro: React.FC<{
         </div>
       )}
 
+      {coins !== undefined && !resume && (
+        <div className="mb-3">
+          <div className="flex items-center justify-center gap-2 mb-1.5">
+            <span className="text-[11px] font-extrabold text-slate-200 uppercase tracking-wide">Before you start</span>
+            <span className="px-2 py-0.5 rounded-full bg-gradient-to-b from-[#fff071] to-[#ffbe0b] text-[#6e3b00] font-display text-[12px]">🪙 {coins - cost}</span>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {PRE_LEVEL.map(p => {
+              const on = picks.includes(p.id);
+              const afford = on || coins - cost >= p.price;
+              return (
+                <button key={p.id} onClick={() => togglePick(p.id)} disabled={!afford} aria-pressed={on}
+                  title={p.detail}
+                  className={`rounded-2xl px-1.5 py-2 text-center transition disabled:opacity-45 ${on
+                    ? 'bg-gradient-to-b from-[#8ff05a] to-[#2fbf3a] text-white shadow-[0_3px_0_#1a7f26] ring-2 ring-white'
+                    : 'bg-white/12 text-white shadow-[0_3px_0_rgba(0,0,0,0.25)]'}`}>
+                  <span aria-hidden className="block text-xl leading-none">{p.icon}</span>
+                  <span className="block font-display text-[12.5px] leading-tight mt-1">{p.name}</span>
+                  <span className="block text-[10.5px] font-extrabold leading-tight opacity-90">{p.detail}</span>
+                  <span className="block font-display text-[12px] mt-0.5">{on ? '✓ On' : `🪙 ${p.price}`}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <LivesNote index={level.index} lives={lives} />
 
       {lives && !resume && lives.count <= 0 && !lives.unlimited && levelCostsLife(level.index) ? (
@@ -195,8 +228,8 @@ const LevelIntro: React.FC<{
           </button>
         </div>
       ) : (
-        <button onClick={onPlay} className="btn3d btn-green shine w-full py-3.5 rounded-2xl font-display text-3xl">
-          {resume ? 'RESUME' : 'PLAY!'}
+        <button onClick={() => onPlay(resume ? [] : picks)} className="btn3d btn-green shine w-full py-3.5 rounded-2xl font-display text-3xl">
+          {resume ? 'RESUME' : cost ? `PLAY! · 🪙 ${cost}` : 'PLAY!'}
         </button>
       )}
     </Modal>

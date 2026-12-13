@@ -2,7 +2,7 @@ import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallba
 import { Player, Piece, Point, GameState, ROCK } from './types';
 import { PIECES_TEMPLATE, PLAYER_COLORS } from './constants';
 import {
-  rotatePiece, flipPiece, normalizeShape, isValidMove, applyMove, createInitialState, finishGame,
+  rotatePiece, flipPiece, normalizeShape, isValidMove, applyMove, advanceTurn, canPlayerMove, createInitialState, finishGame,
   getAnchors, hasPlaced, opponentOf, clampOrigin, originAround, pivotOf, ownedCells, isInCore, withScores,
   explainInvalid, moveGain, bridgedSquares, analyzeTurnMoves, enclosureThreats, placePiece,
   removablePieces, removePieceToContinue,
@@ -50,6 +50,11 @@ import { identifyRevenueCatUser, initRevenueCat } from './utils/revenuecat';
 import { DAILY_TRIES, dailyShareText, dailyStatus } from './utils/weekly';
 import { achievementTitle, achievementReward, totalStars as sumStars } from './utils/achievements';
 import { coinBalance, addCoins, spendCoins, continuePrice, levelWinCoins, MAX_CONTINUES, CONTINUE_SECONDS, DAILY_WIN_COINS } from './utils/coins';
+import {
+  applyCombo, applyShockwave, applySwap, blastArea, blastTargets, bestShockwave, boosterValue, canBlast,
+  isCombo, swapPick, swapValue, swingOf, COMBO_BOOSTERS,
+} from './utils/boosterPower';
+import { PreLevelPick, PRE_LEVEL, preLevelCost } from './utils/preLevel';
 import { clearLevelFails, giftPieces, levelFails, levelHelp, recordLevelFail } from './utils/levelHelp';
 import { canStillSucceed, closenessOf, pointsStillReachable, undoTarget, winningRemovals } from './utils/continues';
 import { getLevel, quickHand, makeQuickBoard, goalMet, goalStatusFor, levelStars, costsLifeOnFinish, levelCostsLife, FREE_WORLDS, LEVEL_COUNT, WORLDS } from './utils/levels';
@@ -173,6 +178,8 @@ const App: React.FC = () => {
   const [removeMode, setRemoveMode] = useState(false);
   // A life the continue offer took up front, given back if the player keeps playing
   const lifeHeldRef = useRef(false);
+  // Turns the rival skips (the Rival Naps pre-level pick)
+  const rivalSkipRef = useRef(0);
   // Quick Match against the AI: the rating after the game and the change it made
   const [ratingResult, setRatingResult] = useState<{ rating: number; delta: number } | null>(null);
   // A short pause after the last piece lands, so it can be seen before the results cover the board
@@ -191,6 +198,12 @@ const App: React.FC = () => {
   const openShop = (focus?: BoosterId | 'coins') => { setShopFocus(focus); setShowBoosterShop(true); };
   const [usedBoosters, setUsedBoosters] = useState<BoosterId[]>([]);
   const [hammerMode, setHammerMode] = useState(false);
+  // Shockwave aim: the top-left of the 2×2 the next tap fires at
+  const [blastAim, setBlastAim] = useState<Point | null>(null);
+  // Swap: the next tap on a tray piece trades it
+  const [swapMode, setSwapMode] = useState(false);
+  // Boosters used since your last move; two different ones make a combo
+  const [turnBoosters, setTurnBoosters] = useState<BoosterId[]>([]);
   const [pendingBooster, setPendingBooster] = useState<BoosterId | null>(null);
   const [pendingHint, setPendingHint] = useState(false);
   const [boosterReward, setBoosterReward] = useState<string | null>(null);
@@ -484,6 +497,9 @@ const App: React.FC = () => {
     setHoverCell(null);
     setPlacement(null);
     setHammerMode(false);
+    setBlastAim(null);
+    setSwapMode(false);
+    setTurnBoosters([]);
     setPendingBooster(null);
     setPendingHint(false);
     setIsAIThinking(false);
@@ -500,6 +516,7 @@ const App: React.FC = () => {
     setContinuesUsed([]);
     setRemoveMode(false);
     lifeHeldRef.current = false;
+    rivalSkipRef.current = 0;
     setFinale(false);
     finaleSoundRef.current = null;
     submittedTurnRef.current = null;
@@ -758,6 +775,19 @@ const App: React.FC = () => {
   // AI turn handling. The search runs in a worker; stale answers (after undo, rematch or leaving) are dropped.
   useEffect(() => {
     if (view !== 'game' || !isAITurn || mechanicIntro.length > 0) return;
+    if (rivalSkipRef.current > 0) {
+      const s0 = stateRef.current;
+      if (!canPlayerMove(1, s0.player1Pieces, s0.board, s0.placedHistory)) rivalSkipRef.current = 0;
+      else {
+        const t = window.setTimeout(() => {
+          rivalSkipRef.current -= 1;
+          setGameState(prev => (prev.turn === s0.turn && prev.currentPlayer === 2 && !prev.gameOver
+            ? { ...prev, currentPlayer: 1, turn: prev.turn + 1, skipped: null } : prev));
+          showToast(`💤 ${playerName(2)} naps through a turn. Go again!`);
+        }, AI_MIN_DELAY);
+        return () => clearTimeout(t);
+      }
+    }
     let cancelled = false;
     let timer = 0;
     const capturedId = gameIdRef.current;
@@ -1267,9 +1297,32 @@ const App: React.FC = () => {
     handleFreeUndo();
   }, [undoArmed, handleFreeUndo]);
 
-  // Saga-level boosters (Rock Breaker, Pocket 1×1, Bonus Bridge) — Saga campaign only, 1 of each per level
+  // Saga-level boosters — Saga campaign only, 1 of each per level
   const boostersAllowed = !inLesson && mode === 'Ladder' && !gameState.gameOver;
-  const hasRocks = useMemo(() => gameState.board.some(row => row.some(v => v === ROCK)), [gameState.board]);
+  const blastable = useMemo(() => canBlast(gameState), [gameState.board]);
+  const swappable = useMemo(() => swapValue(gameState) > 0, [gameState.player1Pieces, gameState.player2Pieces]);
+
+  const flashBooster = (cells: Point[], text: string, color: string) => {
+    if (!cells.length) return;
+    const k = ++effectKey.current;
+    setEffects(list => [...list, { key: k, kind: 'booster', text, color, cells }]);
+    window.setTimeout(() => setEffects(list => list.filter(e => e.key !== k)), 1600);
+  };
+
+  // A booster that makes or changes a move counts toward this turn's combo
+  const noteTurnBooster = (id: BoosterId) => {
+    const next = [...turnBoosters, id];
+    setTurnBoosters(next);
+    if (isCombo(next)) return ' · COMBO ×2 ready!';
+    const others = COMBO_BOOSTERS.filter(b => b !== id && boosterUnlocked(b, ladderRung) && boosters[b] > 0 && !usedBoosters.includes(b));
+    return others.length ? ' · 1 more = ×2 combo' : '';
+  };
+
+  const clearBoosterModes = () => {
+    setHammerMode(false);
+    setBlastAim(null);
+    setSwapMode(false);
+  };
 
   const useBooster = (id: BoosterId) => {
     if (!boostersAllowed || !humanCanAct) return;
@@ -1281,7 +1334,7 @@ const App: React.FC = () => {
       // An empty booster is one tap from buying another
       setPendingHint(false);
       setPendingBooster(null);
-      setHammerMode(false);
+      clearBoosterModes();
       openShop(id);
       return;
     }
@@ -1295,7 +1348,7 @@ const App: React.FC = () => {
       // Second tap confirms, like the other boosters
       if (pendingBooster !== 'undo') {
         sfx.tap();
-        setHammerMode(false);
+        clearBoosterModes();
         setPendingBooster('undo');
         showToast('Tap Undo again to take back your last move');
         return;
@@ -1307,7 +1360,8 @@ const App: React.FC = () => {
       setUndoStack(undoStack.slice(0, -1));
       setBoosters(nextInv);
       setUsedBoosters(u => [...u, 'undo']);
-      setHammerMode(false);
+      setTurnBoosters([]);
+      clearBoosterModes();
       // Keep clocks running as they are; undo shouldn't refund time
       setGameState(prev => ({ ...snapshot, timers: prev.timers }));
       sfx.undo();
@@ -1316,21 +1370,50 @@ const App: React.FC = () => {
     }
     if (id === 'hammer') {
       setPendingBooster(null);
-      if (!hasRocks) {
-        showToast('No rocks left on this board');
+      setSwapMode(false);
+      if (!blastable) {
+        showToast('Nothing on the board to blast');
         return;
       }
       sfx.booster();
       deselect();
-      setHammerMode(m => !m);
+      setBlastAim(null);
+      setHammerMode(m => {
+        if (!m) {
+          const best = bestShockwave(stateRef.current);
+          showToast(`Tap a spot to aim${best && best.value > 0 ? ` · best blast +${best.value}` : ''}`);
+        }
+        return !m;
+      });
       return;
     }
-    // Require a quick second tap to confirm spending Pocket / Bridge so curious mobile taps don't waste boosters
+    if (id === 'swap') {
+      setPendingBooster(null);
+      setHammerMode(false);
+      setBlastAim(null);
+      if (!swappable) {
+        showToast(`${playerName(2)} has no bigger piece to trade for`);
+        return;
+      }
+      sfx.booster();
+      deselect();
+      setSwapMode(m => {
+        if (!m) {
+          const got = swapPick(stateRef.current);
+          showToast(`Tap a piece to give away for their ${got?.shape.length ?? ''}-square piece`);
+        }
+        return !m;
+      });
+      return;
+    }
+    // Pocket / Bridge: the first tap says what it's worth, a second tap adds it
     if (pendingBooster !== id) {
       sfx.tap();
-      setHammerMode(false);
+      clearBoosterModes();
       setPendingBooster(id);
-      showToast(id === 'pocket' ? 'Tap +1×1 again to add Pocket 1×1' : 'Tap Bridge again to add Bonus Bridge');
+      const worth = boosterValue(id, stateRef.current);
+      const name = id === 'pocket' ? 'Wild Square' : 'Core Bridge';
+      showToast(`Tap again to add ${name}${worth && worth.value > 0 ? ` · ${worth.text} now` : ''}`);
       return;
     }
     setPendingBooster(null);
@@ -1338,7 +1421,7 @@ const App: React.FC = () => {
     if (!nextInv) return;
     setBoosters(nextInv);
     setUsedBoosters(u => [...u, id]);
-    setHammerMode(false);
+    clearBoosterModes();
     const bonus = id === 'pocket' ? makePocketPiece() : makeBridgePiece();
     setGameState(prev => withScores({
       ...prev,
@@ -1347,7 +1430,71 @@ const App: React.FC = () => {
     setSelectedPiece(bonus);
     setPlacement(null);
     sfx.unlock(0);
-    showToast(id === 'pocket' ? 'Pocket 1×1 added to your hand!' : 'Bonus Bridge added to your hand!');
+    const combo = noteTurnBooster(id);
+    showToast(`${id === 'pocket' ? 'Wild Square: any empty square' : 'Core Bridge: ends score ×2'}${combo}`);
+  };
+
+  // Shockwave: the first tap aims (and shows the swing), a second tap on the same spot fires
+  const handleSmashRock = (cell: Point) => {
+    if (!hammerMode || !boostersAllowed || !humanCanAct) return;
+    const s = stateRef.current;
+    const area = blastArea(cell, s.board.length);
+    const aim = area[0];
+    if (!blastAim || blastAim.x !== aim.x || blastAim.y !== aim.y) {
+      setBlastAim(aim);
+      sfx.tap();
+      if (!blastTargets(s, area).length) showToast('Nothing to blast there. Aim at rocks or rival squares');
+      return;
+    }
+    const next = applyShockwave(s, aim);
+    if (!next) {
+      sfx.invalid();
+      return;
+    }
+    const nextInv = spendBooster('hammer');
+    if (!nextInv) {
+      clearBoosterModes();
+      return;
+    }
+    const swing = swingOf(s, next);
+    setBoosters(nextInv);
+    setUsedBoosters(u => [...u, 'hammer']);
+    clearBoosterModes();
+    setUndoStack([]);
+    setGameState(next);
+    sfx.surround(2);
+    setShakeKey(k => k + 1);
+    flashBooster(blastTargets(s, area), swing > 0 ? `+${swing}` : '💥', '#ffb800');
+    const combo = noteTurnBooster('hammer');
+    showToast(`Shockwave!${swing > 0 ? ` +${swing} swing` : ''}${combo}`);
+  };
+
+  // Swap: trade the tapped tray piece for the rival's best unplayed piece
+  const handleSwapPick = (piece: Piece) => {
+    const s = stateRef.current;
+    const got = swapPick(s);
+    const next = applySwap(s, piece.id);
+    if (!next || !got) {
+      sfx.invalid();
+      showToast(/^(boost|gift|pre)-/.test(piece.id) ? 'Booster pieces can’t be traded. Pick one of your own' : `Pick a piece smaller than their ${got?.shape.length ?? ''}-square one`);
+      return;
+    }
+    const nextInv = spendBooster('swap');
+    if (!nextInv) {
+      clearBoosterModes();
+      return;
+    }
+    setBoosters(nextInv);
+    setUsedBoosters(u => [...u, 'swap']);
+    clearBoosterModes();
+    setUndoStack([]);
+    setGameState(next);
+    const incoming = next.player1Pieces[next.player1Pieces.length - 1];
+    setSelectedPiece({ ...incoming, shape: normalizeShape(incoming.shape) });
+    setPlacement(null);
+    sfx.unlock(0);
+    const combo = noteTurnBooster('swap');
+    showToast(`Swapped! +${got.shape.length - piece.shape.length} squares${combo}`);
   };
 
   // ---- Continue after a loss ----
@@ -1453,35 +1600,20 @@ const App: React.FC = () => {
     showToast('Piece removed. Your move!');
   };
 
-  const handleSmashRock = useCallback((cell: Point) => {
-    if (!hammerMode || !boostersAllowed || !humanCanAct) return;
-    if (stateRef.current.board[cell.y]?.[cell.x] !== ROCK) return;
-    const nextInv = spendBooster('hammer');
-    if (!nextInv) {
-      setHammerMode(false);
-      return;
-    }
-    setBoosters(nextInv);
-    setUsedBoosters(u => [...u, 'hammer']);
-    setHammerMode(false);
-    setUndoStack([]);
-    setGameState(prev => {
-      const nextBoard = prev.board.map(row => [...row]);
-      nextBoard[cell.y][cell.x] = null;
-      return withScores({ ...prev, board: nextBoard });
-    });
-    sfx.surround(1);
-    setShakeKey(k => k + 1);
-    const k = ++effectKey.current;
-    setEffects(list => [...list, { key: k, kind: 'enclose', text: '💥', color: '#ffd23f', cells: [cell] }]);
-    window.setTimeout(() => setEffects(list => list.filter(e => e.key !== k)), 1400);
-    showToast('Rock smashed!');
-  }, [hammerMode, boostersAllowed, humanCanAct, showToast]);
 
   // Tapping a tray piece picks it up (including pre-selecting during AI turn); tapping it again rotates it
+  const swapModeRef = useRef(false);
+  swapModeRef.current = swapMode;
+  const swapPickRef = useRef<(p: Piece) => void>(() => {});
+  swapPickRef.current = handleSwapPick;
   const handleSelect = useCallback((piece: Piece) => {
     if ((!humanCanAct && !isAITurn) || performance.now() < suppressTrayClickUntil.current) return;
+    if (swapModeRef.current) {
+      if (humanCanAct) swapPickRef.current(piece);
+      return;
+    }
     setHammerMode(false);
+    setBlastAim(null);
     setPendingBooster(null);
     setPendingHint(false);
     setSelectedPiece(prev => {
@@ -1498,7 +1630,7 @@ const App: React.FC = () => {
 
   // Drag a piece out of the tray and drop it on the board without 60–120Hz React state churn
   const handleTrayPointerDown = useCallback((piece: Piece, e: React.PointerEvent) => {
-    if ((!humanCanAct && !isAITurn) || e.button !== 0) return;
+    if ((!humanCanAct && !isAITurn) || e.button !== 0 || swapModeRef.current) return;
     const { pointerId, clientX: startX, clientY: startY } = e;
     const touch = e.pointerType !== 'mouse';
     const lift = touch ? TOUCH_LIFT : 0;
@@ -1589,10 +1721,27 @@ const App: React.FC = () => {
       } else {
         setUndoStack(stack => [...stack, stateRef.current]);
       }
-      setGameState(prev => (prev.turn === expectedTurn ? applyMove(prev, selectedPiece, previewOrigin) : prev));
+      // Two boosters this turn: the move scores double
+      const combo = !isOnline && isCombo(turnBoosters);
+      if (combo) {
+        const before = stateRef.current;
+        const placed = placePiece(before, selectedPiece, previewOrigin);
+        const { state: boosted, bonus } = applyCombo(before, placed);
+        setGameState(prev => (prev.turn === expectedTurn ? advanceTurn(boosted) : prev));
+        if (bonus > 0) {
+          const cells = ownedCells(placed.lastPlacement!, placed.board);
+          window.setTimeout(() => flashBooster(cells, `COMBO ×2 +${bonus}`, '#ff4fd8'), 250);
+          sfx.unlock(0);
+          showToast(`COMBO ×2! +${bonus} bonus`);
+        }
+      } else {
+        setGameState(prev => (prev.turn === expectedTurn ? applyMove(prev, selectedPiece, previewOrigin) : prev));
+      }
     }
+    setTurnBoosters([]);
     deselect();
-  }, [selectedPiece, placement, previewOrigin, humanCanAct, currentMoveIsValid, deselect, inLesson, isOnline]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedPiece, placement, previewOrigin, humanCanAct, currentMoveIsValid, deselect, inLesson, isOnline, turnBoosters]);
 
   const nudge = useCallback((dx: number, dy: number) => {
     if (!selectedPiece || !humanCanAct) return;
@@ -1633,7 +1782,7 @@ const App: React.FC = () => {
       if (key === 'r') handleRotate();
       else if (key === 'f') handleFlip();
       else if (key === 'escape') {
-        if (hammerMode) setHammerMode(false);
+        if (hammerMode || swapMode) clearBoosterModes();
         else if (pendingBooster) setPendingBooster(null);
         else if (pendingHint) setPendingHint(false);
         else if (placement) setPlacement(null);
@@ -1649,11 +1798,11 @@ const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [view, showRules, showPause, handleRotate, handleFlip, placement, selectedPiece, deselect, confirmPlacement, nudge, toggleHints, hammerMode, pendingBooster, pendingHint]);
+  }, [view, showRules, showPause, handleRotate, handleFlip, placement, selectedPiece, deselect, confirmPlacement, nudge, toggleHints, hammerMode, swapMode, pendingBooster, pendingHint]);
 
   // ---- Starting and leaving games ----
 
-  const startGame = (gameMode: Mode, timeLimit: number | null, opts: { rung?: number; day?: string; first?: Player | null } = {}) => {
+  const startGame = (gameMode: Mode, timeLimit: number | null, opts: { rung?: number; day?: string; first?: Player | null; picks?: PreLevelPick[] } = {}) => {
     // Abandoning an in-progress Saga level (after making at least one move) to start another game
     // counts as a forfeit so pausing to the menu cannot be used to dodge losing a life.
     const existing = saved ?? loadGame();
@@ -1674,6 +1823,15 @@ const App: React.FC = () => {
         setShowLives(true);
         return;
       }
+    }
+    // Pre-level picks are paid for once the level is sure to start
+    let picks: PreLevelPick[] = gameMode === 'Ladder' ? opts.picks ?? [] : [];
+    if (picks.length) {
+      const left = spendCoins(preLevelCost(picks));
+      if (left === null) {
+        showToast('Not enough coins for those picks');
+        picks = [];
+      } else setCoins(left);
     }
     gameIdRef.current += 1;
     const capturedId = gameIdRef.current;
@@ -1700,7 +1858,9 @@ const App: React.FC = () => {
     resetUi();
     if (gameMode === 'Ladder') {
       const l = getLevel(opts.rung ?? 0);
-      const opener: Player = l.rivalFirst ? 2 : 1;
+      // Rival Naps: a rival that would open loses that move; otherwise it skips its first turn
+      const naps = picks.includes('skip');
+      const opener: Player = l.rivalFirst && !naps ? 2 : 1;
       // Show a one-time explanation modal before Turn 1 whenever a Saga level introduces a new board element
       const present: MechanicId[] = [];
       if (l.rocks.length) present.push('rock');
@@ -1721,10 +1881,10 @@ const App: React.FC = () => {
       // Losing here again and again brings free extra pieces for the next try
       const help = levelHelp(levelFails(l.index));
       const gifts = giftPieces(help.gifts);
-      if (gifts.length) window.setTimeout(() => showToast(`🎁 Tough level! Free ${help.gifts.map(g => g === 'pocket' ? 'Pocket 1×1' : 'Bonus Bridge').join(' & ')} this try`), 600);
+      if (gifts.length) window.setTimeout(() => showToast(`🎁 Tough level! Free ${help.gifts.map(g => g === 'pocket' ? 'Wild Square' : 'Core Bridge').join(' & ')} this try`), 600);
       const initial = createInitialState(l.timeLimit, opener, l.rocks, {
         size: l.size,
-        pieces: [...l.hand, ...gifts],
+        pieces: [...l.hand, ...gifts, ...(picks.includes('bridge') ? [makeBridgePiece('pre-CB')] : [])],
         pieces2: l.rivalHand,
         voids: l.voids,
         water: l.water,
@@ -1732,7 +1892,13 @@ const App: React.FC = () => {
         gems: l.gems,
       });
       loadState({ ...initial, currentPlayer: opener, lastPlacement: null });
-      if (l.headStart > 0) {
+      if (naps && !l.rivalFirst) rivalSkipRef.current = 1;
+      if (picks.length) {
+        const names = picks.map(id => PRE_LEVEL.find(p => p.id === id)!.name).join(', ');
+        window.setTimeout(() => showToast(`✨ ${names} on!`), 500);
+      }
+      const headStartPick = picks.includes('headStart');
+      if (l.headStart > 0 || headStartPick) {
         // Compute head-start placements off the main thread in the AI worker
         setHeadStartBusy(true);
         (async () => {
@@ -1745,6 +1911,15 @@ const App: React.FC = () => {
             if (gameIdRef.current !== capturedId) return;
             if (!m) break;
             s = placePiece({ ...s, currentPlayer: 2 }, m.piece, m.origin);
+          }
+          // Head Start: the strongest AI puts your best opening piece down for you
+          if (headStartPick) {
+            const m = await requestAIMove({
+              player: 1, pieces: s.player1Pieces.filter(p => !/^(boost|gift|pre)-/.test(p.id)), opponentPieces: s.player2Pieces,
+              board: s.board, history: s.placedHistory, profile: AI_PROFILES.Hard,
+            });
+            if (gameIdRef.current !== capturedId) return;
+            if (m) s = placePiece({ ...s, currentPlayer: 1 }, m.piece, m.origin);
           }
           if (gameIdRef.current !== capturedId) return;
           loadState({ ...s, currentPlayer: opener, lastPlacement: null });
@@ -2016,14 +2191,15 @@ const App: React.FC = () => {
             resume={introLevel !== 0 && saved?.mode === 'Ladder' && saved.ladder === introLevel}
             boosters={boosters}
             fails={levelFails(introLevel)}
+            coins={coins}
             lives={lives}
             onLives={() => { setIntroLevel(null); setShowLives(true); }}
-            onPlay={() => {
+            onPlay={(picks: PreLevelPick[] = []) => {
               const rung = introLevel;
               setIntroLevel(null);
               if (rung === 0) startLesson(0, 'tutorial');
               else if (saved?.mode === 'Ladder' && saved.ladder === rung) resumeGame();
-              else startGame('Ladder', null, { rung });
+              else startGame('Ladder', null, { rung, picks });
             }}
             onClose={() => setIntroLevel(null)} />
         )}
@@ -2260,20 +2436,33 @@ const App: React.FC = () => {
             onStage={setPlacement}
             onRotate={handleRotate}
             smashMode={hammerMode}
+            blastAim={hammerMode && blastAim ? blastArea(blastAim, gameState.board.length) : null}
             onSmashRock={handleSmashRock}
             removable={removeMode ? helpfulRemovals : null}
             onRemovePiece={handleRemovePiece}
             gems={gameState.gems}
           />
 
-          {hammerMode && (
-            <div role="status" className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3.5 py-1.5 rounded-full font-display text-[13px] whitespace-nowrap text-[#5a2b00] bg-gradient-to-b from-[#ffe27a] to-[#ffb800] shadow-[0_3px_0_#a86a00,0_8px_18px_rgba(20,8,70,0.35)] border-2 border-white pop-in">
-              <span>🔨 Tap any rock to smash it</span>
-              <button onClick={() => setHammerMode(false)} className="px-3 py-1.5 rounded-full bg-white/90 text-[#3b2fae] text-[12px] leading-none hover:bg-white">
-                Cancel
-              </button>
-            </div>
-          )}
+          {(hammerMode || swapMode) && (() => {
+            // What the aimed blast would swing, shown before it's fired
+            const aimHits = hammerMode && blastAim ? blastTargets(gameState, blastArea(blastAim, gameState.board.length)).length : 0;
+            const aimSwing = hammerMode && blastAim ? (() => {
+              const after = applyShockwave(gameState, blastAim);
+              return after ? swingOf(gameState, after) : 0;
+            })() : null;
+            return (
+              <div role="status" className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3.5 py-1.5 rounded-full font-display text-[13px] whitespace-nowrap text-[#5a2b00] bg-gradient-to-b from-[#ffe27a] to-[#ffb800] shadow-[0_3px_0_#a86a00,0_8px_18px_rgba(20,8,70,0.35)] border-2 border-white pop-in">
+                <span>{swapMode
+                  ? '⇄ Tap a piece in your hand to trade'
+                  : aimSwing === null ? '💥 Tap a spot to aim the Shockwave'
+                    : aimSwing > 0 ? `💥 +${aimSwing} swing · tap again to fire`
+                      : aimHits ? `💥 Clears ${aimHits} ${aimHits === 1 ? 'rock' : 'rocks'} · tap again to fire` : '💥 Nothing to blast there'}</span>
+                <button onClick={clearBoosterModes} className="px-3 py-1.5 rounded-full bg-white/90 text-[#3b2fae] text-[12px] leading-none hover:bg-white">
+                  Cancel
+                </button>
+              </div>
+            );
+          })()}
 
           {removeMode && (
             <div role="status" className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3.5 py-1.5 rounded-full font-display text-[13px] whitespace-nowrap text-[#5a2b00] bg-gradient-to-b from-[#ffe27a] to-[#ffb800] shadow-[0_3px_0_#a86a00,0_8px_18px_rgba(20,8,70,0.35)] border-2 border-white pop-in">
@@ -2284,7 +2473,7 @@ const App: React.FC = () => {
             </div>
           )}
 
-          {movesLeft !== null && movesLeft > 0 && movesLeft <= 3 && !toast && !hammerMode && (
+          {movesLeft !== null && movesLeft > 0 && movesLeft <= 3 && !toast && !hammerMode && !swapMode && (
             <div role="status" className="absolute top-3 left-1/2 -translate-x-1/2 z-30 px-3 py-1 rounded-full font-display text-[13px] whitespace-nowrap text-[#4a2a00] bg-gradient-to-b from-[#ffe27a] to-[#ffb800] shadow-[0_3px_0_#a86a00] fade-in">
               ⚠ Only {movesLeft} {movesLeft === 1 ? 'move' : 'moves'} left
             </div>
@@ -2339,15 +2528,15 @@ const App: React.FC = () => {
               {BOOSTERS.filter(b => boosterUnlocked(b.id, ladderRung)).map(b => {
                 const used = usedBoosters.includes(b.id);
                 const count = boosters[b.id];
-                const active = (b.id === 'hammer' && hammerMode) || pendingBooster === b.id;
-                const unavailable = (b.id === 'hammer' && !hasRocks) || (b.id === 'undo' && undoStack.length === 0);
+                const active = (b.id === 'hammer' && hammerMode) || (b.id === 'swap' && swapMode) || pendingBooster === b.id;
+                const unavailable = (b.id === 'hammer' && !blastable) || (b.id === 'undo' && undoStack.length === 0) || (b.id === 'swap' && !swappable);
                 // An empty booster stays tappable and opens the shop on it
                 const empty = count <= 0 && !used;
                 const off = !humanCanAct || used || (unavailable && !empty);
                 return (
                   <MiniBtn key={b.id} gradient={b.colors} onClick={() => useBooster(b.id)} disabled={off && !active} pressed={active}
                     image={b.image}
-                    label={b.id === 'hammer' && hammerMode ? 'Cancel' : pendingBooster === b.id ? 'Confirm' : b.short}
+                    label={(b.id === 'hammer' && hammerMode) || (b.id === 'swap' && swapMode) ? 'Cancel' : pendingBooster === b.id ? 'Confirm' : b.short}
                     showLabel={active} title={`${b.name}: ${b.detail}`}
                     ariaLabel={`${b.name}, ${used ? 'used on this level' : empty ? 'none left, tap to get more' : `${count} left`}`}
                     badge={used ? '✓' : empty ? '+' : count} badgeDone={used} />
@@ -2570,14 +2759,15 @@ const App: React.FC = () => {
           resume={introLevel !== 0 && saved?.mode === 'Ladder' && saved.ladder === introLevel}
           boosters={boosters}
           fails={levelFails(introLevel)}
+          coins={coins}
           lives={lives}
           onLives={() => { setIntroLevel(null); setShowLives(true); }}
-          onPlay={() => {
+          onPlay={(picks: PreLevelPick[] = []) => {
             const rung = introLevel;
             setIntroLevel(null);
             if (rung === 0) startLesson(0, 'tutorial');
             else if (saved?.mode === 'Ladder' && saved.ladder === rung) resumeGame();
-            else startGame('Ladder', null, { rung });
+            else startGame('Ladder', null, { rung, picks });
           }}
           onClose={() => setIntroLevel(null)} />
       )}

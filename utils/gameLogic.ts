@@ -165,6 +165,11 @@ export function isValidMove(
   isFirstMove: boolean,
   bridged: Set<string> = new Set()
 ): boolean {
+  // A Wild Square goes on any empty square
+  if (shape.length === 1 && shape[0].wild) {
+    const x = shape[0].x + origin.x, y = shape[0].y + origin.y;
+    return inBounds(x, y, board.length) && board[y][x] === null;
+  }
   let touchesCorner = false;
   let touchesStartingEdge = false;
   const home = startRow(player, board.length);
@@ -490,7 +495,15 @@ export function calculateScores(
     if (owner === 1 || owner === 2) result[owner].bonus = (result[owner].bonus ?? 0) + 2;
   }
 
-  for (const piece of history) result[piece.playerId].placed += piece.shape.length;
+  for (const piece of history) {
+    result[piece.playerId].placed += piece.shape.length;
+    // Core Bridge ends score double anywhere (inside the Core they already do)
+    for (const c of piece.shape) {
+      if (!c.double || c.hopped) continue;
+      const x = c.x + piece.origin.x, y = c.y + piece.origin.y;
+      if (board[y]?.[x] === piece.playerId && !isInCore(x, y, board.length)) result[piece.playerId].double = (result[piece.playerId].double ?? 0) + 1;
+    }
+  }
 
   for (const id of surrounded) {
     const piece = history.find(ph => ph.instanceId === id);
@@ -499,7 +512,7 @@ export function calculateScores(
 
   for (const p of [1, 2] as Player[]) {
     const b = result[p];
-    b.total = b.placed + b.core + b.surround + (b.bonus ?? 0) + b.allPlaced;
+    b.total = b.placed + b.core + b.surround + (b.bonus ?? 0) + (b.double ?? 0) + b.allPlaced;
   }
   return result;
 }
@@ -607,7 +620,7 @@ export function finishGame(state: GameState, reason: EndReason, loser?: Player):
 }
 
 // Hands the turn to the next player able to move; ends the game when neither can.
-function advanceTurn(state: GameState): GameState {
+export function advanceTurn(state: GameState): GameState {
   const next = opponentOf(state.currentPlayer);
   const canMove = (p: Player) => canPlayerMove(p, piecesOf(state, p), state.board, state.placedHistory);
   if (canMove(next)) return { ...state, currentPlayer: next, turn: state.turn + 1, skipped: null };
@@ -671,6 +684,7 @@ export interface MoveGain {
   total: number;
   core: number;
   bonus: number; // points from covering bonus gem tiles (+2 each)
+  double: number; // Core Bridge ends scoring double outside the Core
   enclose: number;
   gift: number; // points the opponent gains straight away (none under the current rules)
   sealed: number; // the mover's own pieces this move closes in, which score for nobody
@@ -685,6 +699,7 @@ export function moveGain(state: GameState, piece: Piece, origin: Point): MoveGai
     total: now[p].total - before[p].total,
     core: now[p].core - before[p].core,
     bonus: (now[p].bonus ?? 0) - (before[p].bonus ?? 0),
+    double: (now[p].double ?? 0) - (before[p].double ?? 0),
     enclose: now[p].surround - before[p].surround,
     gift: now[o].total - before[o].total,
     sealed: after.sealed.length - (state.sealed ?? []).length,
@@ -706,7 +721,8 @@ export function explainInvalid(
   const cells = shape.map(c => ({ x: c.x + origin.x, y: c.y + origin.y, bridge: c.bridge }));
   if (cells.some(c => !inBounds(c.x, c.y, board.length) || board[c.y][c.x] === VOID)) return { kind: 'offboard' };
   const taken = cells.filter(c => (c.bridge ? board[c.y][c.x] === ROCK : board[c.y][c.x] !== null));
-  if (taken.length) {
+  if (taken.length || (shape.length === 1 && shape[0].wild)) {
+    if (!taken.length) return null;
     return {
       kind: 'occupied',
       cells: taken,

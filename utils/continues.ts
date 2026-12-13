@@ -29,7 +29,8 @@ export function pointsStillReachable(state: GameState, player: Player = 1): Reac
   const enclosable = squares === 0 ? 0 : state.placedHistory.filter(p =>
     p.playerId === rival && !settled.has(p.instanceId) && ownedCells(p, state.board).length > 0 &&
     openSides(p, state.board).open.size <= squares + 3).length;
-  const total = squares + core + 2 * Math.min(openGems, squares) + (pieces.length ? 3 : 0) + 2 * enclosable;
+  const doubles = pieces.reduce((sum, p) => sum + p.shape.filter(c => c.double).length, 0);
+  const total = squares + doubles + core + 2 * Math.min(openGems, squares) + (pieces.length ? 3 : 0) + 2 * enclosable;
   return { squares, core, enclosable, total };
 }
 

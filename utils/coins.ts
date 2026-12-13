@@ -18,7 +18,7 @@ export const continuePrice = (taken: number): number | null =>
 export const CONTINUE_SECONDS = 30;
 
 // One booster bought on its own
-export const BOOSTER_PRICES: Record<BoosterId, number> = { undo: 60, hammer: 60, pocket: 40, bridge: 80 };
+export const BOOSTER_PRICES: Record<BoosterId, number> = { undo: 60, hammer: 80, pocket: 60, bridge: 80, swap: 80 };
 
 // A full refill of lives
 export const LIFE_REFILL_COINS = 150;

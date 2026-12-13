@@ -11,7 +11,7 @@ import { sfx } from '../utils/sound';
 // A short-lived highlight with an optional floating label, e.g. "+2" over an enclosed piece
 export interface BoardEffect {
   key: number;
-  kind: 'core' | 'enclose' | 'gain';
+  kind: 'core' | 'enclose' | 'gain' | 'booster';
   cells: Point[];
   text: string;
   color: string;
@@ -46,7 +46,8 @@ interface BoardProps {
   onHover: (cell: Point | null) => void;
   onStage: (pivot: Point) => void;
   onRotate: () => void;
-  smashMode?: boolean;
+  smashMode?: boolean;           // Shockwave aiming: taps anywhere go to onSmashRock
+  blastAim?: Point[] | null;     // the 2×2 the next tap fires at
   onSmashRock?: (cell: Point) => void;
   removable?: PlacedPiece[] | null; // continue after a loss: pieces that can be tapped to take them off
   onRemovePiece?: (instanceId: string) => void;
@@ -542,6 +543,7 @@ const Board: React.FC<BoardProps> = ({
   onStage,
   onRotate,
   smashMode,
+  blastAim,
   onSmashRock,
   removable,
   onRemovePiece,
@@ -575,6 +577,24 @@ const Board: React.FC<BoardProps> = ({
       { transform: 'translate(-3px, -1px)' }, { transform: 'translate(2px, 1px)' }, { transform: 'translate(0, 0)' },
     ], { duration: 380, easing: 'ease-out' });
   }, [shakeKey]);
+
+  // A booster lands with a punch: the board zooms toward where it hit, then settles
+  const lastBoosterKeyRef = useRef(0);
+  useEffect(() => {
+    const fx = effects.filter(e => e.kind === 'booster' && e.key > lastBoosterKeyRef.current);
+    if (!fx.length) return;
+    const e = fx[fx.length - 1];
+    lastBoosterKeyRef.current = e.key;
+    if (prefersReducedMotion()) return;
+    const cx = (e.cells.reduce((a, p) => a + p.x, 0) / e.cells.length + 0.5) / n * 100;
+    const cy = (e.cells.reduce((a, p) => a + p.y, 0) / e.cells.length + 0.5) / n * 100;
+    frameRef.current?.animate?.([
+      { transform: 'scale(1)', transformOrigin: `${cx}% ${cy}%` },
+      { transform: 'scale(1.09)', transformOrigin: `${cx}% ${cy}%`, offset: 0.28 },
+      { transform: 'scale(0.985)', transformOrigin: `${cx}% ${cy}%`, offset: 0.62 },
+      { transform: 'scale(1)', transformOrigin: `${cx}% ${cy}%` },
+    ], { duration: 620, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' });
+  }, [effects, n]);
 
   // Tactile micro-settle when any new piece locks onto the board
   const lastPlacedIdRef = useRef<string | null>(lastPlacement?.instanceId ?? null);
@@ -751,6 +771,7 @@ const Board: React.FC<BoardProps> = ({
     const parts: string[] = [];
     if (gain.core) parts.push(`Core +${gain.core}`);
     if (gain.bonus) parts.push(`Gem +${gain.bonus}`);
+    if (gain.double) parts.push(`Double +${gain.double}`);
     if (gain.enclose) parts.push(`Enclose +${gain.enclose}`);
     const main = `+${gain.total}`;
     const sub = parts.join(' · ');
@@ -784,7 +805,7 @@ const Board: React.FC<BoardProps> = ({
   // Suppress floating effect labels while the move preview gainPill is already showing.
   const activeFloatingKey = useMemo(() => {
     if (gainPill) return null;
-    const priority = { enclose: 3, core: 2, gain: 1 } as const;
+    const priority = { booster: 4, enclose: 3, core: 2, gain: 1 } as const;
     let best: BoardEffect | null = null;
     for (const e of effects) {
       if (!e.text) continue;
@@ -866,23 +887,7 @@ const Board: React.FC<BoardProps> = ({
         {rocks.map(r => (
           <g key={`r-${r.x}-${r.y}`}>
             <Rock x={r.x} y={r.y} />
-            {smashMode && onSmashRock && (
-              <rect
-                x={r.x * C + 1}
-                y={r.y * C + 1}
-                width={C - 2}
-                height={C - 2}
-                rx={R + 1}
-                fill="rgba(255, 190, 11, 0.25)"
-                stroke="#ffd23f"
-                strokeWidth={3.5}
-                className="core-pulse cursor-pointer"
-                onPointerDown={e => {
-                  e.stopPropagation();
-                  onSmashRock(r);
-                }}
-              />
-            )}
+
           </g>
         ))}
 
@@ -1140,6 +1145,30 @@ const Board: React.FC<BoardProps> = ({
           );
         })()}
 
+        {/* Shockwave aiming: targets glow, the aimed 2×2 is outlined, and any tap aims or fires */}
+        {smashMode && onSmashRock && (
+          <g>
+            {board.flatMap((row, y) => row.map((v, x) => (v === ROCK || (v !== null && v !== currentPlayer && v > 0)
+              ? <rect key={`t-${x}-${y}`} x={x * C + 3} y={y * C + 3} width={C - 6} height={C - 6} rx={R}
+                  fill="rgba(255, 190, 11, 0.18)" stroke="#ffd23f" strokeWidth={2} className="core-pulse" pointerEvents="none" />
+              : null)))}
+            {blastAim && blastAim.length > 0 && (() => {
+              const x0 = Math.min(...blastAim.map(p => p.x)), y0 = Math.min(...blastAim.map(p => p.y));
+              const w = Math.max(...blastAim.map(p => p.x)) - x0 + 1, h = Math.max(...blastAim.map(p => p.y)) - y0 + 1;
+              return (
+                <rect x={x0 * C - 2} y={y0 * C - 2} width={w * C + 4} height={h * C + 4} rx={R + 4}
+                  fill="rgba(255, 120, 20, 0.28)" stroke="#ff7416" strokeWidth={5} strokeDasharray="10 6" pointerEvents="none" />
+              );
+            })()}
+            <rect x={0} y={0} width={SIZE} height={SIZE} fill="transparent" className="cursor-crosshair"
+              onPointerDown={e => {
+                e.stopPropagation();
+                const cell = cellFromPoint(svgRef.current, e.clientX, e.clientY);
+                if (cell) onSmashRock(cell);
+              }} />
+          </g>
+        )}
+
         {/* Score effects */}
         {effects.map(effect => {
           const cx = effect.cells.reduce((acc, p) => acc + p.x, 0) / effect.cells.length;
@@ -1148,12 +1177,27 @@ const Board: React.FC<BoardProps> = ({
           const px = cx * C + C / 2, py = cy * C + C / 2;
           return (
             <g key={effect.key} pointerEvents="none">
-              {effect.kind !== 'gain' && effect.cells.map(({ x, y }) => (
+              {(effect.kind === 'enclose' || effect.kind === 'core') && effect.cells.map(({ x, y }) => (
                 <rect key={`${x}-${y}`} className={effect.kind === 'enclose' ? 'enclose-flash' : 'core-flash'}
                   x={x * C + 1} y={y * C + 1} width={C - 2} height={C - 2} rx={R + 1}
                   fill={effect.kind === 'enclose' ? 'white' : '#fbbf24'} fillOpacity={0.25}
                   stroke={effect.color} strokeWidth={3} />
               ))}
+              {effect.kind === 'booster' && (
+                <>
+                  {effect.cells.map(({ x, y }) => (
+                    <rect key={`b-${x}-${y}`} className="enclose-flash" x={x * C + 1} y={y * C + 1} width={C - 2} height={C - 2} rx={R + 1}
+                      fill={effect.color} fillOpacity={0.45} stroke="white" strokeWidth={3} />
+                  ))}
+                  <circle className="shockwave" cx={px} cy={py} r={64} fill="none" stroke={effect.color} strokeWidth={6} />
+                  <circle className="shockwave" cx={px} cy={py} r={96} fill="none" stroke="white" strokeWidth={3} style={{ animationDelay: '90ms' }} />
+                  {PARTICLES.map((pt, i) => (
+                    <rect key={i} className="particle" x={px - pt.size / 2} y={py - pt.size / 2} width={pt.size * 1.3} height={pt.size * 1.3} rx={1.5}
+                      fill={i % 2 === 0 ? 'white' : effect.color}
+                      style={{ ['--dx' as string]: `${pt.dx * 1.7}px`, ['--dy' as string]: `${pt.dy * 1.7}px` }} />
+                  ))}
+                </>
+              )}
               {(effect.kind === 'enclose' || effect.kind === 'core') && (
                 <>
                   <circle className="shockwave" cx={px} cy={py} r={effect.kind === 'core' ? 46 : effect.big ? 70 : 50}
@@ -1167,7 +1211,7 @@ const Board: React.FC<BoardProps> = ({
               )}
               {effect.text && effect.key === activeFloatingKey && (
                 <text className="float-up" x={px} y={Math.max(top * C - 4, 22)} textAnchor="middle"
-                  fontFamily="'Lilita One', sans-serif" fontSize={effect.kind === 'enclose' ? (effect.big ? 32 : 26) : 22}
+                  fontFamily="'Lilita One', sans-serif" fontSize={effect.kind === 'booster' ? 34 : effect.kind === 'enclose' ? (effect.big ? 32 : 26) : 22}
                   fill={effect.color} stroke="#1b1250" strokeWidth={5} paintOrder="stroke" strokeLinejoin="round">
                   {effect.text}
                 </text>

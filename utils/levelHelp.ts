@@ -1,5 +1,5 @@
 // Help for a level that keeps beating you. Each loss in a row on the same level counts; from the second,
-// the next try starts with a free extra piece, and the rival quietly plays a little looser. A win resets it.
+// the next try starts with a free Core Bridge (and later a Wild Square), and the rival quietly plays a little looser. A win resets it.
 import { BoosterId, makeBridgePiece, makePocketPiece } from './boosters';
 import { kvGet, kvSet } from './kv';
 import { Piece } from '../types';
@@ -52,5 +52,5 @@ export function levelHelp(fails: number): LevelHelp {
 
 // The pieces a gift adds, with their own ids so they never clash with a booster played in the same level
 export function giftPieces(gifts: BoosterId[]): Piece[] {
-  return gifts.map(g => (g === 'pocket' ? { ...makePocketPiece(), id: 'gift-1' } : { ...makeBridgePiece(), id: 'gift-B' }));
+  return gifts.map(g => (g === 'pocket' ? makePocketPiece('gift-W') : makeBridgePiece('gift-CB')));
 }

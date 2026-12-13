@@ -204,12 +204,14 @@ const Summary: React.FC<SummaryProps> = props => {
                     ['Squares placed', 'placed'],
                     ['Core bonus', 'core'],
                     ['Enclosures', 'surround'],
+                    ['Gems', 'bonus'],
+                    ['Double squares', 'double'],
                     ['All placed', 'allPlaced'],
-                  ] as const).map(([label, k]) => (
+                  ] as const).filter(([, k]) => k !== 'bonus' && k !== 'double' || (state.breakdown[1][k] ?? 0) + (state.breakdown[2][k] ?? 0) > 0).map(([label, k]) => (
                     <tr key={k} className="border-t border-white/5 first:border-t-0">
                       <td className="text-left py-1 pl-3 pr-2 text-slate-200">{label}</td>
-                      <td className="py-1 px-2 text-center w-12">{state.breakdown[1][k]}</td>
-                      <td className="py-1 px-2 text-center w-12">{state.breakdown[2][k]}</td>
+                      <td className="py-1 px-2 text-center w-12">{state.breakdown[1][k] ?? 0}</td>
+                      <td className="py-1 px-2 text-center w-12">{state.breakdown[2][k] ?? 0}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -1,7 +1,7 @@
 import React from 'react';
 import Modal from './Modal';
 
-export type BoosterIntroId = 'booster-undo' | 'booster-hammer' | 'booster-pocket' | 'booster-bridge';
+export type BoosterIntroId = 'booster-undo' | 'booster-hammer' | 'booster-pocket' | 'booster-bridge' | 'booster-swap';
 export type MechanicId = 'rock' | 'gem' | 'shape' | 'water' | 'ice' | BoosterIntroId;
 export const isBoosterIntro = (id: MechanicId): id is BoosterIntroId => id.startsWith('booster-');
 
@@ -27,30 +27,37 @@ const MECHANICS: Record<MechanicId, MechanicInfo> = {
   },
   'booster-hammer': {
     id: 'booster-hammer',
-    title: 'Booster: Rock Breaker',
-    summary: 'Smashes a rock to open a path, once per level.',
-    tip: 'Here’s one on us! Tap the hammer, then tap the rock in your way.',
+    title: 'Booster: Shockwave',
+    summary: 'Clears a 2×2 area of rocks and rival squares. Every rival square it clears moves its point to you.',
+    tip: 'Here’s one on us! Tap Blast, tap a spot to aim (it shows the swing), then tap again to fire.',
     icon: boosterIcon('./boosters/hammer.png'),
   },
   'booster-pocket': {
     id: 'booster-pocket',
-    title: 'Booster: Pocket 1×1',
-    summary: 'Adds a single square to your hand, perfect for plugging the last gap around a piece.',
-    tip: 'Here’s one on us! Tap +1×1 twice and it drops into your hand.',
+    title: 'Booster: Wild Square',
+    summary: 'A single square you can put on ANY empty square: no corner touch, no side rules.',
+    tip: 'Here’s one on us! Use it to plug the last gap around a rival piece for +2.',
     icon: boosterIcon('./boosters/pocket.png'),
   },
   'booster-bridge': {
     id: 'booster-bridge',
-    title: 'Booster: Bonus Bridge',
-    summary: 'Adds a bridge piece that can hop over rival squares and water.',
+    title: 'Booster: Core Bridge',
+    summary: 'A 5-long bridge that hops over anything. Its two solid ends score double, anywhere on the board.',
     tip: 'Here’s one on us! Tap Bridge twice to add it to your hand.',
     icon: boosterIcon('./boosters/bridge.png'),
+  },
+  'booster-swap': {
+    id: 'booster-swap',
+    title: 'Booster: Swap',
+    summary: "Trade one piece in your hand for the rival's best piece they haven't played yet.",
+    tip: 'Here’s one on us! Tap Swap, then tap the piece you want to give away.',
+    icon: boosterIcon('./boosters/swap.png'),
   },
   rock: {
     id: 'rock',
     title: 'Solid Rocks',
     summary: 'Stone walls block both normal pieces and Bridges.',
-    tip: 'Route around them, trap rivals against them, or smash one with a Hammer!',
+    tip: 'Route around them, trap rivals against them, or blast them with a Shockwave!',
     icon: (
       <svg viewBox="0 0 40 40" className="w-11 h-11 shrink-0" aria-hidden>
         <rect x="3" y="5" width="34" height="32" rx="9" fill="#3f3960" />
