@@ -39,7 +39,7 @@ const Modal: React.FC<{
     const previous = document.activeElement as HTMLElement | null;
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
         e.stopPropagation();
         onCloseRef.current();
       }

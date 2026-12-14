@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { BOOSTERS } from '../utils/boosters';
 
 // Tiny board snippets showing when your own squares may touch along an edge
 const Mini: React.FC<{ title: string; ok: boolean; core: [number, number][]; cells: [number, number][]; edge?: [number, number, number, number] }> = ({
@@ -105,6 +106,21 @@ const RulesModal: React.FC<{ onClose: () => void; onTutorial?: () => void }> = (
           <section>
             <h3 className="rule-h">Rocks (daily challenge)</h3>
             <p>Daily challenge boards have grey rocks. Nobody can place on them, and they count as a wall when enclosing a piece.</p>
+          </section>
+          <section className="p-3 rounded-2xl bg-[#6fd3ff]/15 shadow-[inset_0_0_0_2px_rgba(111,211,255,0.45)]">
+            <h3 className="rule-h !text-[#9be2ff]">Boosters (campaign)</h3>
+            <p className="mb-2.5">Boosters unlock as you play through the campaign map and can be earned from 3★ clears, the Daily Spin Wheel, or bought in the Shop. They are only usable in campaign levels.</p>
+            <ul className="space-y-2">
+              {BOOSTERS.map(b => (
+                <li key={b.id} className="flex items-start gap-2.5 p-2 rounded-xl bg-[#1b1250]/45">
+                  <img src={b.image} alt="" aria-hidden draggable={false} className="w-9 h-9 shrink-0 rounded-lg" />
+                  <div className="min-w-0 flex-1 leading-snug">
+                    <div className="font-display text-[14px] text-white">{b.name}</div>
+                    <p className="text-[12.5px] text-slate-200">{b.detail}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
           </section>
           <section>
             <h3 className="rule-h">Turns & ending</h3>

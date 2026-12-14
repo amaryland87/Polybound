@@ -550,6 +550,17 @@
         transform: translateX(-50%) rotate(-18deg) !important;
       }
 
+      /* Native modal dialog scroll containment & backdrop */
+      dialog:modal {
+        overscroll-behavior: contain;
+      }
+      dialog::backdrop {
+        overflow: hidden;
+        overscroll-behavior: contain;
+        background: rgba(22, 15, 70, 0.78);
+        backdrop-filter: blur(4px);
+      }
+
       /* Keyboard focus */
       button:focus-visible, input:focus-visible, [role="application"]:focus-visible {
         outline: 3px solid #ffd23f; outline-offset: 3px;

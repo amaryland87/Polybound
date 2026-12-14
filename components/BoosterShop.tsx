@@ -1,16 +1,21 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import Modal from './Modal';
-import { BOOSTERS, BoosterId, BoosterInventory } from '../utils/boosters';
+import { BOOSTERS, BoosterId, BoosterInventory, BoosterMeta } from '../utils/boosters';
 import { BOOSTER_PACKS, BoosterPack, COIN_PACKS, CoinPack, buyBoosterPack, buyBoosterWithCoins, buyCoinPack, priceFor, purchasesAvailable, restoreAvailable, restorePurchases, subscribeStorePrices } from '../utils/store';
 import { BOOSTER_PRICES, coinBalance } from '../utils/coins';
 import { CoinIcon } from './UiIcons';
+import { isNative } from '../utils/native';
 
 export const CoinBadge: React.FC<{ coins: number; className?: string }> = ({ coins, className = '' }) => (
   <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gradient-to-b from-[#fff071] to-[#ffbe0b] text-[#6e3b00] font-display text-[13px] shadow-[0_2px_0_#a86a00] ${className}`}>
     <CoinIcon className="w-4 h-4" /><span>{coins}</span><span className="sr-only"> coins</span>
   </span>
 );
-import { isNative } from '../utils/native';
+
+type PendingPurchase =
+  | { kind: 'single'; booster: BoosterMeta; price: number }
+  | { kind: 'boosterPack'; pack: BoosterPack; image: string }
+  | { kind: 'coinPack'; pack: CoinPack; image: string };
 
 const BoosterShop: React.FC<{
   boosters: BoosterInventory;
@@ -23,11 +28,44 @@ const BoosterShop: React.FC<{
   const [busy, setBusy] = useState<string | null>(null);
   const [restoring, setRestoring] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [pending, setPending] = useState<PendingPurchase | null>(null);
   const [, setPriceTick] = useState(0);
+  const confirmDialogRef = useRef<HTMLDialogElement>(null);
+  const confirmTitleId = useId();
   const available = purchasesAvailable();
   const canRestore = restoreAvailable();
 
   useEffect(() => subscribeStorePrices(() => setPriceTick(t => t + 1)), []);
+
+  useEffect(() => {
+    const dialog = confirmDialogRef.current;
+    if (!dialog) return;
+    if (pending && !dialog.open) {
+      dialog.returnValue = '';
+      dialog.showModal();
+    } else if (!pending && dialog.open) {
+      dialog.close();
+    }
+  }, [pending]);
+
+  // Light-dismiss fallback for browsers without native <dialog closedby="any"> (e.g., Safari / iOS WebView)
+  useEffect(() => {
+    const dialog = confirmDialogRef.current;
+    if (!dialog || ('closedBy' in HTMLDialogElement.prototype)) return;
+    const outside = (e: PointerEvent) => {
+      const r = dialog.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    let pressedOutside = false;
+    const onDown = (e: PointerEvent) => { pressedOutside = outside(e); };
+    const onUp = (e: PointerEvent) => { if (pressedOutside && outside(e) && dialog.open) dialog.close(); };
+    dialog.addEventListener('pointerdown', onDown);
+    dialog.addEventListener('pointerup', onUp);
+    return () => {
+      dialog.removeEventListener('pointerdown', onDown);
+      dialog.removeEventListener('pointerup', onUp);
+    };
+  }, []);
 
   const buy = async (pack: BoosterPack) => {
     setBusy(pack.id);
@@ -74,6 +112,43 @@ const BoosterShop: React.FC<{
     setNote(`+1 ${BOOSTERS.find(b => b.id === id)!.name}!`);
   };
 
+  const requestSingle = (booster: BoosterMeta) => {
+    setCoins(coinBalance());
+    setPending({ kind: 'single', booster, price: BOOSTER_PRICES[booster.id] });
+  };
+
+  const requestBoosterPack = (pack: BoosterPack) => {
+    setPending({
+      kind: 'boosterPack',
+      pack,
+      image: pack.tag ? './ui/pack-mega.png' : './ui/pack-starter.png',
+    });
+  };
+
+  const requestCoinPack = (pack: CoinPack) => {
+    setPending({
+      kind: 'coinPack',
+      pack,
+      image: pack.coins >= 1000 ? './ui/pack-coins-large.png' : './ui/pack-coins-small.png',
+    });
+  };
+
+  const handleConfirmClose = () => {
+    const dialog = confirmDialogRef.current;
+    const choice = dialog?.returnValue ?? '';
+    if (dialog) dialog.returnValue = '';
+    const item = pending;
+    setPending(null);
+    if (choice !== 'confirm' || !item) return;
+    if (item.kind === 'single') {
+      buySingle(item.booster.id);
+    } else if (item.kind === 'boosterPack') {
+      void buy(item.pack);
+    } else {
+      void buyCoins(item.pack);
+    }
+  };
+
   const singles = [...BOOSTERS].sort((a, b) => (a.id === focus ? -1 : b.id === focus ? 1 : 0));
 
   const restore = async () => {
@@ -95,6 +170,8 @@ const BoosterShop: React.FC<{
         : 'Restore Purchases is available in the iOS app.');
     }
   };
+
+  const notEnoughCoins = pending?.kind === 'single' && coins < pending.price;
 
   return (
     <Modal
@@ -129,7 +206,7 @@ const BoosterShop: React.FC<{
       {/* One booster at a time, for coins */}
       <div className="grid grid-cols-2 gap-2 mb-4">
         {singles.map(b => (
-          <button key={b.id} onClick={() => buySingle(b.id)} disabled={!!busy || restoring}
+          <button key={b.id} type="button" onClick={() => requestSingle(b)} disabled={!!busy || restoring}
             className={`btn3d btn-white flex items-center gap-2 p-2 rounded-2xl text-left disabled:opacity-60 ${b.id === focus ? 'ring-4 ring-[#ffd23f]' : ''}`}>
             <img src={b.image} alt="" aria-hidden draggable={false} className="w-9 h-9 shrink-0 rounded-xl" />
             <span className="flex-1 min-w-0">
@@ -147,7 +224,8 @@ const BoosterShop: React.FC<{
         {BOOSTER_PACKS.filter(p => p.tag).map(pack => (
           <button
             key={pack.id}
-            onClick={() => buy(pack)}
+            type="button"
+            onClick={() => requestBoosterPack(pack)}
             disabled={!!busy || restoring || !available}
             className="relative overflow-hidden w-full flex items-center gap-3 p-3.5 rounded-[22px] text-left border-2 border-[#ffe066] disabled:opacity-60 active:translate-y-0.5 transition-transform"
             style={{
@@ -182,7 +260,8 @@ const BoosterShop: React.FC<{
         {COIN_PACKS.map(pack => (
           <button
             key={pack.id}
-            onClick={() => buyCoins(pack)}
+            type="button"
+            onClick={() => requestCoinPack(pack)}
             disabled={!!busy || restoring || !available}
             className={`btn3d btn-white relative w-full flex items-center gap-3 p-3 rounded-2xl text-left disabled:opacity-60 ${focus === 'coins' ? 'ring-4 ring-[#ffd23f]' : ''}`}
           >
@@ -212,7 +291,8 @@ const BoosterShop: React.FC<{
         {BOOSTER_PACKS.filter(p => !p.tag).map(pack => (
           <button
             key={pack.id}
-            onClick={() => buy(pack)}
+            type="button"
+            onClick={() => requestBoosterPack(pack)}
             disabled={!!busy || restoring || !available}
             className="btn3d btn-white w-full flex items-center gap-3 p-3 rounded-2xl text-left disabled:opacity-60"
           >
@@ -255,6 +335,94 @@ const BoosterShop: React.FC<{
           {note ?? 'In-app purchases are available in the iOS app. Spin the Daily Wheel for free boosters!'}
         </p>
       )}
+
+      <dialog
+        ref={confirmDialogRef}
+        aria-labelledby={confirmTitleId}
+        onClose={handleConfirmClose}
+        {...({ closedby: 'any' } as Record<string, string>)}
+        className="panel rounded-[28px] w-[min(calc(100vw-2rem),22rem)] p-5 text-white text-center pop-in m-auto"
+      >
+        {pending && (
+          <>
+            <h1 id={confirmTitleId} className="font-display text-2xl text-white txt-pop leading-tight">
+              Confirm Purchase
+            </h1>
+
+            <div className="well rounded-2xl p-3.5 mt-3 mb-3 text-left flex items-center gap-3">
+              <img
+                src={pending.kind === 'single' ? pending.booster.image : pending.image}
+                alt=""
+                aria-hidden
+                draggable={false}
+                className="w-12 h-12 shrink-0 rounded-xl shadow-[0_3px_0_rgba(0,0,0,0.22)]"
+              />
+              <div className="flex-1 min-w-0">
+                <div className="font-display text-[17px] text-white leading-tight">
+                  {pending.kind === 'single'
+                    ? `+1 ${pending.booster.name}`
+                    : pending.kind === 'boosterPack'
+                      ? pending.pack.title
+                      : `${pending.pack.coins} Coins`}
+                </div>
+                <p className="text-[12px] font-bold text-slate-200 leading-snug mt-0.5">
+                  {pending.kind === 'single'
+                    ? pending.booster.detail
+                    : pending.kind === 'boosterPack'
+                      ? pending.pack.detail
+                      : 'For continues, boosters and lives'}
+                </p>
+              </div>
+            </div>
+
+            {pending.kind === 'single' ? (
+              <div className="mb-4 space-y-1">
+                <div className="flex items-center justify-center gap-1.5 text-[14px] font-extrabold text-white">
+                  <span>Cost:</span>
+                  <span className="inline-flex items-center gap-1 text-[#fff071]">
+                    <CoinIcon className="w-4 h-4" />{pending.price}
+                  </span>
+                </div>
+                {notEnoughCoins ? (
+                  <p className="text-[12px] font-extrabold text-[#ffb3bd]">
+                    Not enough coins — you have {coins} and need {pending.price - coins} more.
+                  </p>
+                ) : (
+                  <p className="text-[12px] font-bold text-slate-200">
+                    You have {boosters[pending.booster.id]} in stash · Balance after: {coins - pending.price} coins
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="mb-4 flex items-center justify-center gap-1.5 text-[14px] font-extrabold text-white">
+                <span>Price:</span>
+                <span className="px-2.5 py-0.5 rounded-full font-display text-sm text-white bg-gradient-to-b from-[#8ff05a] to-[#2fbf3a] shadow-[0_2px_0_#1a7f26]">
+                  {priceFor(pending.pack.id, pending.pack.price)}
+                </span>
+              </div>
+            )}
+
+            <form method="dialog" className="grid grid-cols-2 gap-2.5">
+              <button
+                type="submit"
+                value="cancel"
+                autoFocus
+                className="btn3d btn-indigo py-2.5 rounded-2xl font-display text-lg"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                value="confirm"
+                disabled={notEnoughCoins}
+                className="btn3d btn-green py-2.5 rounded-2xl font-display text-lg disabled:opacity-50"
+              >
+                Buy
+              </button>
+            </form>
+          </>
+        )}
+      </dialog>
     </Modal>
   );
 };
