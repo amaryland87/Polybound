@@ -140,24 +140,20 @@ const LevelIntro: React.FC<{
         </div>
       )}
 
-      <ul className="flex flex-wrap gap-1 justify-center mb-2">
+      {levelModifiers(level).length > 0 && <ul className="flex flex-wrap gap-1 justify-center mb-2">
         {levelModifiers(level).map(m => (
           <li key={m.text} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/12 text-[11.5px] font-extrabold text-white">
-            {m.icon === '🪨' ? (
-              <img src="./ui/rock.png" alt="" aria-hidden draggable={false} className="w-4 h-4 shrink-0 rounded-[4px]" />
-            ) : (
-              <span aria-hidden>{m.icon}</span>
-            )}
+            <span aria-hidden>{m.icon}</span>
             <span>{m.text}</span>
           </li>
         ))}
-      </ul>
+      </ul>}
 
       <div className="grid grid-cols-3 gap-1.5 mb-2 text-center">
         {[['Win', 1], [`Win by ${level.stars[0]}+`, 2], [`Win by ${level.stars[1]}+`, 3]].map(([label, n]) => (
-          <div key={n} className="flex items-center justify-center gap-1 rounded-xl bg-[#1b1250]/40 px-1 py-1 whitespace-nowrap">
-            <Stars n={n as number} size={11} />
-            <span className="text-[11px] font-extrabold text-slate-200">{label}</span>
+          <div key={n} className="rounded-xl bg-[#1b1250]/40 px-1 pt-1.5 pb-1">
+            <Stars n={n as number} size={12} />
+            <span className="block text-[11px] font-extrabold leading-tight text-slate-200 whitespace-nowrap">{label}</span>
           </div>
         ))}
       </div>

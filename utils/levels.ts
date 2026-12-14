@@ -505,15 +505,10 @@ export function costsLifeOnFinish(won: boolean): boolean {
 export const FREE_WORLDS = 1;
 export const levelCostsLife = (index: number): boolean => Math.floor(index / 10) >= FREE_WORLDS;
 
-// Short labels for what makes a level hard, shown on its intro card
+// Short labels for the rival's advantages and the clock, shown on a level's intro card.
+// Board size, rocks, water, ice and gems are left out: the board itself shows them.
 export function levelModifiers(l: Level): { icon: string; text: string }[] {
   const out: { icon: string; text: string }[] = [];
-  const shapeLabel = l.shape === 'octagon' ? 'Octagon' : l.shape === 'hourglass' ? 'Hourglass' : l.shape === 'cross' ? 'Cross' : '';
-  out.push({ icon: '▦', text: shapeLabel ? `${shapeLabel} ${l.size}×${l.size}` : `${l.size}×${l.size} board` });
-  if (l.rocks.length) out.push({ icon: '🪨', text: `${l.rocks.length} rocks` });
-  if (l.water.length) out.push({ icon: '🌊', text: `${l.water.length} water (bridge only)` });
-  if (l.ice.length) out.push({ icon: '🧊', text: `${l.ice.length} cracked ice` });
-  if (l.gems.length) out.push({ icon: '💎', text: `${l.gems.length} bonus gems (+2)` });
   if (l.rivalFirst) out.push({ icon: '⚡', text: `${l.rival.name} moves first` });
   if (l.headStart) out.push({ icon: '🚩', text: `${l.rival.name} starts with ${l.headStart} ${l.headStart === 1 ? 'piece' : 'pieces'} down` });
   if (l.rivalHand.length > l.hand.length) out.push({ icon: '➕', text: `${l.rival.name} has ${l.rivalHand.length - l.hand.length} extra ${l.rivalHand.length - l.hand.length === 1 ? 'piece' : 'pieces'}` });
