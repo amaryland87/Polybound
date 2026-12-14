@@ -1,9 +1,9 @@
 // Continue after a loss: whether keeping on playing could still turn the level around.
 // An offer the player pays for and can't possibly win teaches them never to pay again, so the offer is
 // only made when the points still in reach (an estimate, generous on purpose) could close the gap.
-import { GameState, Player } from '../types';
+import { GameState, ICE, Player, WATER } from '../types';
 import { CORE_SIZE, coreStart, opponentOf, openSides, ownedCells, removablePieces, removePieceToContinue } from './gameLogic';
-import { Goal, goalStatusFor } from './levels';
+import { Goal, GoalStatus, SimpleGoal, goalStatusFor } from './levels';
 
 export interface Reachable {
   squares: number;    // squares left in hand
@@ -34,19 +34,41 @@ export function pointsStillReachable(state: GameState, player: Player = 1): Reac
   return { squares, core, enclosable, total };
 }
 
+// Whether a goal could still be met from here (generous on purpose, like the points estimate)
+function goalStillReachable(state: GameState, goal: SimpleGoal, st: GoalStatus, r: Reachable): boolean {
+  const hand = state.player1Pieces;
+  switch (goal.kind) {
+    case 'core': return st.core + r.core >= goal.n;
+    case 'enclose': return st.enclosed + r.enclosable >= goal.n;
+    case 'margin': return st.margin + r.total >= goal.n;
+    case 'placed': return st.placed + hand.length >= goal.n;
+    case 'safe': return st.ownEnclosed === 0;
+    case 'gems': {
+      const open = (state.gems ?? []).filter(g => state.board[g.y]?.[g.x] === null).length;
+      return st.gems + Math.min(open, r.squares) >= goal.n;
+    }
+    case 'bridge': {
+      const spans = hand.reduce((sum, p) => sum + p.shape.filter(c => c.bridge).length, 0);
+      const water = state.board.some(row => row.includes(WATER));
+      return st.bridged + (water ? spans : 0) >= goal.n;
+    }
+    case 'shatter': {
+      const ice = state.board.reduce((sum, row) => sum + row.filter(v => v === ICE).length, 0);
+      return st.shattered + (hand.length ? ice : 0) >= goal.n;
+    }
+    case 'advance': return st.advanced + r.squares >= goal.n;
+    case 'all': return true;
+  }
+}
+
 // Whether the player could still win (and meet the goal) from this state
 export function canStillSucceed(state: GameState, goal: Goal | null): boolean {
   const r = pointsStillReachable(state, 1);
   if (state.scores[1] + r.total <= state.scores[2]) return false;
   if (!goal) return true;
   const st = goalStatusFor(state);
-  switch (goal.kind) {
-    case 'core': return st.core + r.core >= goal.n;
-    case 'enclose': return st.enclosed + r.enclosable >= goal.n;
-    case 'margin': return st.margin + r.total >= goal.n;
-    case 'placed': return st.placed + state.player1Pieces.length >= goal.n;
-    case 'safe': return st.ownEnclosed === 0;
-  }
+  const goals = goal.kind === 'both' ? goal.goals : [goal];
+  return goals.every(g => goalStillReachable(state, g, st, r));
 }
 
 // Rival pieces whose removal opens a move for the player and leaves a win in reach

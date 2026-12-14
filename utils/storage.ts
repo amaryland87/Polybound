@@ -88,6 +88,7 @@ interface CompactUndoEntry {
   m: { 1: number; 2: number };
   s: Player | null;
   l: number | null;
+  i?: { 1: number; 2: number }; // cracked ice shattered so far
 }
 
 type PersistedUndo = CompactUndoEntry | GameState;
@@ -258,6 +259,8 @@ function rehydrateUndo(entry: CompactUndoEntry, current: GameState): GameState |
     lastPlacement: history.length ? history[history.length - 1] : null,
     timeLimit: entry.l,
     timers: { 1: entry.m[1], 2: entry.m[2] },
+    gems: current.gems,
+    shattered: entry.i,
   });
 }
 
@@ -305,6 +308,7 @@ export function saveGame(game: SavedGame | null): boolean {
         m: { 1: snap.timers[1], 2: snap.timers[2] },
         s: snap.skipped,
         l: snap.timeLimit,
+        ...(snap.shattered ? { i: snap.shattered } : {}),
       });
     } else if (fullFallbacks < FALLBACK_UNDO) {
       fullFallbacks++;

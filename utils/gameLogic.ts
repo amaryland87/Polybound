@@ -652,14 +652,19 @@ export function placePiece(state: GameState, piece: Piece, origin: Point): GameS
     }
   }
   // Shatter any cracked-ice blocks orthogonally adjacent to the newly placed squares
+  let broke = 0;
   for (const p of newlyPlaced) {
     for (const [dx, dy] of ORTHO) {
       const nx = p.x + dx, ny = p.y + dy;
       if (inBounds(nx, ny, board.length) && board[ny][nx] === ICE) {
         board[ny][nx] = null;
+        broke++;
       }
     }
   }
+  const shattered = broke
+    ? { 1: state.shattered?.[1] ?? 0, 2: state.shattered?.[2] ?? 0, [player]: (state.shattered?.[player] ?? 0) + broke } as { 1: number; 2: number }
+    : state.shattered;
 
   const placed: PlacedPiece = {
     id: piece.id,
@@ -678,6 +683,7 @@ export function placePiece(state: GameState, piece: Piece, origin: Point): GameS
     placedHistory,
     surrounded,
     sealed,
+    shattered,
     player1Pieces: player === 1 ? state.player1Pieces.filter(p => p.id !== piece.id) : state.player1Pieces,
     player2Pieces: player === 2 ? state.player2Pieces.filter(p => p.id !== piece.id) : state.player2Pieces,
     lastPlacement: placed,
