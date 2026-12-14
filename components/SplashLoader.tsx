@@ -144,67 +144,16 @@ const FloatingPolyomino: React.FC<{ spec: FloatingPieceSpec }> = ({ spec }) => {
 };
 
 const PolyboundEmblem: React.FC = () => (
-  <svg
-    viewBox="170 80 684 864"
-    className="w-24 h-28 sm:w-28 sm:h-32 drop-shadow-[0_14px_24px_rgba(20,8,75,0.45)]"
+  <img
+    src="./icon-512.png"
+    alt=""
     aria-hidden
-  >
-    <defs>
-      <linearGradient id="sl-rimr" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stopColor="#ff9aa8" />
-        <stop offset="45%" stopColor="#ff3d5a" />
-        <stop offset="100%" stopColor="#b0102e" />
-      </linearGradient>
-      <linearGradient id="sl-rimb" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stopColor="#8fd2ff" />
-        <stop offset="45%" stopColor="#1f9bff" />
-        <stop offset="100%" stopColor="#0b4fc4" />
-      </linearGradient>
-      <linearGradient id="sl-star" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stopColor="#fff8b8" />
-        <stop offset="55%" stopColor="#ffd23f" />
-        <stop offset="100%" stopColor="#f59e0b" />
-      </linearGradient>
-    </defs>
-
-    {/* Crimson stem */}
-    {[
-      [218, 116],
-      [218, 320],
-      [218, 524],
-      [218, 728],
-    ].map(([x, y], i) => (
-      <g key={`r-${i}`}>
-        <rect x={x} y={y + 14} width="180" height="180" rx="36" fill="#1b1250" opacity="0.38" />
-        <rect x={x} y={y} width="180" height="180" rx="36" fill="url(#sl-rimr)" />
-        <rect x={x + 23} y={y + 23} width="134" height="124" rx="22" fill="#ff3d5a" />
-        <rect x={x + 35} y={y + 30} width="76" height="22" rx="11" fill="#ffffff" opacity="0.62" />
-        <rect x={x + 35} y={y + 59} width="22" height="22" rx="11" fill="#ffffff" opacity="0.45" />
-      </g>
-    ))}
-
-    {/* Cobalt bowl */}
-    {[
-      [422, 116],
-      [626, 116],
-      [626, 320],
-      [626, 524],
-      [422, 524],
-    ].map(([x, y], i) => (
-      <g key={`b-${i}`}>
-        <rect x={x} y={y + 14} width="180" height="180" rx="36" fill="#1b1250" opacity="0.38" />
-        <rect x={x} y={y} width="180" height="180" rx="36" fill="url(#sl-rimb)" />
-        <rect x={x + 23} y={y + 23} width="134" height="124" rx="22" fill="#1f9bff" />
-        <rect x={x + 35} y={y + 30} width="76" height="22" rx="11" fill="#ffffff" opacity="0.62" />
-        <rect x={x + 35} y={y + 59} width="22" height="22" rx="11" fill="#ffffff" opacity="0.45" />
-      </g>
-    ))}
-
-    {/* Glowing golden 4-point star inside the P counter */}
-    <path d="M512 312 L542 384 L614 414 L542 444 L512 516 L482 444 L410 414 L482 384 Z" fill="#1b1250" opacity="0.35" />
-    <path d="M512 304 L542 376 L614 406 L542 436 L512 508 L482 436 L410 406 L482 376 Z" fill="url(#sl-star)" />
-    <path d="M512 340 L530 388 L578 406 L530 424 L512 472 L494 424 L446 406 L494 388 Z" fill="#fffdf0" />
-  </svg>
+    draggable={false}
+    className="w-[106px] h-[106px] sm:w-[116px] sm:h-[116px] rounded-[26px] ring-[3px] ring-white/90 select-none"
+    style={{
+      boxShadow: '0 8px 0 rgba(25, 10, 75, 0.45), 0 18px 34px rgba(15, 6, 55, 0.5)',
+    }}
+  />
 );
 
 const TIPS = [
