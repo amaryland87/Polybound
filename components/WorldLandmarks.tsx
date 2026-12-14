@@ -251,29 +251,34 @@ export const WORLD_LANDMARKS: LandmarkSlot[][] = [
     { side: 'left', topPct: 50, offset: 4, render: pal => <Landmark3D src="./landmarks/star-lantern-arch.png" w={122} pal={pal} hero sink={30} /> },
     { side: 'left', topPct: 69, offset: 8, render: pal => <Landmark3D src="./landmarks/amethyst-cluster.png" w={106} pal={pal} /> },
   ],
-  // 5: Mint Mesa (Canyon Arch, Sundial Obelisk)
+  // 5: Mint Mesa (Canyon Arch, Sundial Obelisk, Oasis Fountain)
   [
     { side: 'right', topPct: 15, offset: 4, render: pal => <Landmark3D src="./landmarks/canyon-arch.png" w={142} pal={pal} hero /> },
-    { side: 'left', topPct: 58, offset: 8, render: pal => <Landmark3D src="./landmarks/sundial-obelisk.png" w={104} pal={pal} hero /> },
+    { side: 'left', topPct: 50, offset: 8, render: pal => <Landmark3D src="./landmarks/sundial-obelisk.png" w={100} pal={pal} hero /> },
+    { side: 'left', topPct: 69, offset: 4, render: pal => <Landmark3D src="./landmarks/oasis-fountain.png" w={116} pal={pal} /> },
   ],
-  // 6: Berry Bluffs (Chime Gazebo)
+  // 6: Berry Bluffs (Chime Gazebo, Berry Fountain, Blossom Arch)
   [
     { side: 'right', topPct: 15, offset: 4, render: pal => <Landmark3D src="./landmarks/chime-gazebo.png" w={140} pal={pal} hero /> },
-    { side: 'left', topPct: 59, offset: 6, render: pal => <Landmark3D src="./landmarks/chime-gazebo.png" w={124} pal={pal} flip hero /> },
+    { side: 'left', topPct: 50, offset: 6, render: pal => <Landmark3D src="./landmarks/berry-fountain.png" w={116} pal={pal} hero /> },
+    { side: 'left', topPct: 69, offset: 6, render: pal => <Landmark3D src="./landmarks/blossom-arch.png" w={110} pal={pal} sink={26} /> },
   ],
-  // 7: Licorice Lane (Astral Observatory)
+  // 7: Licorice Lane (Astral Observatory, Orrery Tower, Starlight Lantern)
   [
     { side: 'right', topPct: 15, offset: 4, render: pal => <Landmark3D src="./landmarks/astral-observatory.png" w={140} pal={pal} hero /> },
-    { side: 'left', topPct: 59, offset: 6, render: pal => <Landmark3D src="./landmarks/astral-observatory.png" w={124} pal={pal} flip hero /> },
+    { side: 'left', topPct: 50, offset: 6, render: pal => <Landmark3D src="./landmarks/orrery-tower.png" w={118} pal={pal} hero /> },
+    { side: 'left', topPct: 69, offset: 10, render: pal => <Landmark3D src="./landmarks/starlight-lantern.png" w={96} pal={pal} /> },
   ],
-  // 8: Ember Falls (Basalt Spires)
+  // 8: Ember Falls (Basalt Spires, Magma Forge, Obsidian Arch)
   [
     { side: 'right', topPct: 15, offset: 4, render: pal => <Landmark3D src="./landmarks/basalt-spires.png" w={142} pal={pal} hero sink={32} /> },
-    { side: 'left', topPct: 59, offset: 6, render: pal => <Landmark3D src="./landmarks/basalt-spires.png" w={124} pal={pal} flip hero sink={30} /> },
+    { side: 'left', topPct: 50, offset: 4, render: pal => <Landmark3D src="./landmarks/magma-forge.png" w={122} pal={pal} hero sink={28} /> },
+    { side: 'left', topPct: 69, offset: 6, render: pal => <Landmark3D src="./landmarks/obsidian-arch.png" w={114} pal={pal} sink={26} /> },
   ],
-  // 9: Golden Core (Golden Core Citadel)
+  // 9: Golden Core (Golden Core Citadel, Gilded Arch, Sun Monument)
   [
     { side: 'right', topPct: 14, offset: 4, render: pal => <Landmark3D src="./landmarks/golden-core-citadel.png" w={146} pal={pal} hero /> },
-    { side: 'left', topPct: 58, offset: 6, render: pal => <Landmark3D src="./landmarks/golden-core-citadel.png" w={128} pal={pal} flip hero /> },
+    { side: 'left', topPct: 50, offset: 4, render: pal => <Landmark3D src="./landmarks/gilded-arch.png" w={128} pal={pal} hero sink={28} /> },
+    { side: 'left', topPct: 69, offset: 6, render: pal => <Landmark3D src="./landmarks/sun-monument.png" w={116} pal={pal} /> },
   ],
 ];

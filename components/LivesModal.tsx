@@ -181,9 +181,13 @@ const LivesModal: React.FC<{
             {u.tag && (
               <span className="absolute -top-2 right-3 px-2 rounded-full font-display text-[10.5px] leading-[16px] text-white bg-gradient-to-b from-[#ffb03a] to-[#ff7416]">{u.tag}</span>
             )}
-            <span className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center font-display text-2xl text-white bg-gradient-to-b from-[#c29cff] to-[#8152ff] shadow-[0_3px_0_#4c24b8]" aria-hidden>
-              ∞
-            </span>
+            <img
+              src="./ui/unlimited-lives.png"
+              alt=""
+              aria-hidden
+              draggable={false}
+              className="w-10 h-10 shrink-0 rounded-xl shadow-[0_3px_0_rgba(0,0,0,0.22)]"
+            />
             <span className="flex-1 min-w-0">
               <span className="block font-display text-[17px] text-[#3b2fae] leading-tight">{u.title}</span>
               <span className="block text-[11.5px] font-extrabold text-[#5b4fd6]/90" style={{ textShadow: 'none' }}>{u.detail}</span>

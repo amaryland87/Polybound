@@ -210,7 +210,7 @@ const LevelIntro: React.FC<{
                   className={`rounded-2xl px-1.5 py-2 text-center transition disabled:opacity-45 ${on
                     ? 'bg-gradient-to-b from-[#8ff05a] to-[#2fbf3a] text-white shadow-[0_3px_0_#1a7f26] ring-2 ring-white'
                     : 'bg-white/12 text-white shadow-[0_3px_0_rgba(0,0,0,0.25)]'}`}>
-                  <span aria-hidden className="block text-xl leading-none">{p.icon}</span>
+                  <img src={p.image} alt="" aria-hidden draggable={false} className="w-8 h-8 mx-auto rounded-lg shadow-[0_2px_0_rgba(0,0,0,0.25)]" />
                   <span className="block font-display text-[12.5px] leading-tight mt-1">{p.name}</span>
                   <span className="block text-[10.5px] font-extrabold leading-tight opacity-90">{allowed ? p.detail : 'Not on boss levels'}</span>
                   <span className="block font-display text-[12px] mt-0.5">{on ? '✓ On' : allowed && !afford ? `Need 🪙 ${short} more` : `🪙 ${p.price}`}</span>
