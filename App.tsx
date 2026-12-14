@@ -114,6 +114,19 @@ function takeJoinCode(): string {
   }
 }
 
+// Dev-only shortcut: ?level=46 opens that level's intro card directly for playtesting
+function takeDevLevel(): number | null {
+  if (!import.meta.env.DEV) return null;
+  try {
+    const raw = new URLSearchParams(location.search).get('level');
+    if (!raw) return null;
+    const n = Number(raw);
+    return Number.isInteger(n) && n >= 1 && n <= LEVEL_COUNT ? n - 1 : null;
+  } catch {
+    return null;
+  }
+}
+
 const showHintsPref = (p: Prefs) => p.showHints;
 
 const App: React.FC = () => {
@@ -135,7 +148,7 @@ const App: React.FC = () => {
   const [profileSection, setProfileSection] = useState<ProfileSection>('style');
   const [rivalPulseKey, setRivalPulseKey] = useState(0);
   // The level whose intro card is open
-  const [introLevel, setIntroLevel] = useState<number | null>(null);
+  const [introLevel, setIntroLevel] = useState<number | null>(takeDevLevel);
   const [showSettings, setShowSettings] = useState(false);
   const [progress, setProgress] = useState(loadProgress);
   // Today's challenge; refreshed whenever the menu is shown so a new day brings a new board

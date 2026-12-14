@@ -316,22 +316,34 @@ export type Tier = 0 | 1 | 2 | 3;
 const SLOT_TIER: Tier[] = [0, 1, 2, 3, 1, 2, 3, 0, 2];
 export const levelTier = (index: number): Tier | 'boss' => (index % 10 === 9 ? 'boss' : SLOT_TIER[index % 10]);
 
-// Extra randomness in the rival's moves for each tier (more noise plays looser)
-const TIER_NOISE = [6, 3, 0, -2];
+// Extra randomness in the rival's moves for each tier (more noise plays looser).
+// Medium (tier 2) carries a goal, so it stays slightly looser than Hard (tier 3) to preserve the sawtooth.
+const TIER_NOISE = [6, 3, 2, -2];
 
 // Hand tuning for levels the formulas leave out of line, found by simulating each level: extra noise for
 // the rival, a cap on its look-ahead, and whether it keeps its extra piece. Keyed by level number (1-based).
 export const LEVEL_TUNING: Record<number, { noise?: number; lookahead?: number; noExtra?: boolean }> = {
-  30: { noise: 3 },
+  30: { noise: 8, lookahead: 0, noExtra: true },
+  40: { noise: 3, lookahead: 2 },
+  41: { noise: 3 },
   44: { noise: 8, lookahead: 0 },
+  46: { noise: 6, lookahead: 1 },
+  50: { noise: 5, lookahead: 1, noExtra: true },
   53: { noise: 4, lookahead: 1 },
+  57: { noise: 2 },
+  70: { noise: 3, lookahead: 2 },
   76: { noise: 3, lookahead: 1 },
   80: { noise: 3 },
+  81: { noise: 3 },
+  82: { noise: 5, lookahead: 1 },
   83: { noise: 2 },
   84: { noise: 4, lookahead: 1, noExtra: true },
   90: { noise: 7, lookahead: 0, noExtra: true },
   94: { noise: 6, lookahead: 0, noExtra: true },
+  96: { noise: 4, lookahead: 2 },
+  98: { noise: 3 },
   99: { noise: 6, lookahead: 0 },
+  100: { noise: 2, lookahead: 3 },
 };
 
 function makeProfile(index: number, rival: Rival, boss: boolean): AIProfile {
@@ -387,6 +399,7 @@ export interface GoalContext {
   maxMargin: number; // the 2-star margin, which a margin goal never exceeds
   terrain: GoalTerrain;
   rivalExtras?: number; // extra pieces the rival holds
+  shape?: BoardShape;
 }
 
 // A goal of the given kind sized for a level; `easy` is one half of a boss's pair of goals
@@ -406,18 +419,21 @@ export function sizedGoal(kind: SimpleGoal['kind'], c: GoalContext, easy = false
     case 'bridge': return { kind, n: 1 };
     // Simulated play (tests/goals.test.ts) found 3 ice and more than 10 squares across too hard
     case 'shatter': return { kind, n: Math.max(1, Math.min(Math.floor(c.terrain.ice / 2), 2) - (easy ? 1 : 0)) };
-    // Simulated play found 10 squares too many against the final rivals
-    case 'advance': return { kind, n: Math.min(9, Math.round(c.size * (0.45 + t * 0.25)) + hard) - (easy ? 2 : 0) };
+    // Simulated play found 10 squares too many against the final rivals, and 9 too tight on sculpted cross/hourglass boards
+    case 'advance': {
+      const cap = c.shape === 'cross' || c.shape === 'hourglass' ? 7 : 9;
+      return { kind, n: Math.min(cap, Math.round(c.size * (0.45 + t * 0.25)) + hard) - (easy ? 2 : 0) };
+    }
     case 'all': return { kind };
     case 'safe': return { kind };
   }
 }
 
-export function makeGoal(index: number, rand: () => number, boss: boolean, size: number, coreRocks: number, handSize: number, maxMargin: number, terrain: GoalTerrain = { gems: 0, water: 0, ice: 0 }, rivalExtras = 0, rivalCore = 0): Goal | null {
+export function makeGoal(index: number, rand: () => number, boss: boolean, size: number, coreRocks: number, handSize: number, maxMargin: number, terrain: GoalTerrain = { gems: 0, water: 0, ice: 0 }, rivalExtras = 0, rivalCore = 0, shape: BoardShape = 'square'): Goal | null {
   if (index < 4) return null;
   if (!boss && levelTier(index) !== 2) return null;
   const world = Math.floor(index / 10);
-  const ctx: GoalContext = { index, boss, size, coreRocks, handSize, maxMargin, terrain, rivalExtras };
+  const ctx: GoalContext = { index, boss, size, coreRocks, handSize, maxMargin, terrain, rivalExtras, shape };
   const make = (kind: SimpleGoal['kind'], easy = false) => sizedGoal(kind, ctx, easy);
   const kinds: SimpleGoal['kind'][] = ['core', 'margin'];
   if (index >= 15) kinds.push('placed');
@@ -535,7 +551,7 @@ export function getLevel(index: number): Level {
   const star2 = Math.max(2, 3 + Math.floor(t * 2) - (hasHandicap ? 1 : 0));
   const star3 = Math.max(star2 + 3, 7 + Math.floor(t * 2) - (hasHandicap ? 1 : 0));
   const stars: [number, number] = [star2, star3];
-  const goal = makeGoal(index, rand, boss, size, coreRocks, hand.length, stars[0], { gems: gems.length, water: water.length, ice: ice.length }, rivalExtras, rival.profile.core);
+  const goal = makeGoal(index, rand, boss, size, coreRocks, hand.length, stars[0], { gems: gems.length, water: water.length, ice: ice.length }, rivalExtras, rival.profile.core, shape);
 
   const level: Level = {
     index, number: index + 1, world, boss, rival, profile: makeProfile(index, rival, boss),
