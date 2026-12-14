@@ -185,8 +185,8 @@ export const SPIN_PRIZES: SpinPrize[] = [
   { id: 'bridge', label: '+1 Core Bridge', short: 'Bridge', icon: '🌉', image: './boosters/bridge.png', color: '#2f9ff0', grant: { bridge: 1 } },
   { id: 'hint', label: '+1 Ask AI Hint', short: 'Ask AI', icon: '✨', image: HINT_ICON_IMAGE, color: '#2eb844', hints: 1 },
   { id: 'pack', label: '+1 Undo & +1 Shockwave', short: '×2 Pack', icon: '🎁', image: './ui/gift.png', color: '#f59f00', grant: { undo: 1, hammer: 1 } },
-  { id: 'coins', label: '+50 Coins', short: '+50 🪙', icon: '🪙', color: '#e0a800', coins: 50 },
-  { id: 'unlimited', label: '30 min of Unlimited Lives', short: '∞ Lives', icon: '♾️', color: '#ff3d68', unlimitedMs: 30 * 60 * 1000 },
+  { id: 'coins', label: '+50 Coins', short: '+50', icon: '🪙', image: './ui/coins.png', color: '#e0a800', coins: 50 },
+  { id: 'unlimited', label: '30 min of Unlimited Lives', short: '∞ Lives', icon: '♾️', image: './ui/unlimited-lives.png', color: '#ff3d68', unlimitedMs: 30 * 60 * 1000 },
 ];
 
 export function lastSpinDate(): string | null {
