@@ -22,6 +22,16 @@ export const makeCode = () =>
 
 export const normalizeCode = (code: string) => code.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE_LENGTH);
 
+// The room code in an invite link (…/polybound/?join=ABCDE), or '' when the link carries none
+export function joinCodeFromUrl(url: string): string {
+  try {
+    const code = normalizeCode(new URL(url).searchParams.get('join') ?? '');
+    return code.length === CODE_LENGTH ? code : '';
+  } catch {
+    return '';
+  }
+}
+
 export interface Link {
   send: (msg: NetMessage) => void;
 }

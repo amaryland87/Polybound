@@ -21,7 +21,7 @@ import {
 } from './utils/storage';
 import { dailyChallenge, dailyFirstPlayer, dateKey, currentStreak } from './utils/daily';
 import { themeById, skinById } from './utils/cosmetics';
-import { publicUrl, onAppStateChange, shareOrCopy } from './utils/native';
+import { publicUrl, onAppLinkOpen, onAppStateChange, shareOrCopy } from './utils/native';
 import { kvGet, kvSet } from './utils/kv';
 import { frameAt } from './utils/review';
 import { isRatedMode, recordRated, ratingTier } from './utils/rating';
@@ -62,7 +62,7 @@ import { rivalAvatar } from './utils/ladder';
 import LevelIntro from './components/LevelIntro';
 import ProfilePage, { ProfileSection } from './components/ProfilePage';
 import WeeklyBoard from './components/WeeklyBoard';
-import { connect, Link, LinkHandle, LinkSnapshot, normalizeCode, parseLinkSnapshot, CODE_LENGTH } from './utils/online';
+import { connect, Link, LinkHandle, LinkSnapshot, joinCodeFromUrl, parseLinkSnapshot } from './utils/online';
 import { NetMessage, applyRemoteMove } from './utils/netProtocol';
 import Board, { BoardEffect, applyTouchLift, cellFromPoint, TOUCH_LIFT } from './components/Board';
 import PieceTray, { PieceGlyph } from './components/PieceTray';
@@ -102,13 +102,13 @@ type OnlineState = { status: OnlineLobby['status']; role?: 'host' | 'guest'; cod
 function takeJoinCode(): string {
   try {
     const params = new URLSearchParams(location.search);
-    const code = normalizeCode(params.get('join') ?? '');
+    const code = joinCodeFromUrl(location.href);
     if (params.has('join')) {
       params.delete('join');
       const rest = params.toString();
       history.replaceState(null, '', `${location.pathname}${rest ? `?${rest}` : ''}${location.hash}`);
     }
-    return code.length === CODE_LENGTH ? code : '';
+    return code;
   } catch {
     return '';
   }
@@ -483,6 +483,22 @@ const App: React.FC = () => {
     setToast({ text, key: Date.now() });
     setAnnouncement(text);
   }, []);
+
+  // In the iOS app, an invite link opens the online lobby with its code filled in. Mid-game it
+  // only fills the code in, so a tapped link never throws away a game in progress.
+  const inGameRef = useRef(false);
+  inGameRef.current = view === 'game' || online.status !== 'idle';
+  useEffect(() => onAppLinkOpen(url => {
+    const code = joinCodeFromUrl(url);
+    if (!code) return;
+    setJoinCode(code);
+    if (inGameRef.current) {
+      showToast(`Leave this game to join room ${code}`);
+      return;
+    }
+    setPrefs(p => ({ ...p, mode: 'Online' }));
+    setHomeTab('quick');
+  }), [showToast]);
 
   useEffect(() => {
     if (!toast) return;

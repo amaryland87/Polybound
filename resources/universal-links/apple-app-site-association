@@ -1,0 +1,16 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["TEAMID.com.sometimesfunctional.polybound"],
+        "components": [
+          {
+            "/": "/polybound/*",
+            "?": { "join": "?????" },
+            "comment": "Invite links (a 5-letter room code) open the app; every other page stays on the website"
+          }
+        ]
+      }
+    ]
+  }
+}

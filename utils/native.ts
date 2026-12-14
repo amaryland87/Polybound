@@ -126,3 +126,27 @@ export function onAppStateChange(cb: (active: boolean) => void): () => void {
     removeNative = null;
   };
 }
+
+// Invite links that open the app (Universal Links). Calls back with each opened URL: the one that
+// launched the app, then any opened while it runs. Does nothing on the web, where the page's own
+// address already carries the link.
+export function onAppLinkOpen(cb: (url: string) => void): () => void {
+  if (!isNative) return () => {};
+  let disposed = false;
+  let remove: (() => void) | null = null;
+  void import('@capacitor/app')
+    .then(async ({ App }) => {
+      const launch = await App.getLaunchUrl().catch(() => undefined);
+      if (!disposed && launch?.url) cb(launch.url);
+      const handle = await App.addListener('appUrlOpen', ({ url }) => { if (!disposed) cb(url); });
+      if (disposed) void handle.remove();
+      else remove = () => { void handle.remove(); };
+    })
+    .catch(() => {
+      // @capacitor/app unavailable
+    });
+  return () => {
+    disposed = true;
+    remove?.();
+  };
+}

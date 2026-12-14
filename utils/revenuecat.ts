@@ -1,6 +1,7 @@
 // RevenueCat integration for native iOS/Android In-App Purchases.
 // Automatically configures RevenueCat on native builds when VITE_REVENUECAT_IOS_KEY is provided,
-// plugs StoreKit purchasing into utils/store.ts, and syncs the RevenueCat appUserID with Supabase Auth.
+// plugs StoreKit purchasing into utils/store.ts, and logs RevenueCat in with the Game Center player ID
+// when the player is signed in to Game Center (otherwise RevenueCat keeps an anonymous ID).
 import { Capacitor } from '@capacitor/core';
 import { Purchases, PRODUCT_CATEGORY, PurchasesStoreProduct } from '@revenuecat/purchases-capacitor';
 import { ALL_PRODUCT_IDS, setLocalizedPrices, setPurchaseProvider, setRestoreProvider } from './store';
