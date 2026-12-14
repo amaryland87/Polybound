@@ -21,9 +21,9 @@ export const LivesNote: React.FC<{ index: number; lives?: LivesSnapshot }> = ({ 
   }
   if (!free && !firstPaid) return null;
   return (
-    <p className={`mb-3 px-3 py-1.5 rounded-2xl text-center text-[12.5px] font-extrabold text-balance ${free ? 'bg-[#2fbf3a]/30 border border-[#7dff8a]/50 text-white' : 'bg-[#ff3d68]/25 border border-[#ff7a98]/50 text-white'}`}>
+    <p className={`mb-2 px-3 py-1 rounded-2xl text-center text-[12px] font-extrabold text-balance ${free ? 'bg-[#2fbf3a]/30 border border-[#7dff8a]/50 text-white' : 'bg-[#ff3d68]/25 border border-[#ff7a98]/50 text-white'}`}>
       {free
-        ? <>♥ World 1 is on us: losing here never costs a life</>
+        ? <>♥ World 1 is free: losing never costs a life</>
         : <>♥ From World 2 on, losing a level costs a life</>}
     </p>
   );
@@ -112,37 +112,37 @@ const LevelIntro: React.FC<{
 
   return (
     <Modal title={`Level ${level.number}`} onClose={onClose}>
-      <div className="text-center -mt-1 mb-3">
+      <div className="flex items-center justify-center gap-2 -mt-2 mb-2">
         <span className="text-[12px] font-extrabold text-white/80 tracking-wide uppercase">{world.name}{level.boss ? ' · Boss level' : ''}</span>
-        <div className="mt-1"><Stars n={best} size={26} /></div>
+        <Stars n={best} size={20} />
       </div>
 
-      <div className="flex items-center gap-3 p-3 rounded-2xl well mb-3">
+      <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-2xl well mb-2">
         <img
           src={r.avatar}
           alt={r.name}
           draggable={false}
-          className="w-14 h-14 shrink-0 rounded-2xl shadow-[0_3px_0_rgba(0,0,0,0.28)]"
+          className="w-11 h-11 shrink-0 rounded-xl shadow-[0_3px_0_rgba(0,0,0,0.28)]"
         />
         <span className="flex-1 min-w-0 text-left">
           <span className="block font-display text-lg text-white leading-tight">{level.boss ? `Boss: ${r.name}` : r.name} <span className="text-[12px] font-sans font-extrabold text-[#fff071]">{r.title}</span></span>
-          <span className="block text-[12px] font-bold text-slate-200">{r.taunt}</span>
+          <span className="block text-[11.5px] font-bold text-slate-200 leading-snug">{r.taunt}</span>
         </span>
       </div>
 
       {level.goal && (
-        <div className="flex items-center gap-2.5 p-3 rounded-2xl mb-3 bg-gradient-to-b from-[#fff071] to-[#ffbe0b] text-[#6e3b00] shadow-[0_4px_0_#c27a00]">
-          <TargetIcon className="w-9 h-9 shrink-0 drop-shadow-[0_2px_1px_rgba(0,0,0,0.2)]" />
-          <span className="text-left">
-            <span className="block font-display text-[15px] leading-tight">Goal</span>
-            <span className="block text-[13px] font-extrabold">Win and {goalText(level.goal).toLowerCase()}</span>
+        <div className="flex items-center gap-2 px-3 py-1.5 rounded-2xl mb-2 bg-gradient-to-b from-[#fff071] to-[#ffbe0b] text-[#6e3b00] shadow-[0_3px_0_#c27a00]">
+          <TargetIcon className="w-7 h-7 shrink-0 drop-shadow-[0_2px_1px_rgba(0,0,0,0.2)]" />
+          <span className="text-left text-[13px] font-extrabold leading-tight">
+            <span className="font-display text-[15px]">Goal: </span>
+            {level.goal.kind === 'margin' ? goalText(level.goal) : `Win and ${goalText(level.goal).toLowerCase()}`}
           </span>
         </div>
       )}
 
-      <ul className="flex flex-wrap gap-1.5 justify-center mb-3">
+      <ul className="flex flex-wrap gap-1 justify-center mb-2">
         {levelModifiers(level).map(m => (
-          <li key={m.text} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/12 text-[12px] font-extrabold text-white">
+          <li key={m.text} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/12 text-[11.5px] font-extrabold text-white">
             {m.icon === '🪨' ? (
               <img src="./ui/rock.png" alt="" aria-hidden draggable={false} className="w-4 h-4 shrink-0 rounded-[4px]" />
             ) : (
@@ -153,27 +153,27 @@ const LevelIntro: React.FC<{
         ))}
       </ul>
 
-      <div className="grid grid-cols-3 gap-2 mb-3 text-center">
+      <div className="grid grid-cols-3 gap-1.5 mb-2 text-center">
         {[['Win', 1], [`Win by ${level.stars[0]}+`, 2], [`Win by ${level.stars[1]}+`, 3]].map(([label, n]) => (
-          <div key={n} className="rounded-xl bg-[#1b1250]/40 py-2">
-            <Stars n={n as number} size={13} />
-            <span className="block text-[11px] font-extrabold text-slate-200 mt-0.5">{label}</span>
+          <div key={n} className="flex items-center justify-center gap-1 rounded-xl bg-[#1b1250]/40 px-1 py-1 whitespace-nowrap">
+            <Stars n={n as number} size={11} />
+            <span className="text-[11px] font-extrabold text-slate-200">{label}</span>
           </div>
         ))}
       </div>
 
       {help.gifts.length > 0 && !resume && (
-        <div className="flex items-center gap-2.5 p-3 rounded-2xl mb-3 bg-gradient-to-b from-[#8ff05a] to-[#2fbf3a] text-white shadow-[0_4px_0_#1a7f26]">
-          <img src="./ui/gift.png" alt="" aria-hidden draggable={false} className="w-9 h-9 shrink-0" />
-          <span className="text-left">
-            <span className="block font-display text-[15px] leading-tight">Tough one! A gift for this try</span>
-            <span className="block text-[12.5px] font-extrabold">Free {help.gifts.map(boosterName).join(' & ')} in your hand</span>
+        <div className="flex items-center gap-2 px-3 py-1.5 rounded-2xl mb-2 bg-gradient-to-b from-[#8ff05a] to-[#2fbf3a] text-white shadow-[0_3px_0_#1a7f26]">
+          <img src="./ui/gift.png" alt="" aria-hidden draggable={false} className="w-7 h-7 shrink-0" />
+          <span className="text-left text-[12.5px] font-extrabold leading-tight">
+            <span className="font-display text-[14px]">Tough one! </span>
+            Free {help.gifts.map(boosterName).join(' & ')} in your hand this try
           </span>
         </div>
       )}
 
       {boosters && BOOSTERS.some(b => boosterUnlocked(b.id, level.index)) && (
-        <div className="flex items-center justify-center gap-2 mb-4 px-2 py-1.5 rounded-2xl bg-[#1b1250]/35">
+        <div className="flex items-center justify-center gap-1.5 mb-2 px-2 py-1 rounded-2xl bg-[#1b1250]/35">
           <span className="text-[11px] font-extrabold text-slate-200">Boosters:</span>
           {BOOSTERS.filter(b => boosterUnlocked(b.id, level.index)).map(b => (
             <span
@@ -189,8 +189,8 @@ const LevelIntro: React.FC<{
       )}
 
       {coins !== undefined && !resume && (
-        <div className="mb-3">
-          <div className="flex items-center justify-center gap-2 mb-1.5">
+        <div className="mb-2">
+          <div className="flex items-center justify-center gap-2 mb-1">
             <span className="text-[11px] font-extrabold text-slate-200 uppercase tracking-wide">Before you start</span>
             <span className="px-2 py-0.5 rounded-full bg-gradient-to-b from-[#fff071] to-[#ffbe0b] text-[#6e3b00] font-display text-[12px]">
               {cost ? 'Left' : 'You have'} 🪙 {coins - cost}
@@ -207,13 +207,15 @@ const LevelIntro: React.FC<{
               return (
                 <button key={p.id} onClick={() => togglePick(p.id)} disabled={!afford || !allowed} aria-pressed={on}
                   title={allowed ? p.detail : 'Not on boss levels'}
-                  className={`rounded-2xl px-1.5 py-2 text-center transition disabled:opacity-45 ${on
+                  className={`rounded-2xl px-1 py-1.5 text-center transition disabled:opacity-45 ${on
                     ? 'bg-gradient-to-b from-[#8ff05a] to-[#2fbf3a] text-white shadow-[0_3px_0_#1a7f26] ring-2 ring-white'
                     : 'bg-white/12 text-white shadow-[0_3px_0_rgba(0,0,0,0.25)]'}`}>
-                  <img src={p.image} alt="" aria-hidden draggable={false} className="w-8 h-8 mx-auto rounded-lg shadow-[0_2px_0_rgba(0,0,0,0.25)]" />
-                  <span className="block font-display text-[12.5px] leading-tight mt-1">{p.name}</span>
-                  <span className="block text-[10.5px] font-extrabold leading-tight opacity-90">{allowed ? p.detail : 'Not on boss levels'}</span>
-                  <span className="block font-display text-[12px] mt-0.5">{on ? '✓ On' : allowed && !afford ? `Need 🪙 ${short} more` : `🪙 ${p.price}`}</span>
+                  <span className="flex items-center justify-center gap-1">
+                    <img src={p.image} alt="" aria-hidden draggable={false} className="narrow:hidden w-6 h-6 shrink-0 rounded-md shadow-[0_2px_0_rgba(0,0,0,0.25)]" />
+                    <span className="font-display text-[12.5px] leading-tight">{p.name}</span>
+                  </span>
+                  <span className="block text-[10.5px] font-extrabold leading-tight opacity-90 mt-0.5">{allowed ? p.short : 'Not on boss levels'}</span>
+                  <span className="block font-display text-[12px] mt-0.5">{on ? '✓ On' : allowed && !afford ? `Need 🪙 ${short}` : `🪙 ${p.price}`}</span>
                 </button>
               );
             })}
@@ -238,7 +240,7 @@ const LevelIntro: React.FC<{
           </button>
         </div>
       ) : (
-        <button onClick={() => onPlay(resume ? [] : picks)} className="btn3d btn-green shine w-full py-3.5 rounded-2xl font-display text-3xl">
+        <button onClick={() => onPlay(resume ? [] : picks)} className="btn3d btn-green shine w-full py-3 narrow:py-2.5 rounded-2xl font-display text-3xl narrow:text-[26px]">
           {resume ? 'RESUME' : cost ? `PLAY! · 🪙 ${cost}` : 'PLAY!'}
         </button>
       )}
