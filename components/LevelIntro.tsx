@@ -192,15 +192,17 @@ const LevelIntro: React.FC<{
         <div className="mb-3">
           <div className="flex items-center justify-center gap-2 mb-1.5">
             <span className="text-[11px] font-extrabold text-slate-200 uppercase tracking-wide">Before you start</span>
-            <span className="text-[10.5px] font-bold text-slate-300">Head Start or Rival Naps, not both</span>
-            <span className="px-2 py-0.5 rounded-full bg-gradient-to-b from-[#fff071] to-[#ffbe0b] text-[#6e3b00] font-display text-[12px]">🪙 {coins - cost}</span>
+            <span className="px-2 py-0.5 rounded-full bg-gradient-to-b from-[#fff071] to-[#ffbe0b] text-[#6e3b00] font-display text-[12px]">
+              {cost ? 'Left' : 'You have'} 🪙 {coins - cost}
+            </span>
           </div>
           <div className="grid grid-cols-3 gap-1.5">
             {PRE_LEVEL.map(p => {
               const on = picks.includes(p.id);
               // Choosing the other tempo pick swaps it, so only the price difference matters
               const swapsOut = isTempoPick(p.id) ? picks.filter(isTempoPick) : [];
-              const afford = on || coins - cost + preLevelCost(swapsOut) >= p.price;
+              const short = p.price - (coins - cost + preLevelCost(swapsOut));
+              const afford = on || short <= 0;
               const allowed = pickAllowed(p.id, level.boss);
               return (
                 <button key={p.id} onClick={() => togglePick(p.id)} disabled={!afford || !allowed} aria-pressed={on}
@@ -211,10 +213,15 @@ const LevelIntro: React.FC<{
                   <img src={p.image} alt="" aria-hidden draggable={false} className="w-8 h-8 mx-auto rounded-lg shadow-[0_2px_0_rgba(0,0,0,0.25)]" />
                   <span className="block font-display text-[12.5px] leading-tight mt-1">{p.name}</span>
                   <span className="block text-[10.5px] font-extrabold leading-tight opacity-90">{allowed ? p.detail : 'Not on boss levels'}</span>
-                  <span className="block font-display text-[12px] mt-0.5">{on ? '✓ On' : `🪙 ${p.price}`}</span>
+                  <span className="block font-display text-[12px] mt-0.5">{on ? '✓ On' : allowed && !afford ? `Need 🪙 ${short} more` : `🪙 ${p.price}`}</span>
                 </button>
               );
             })}
+            {!level.boss && (
+              <span className="col-span-2 text-center text-[10.5px] font-bold text-slate-300 border-t border-white/25 pt-1">
+                Pick one of these two, not both
+              </span>
+            )}
           </div>
         </div>
       )}
