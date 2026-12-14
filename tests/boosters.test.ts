@@ -22,11 +22,11 @@ describe('boosters', () => {
   });
 
   it('awards boosters, picks the least-held one, and formats rewards', () => {
-    expect(leastHeldBooster(loadBoosters())).toBe('bridge');
-    const updated = awardBoosters({ undo: 1, hammer: 1, pocket: 1, bridge: 1 });
-    expect(updated).toEqual({ undo: 4, hammer: 4, pocket: 4, bridge: 3 });
-    expect(formatBoosterGrant({ undo: 1, hammer: 1, pocket: 1, bridge: 1 })).toBe('+1 of every booster');
-    expect(formatBoosterGrant({ hammer: 1 })).toBe('+1 Rock Breaker');
+    expect(leastHeldBooster(loadBoosters())).toBe('swap');
+    const updated = awardBoosters({ undo: 1, hammer: 1, pocket: 1, bridge: 1, swap: 1 });
+    expect(updated).toEqual({ undo: 4, hammer: 4, pocket: 4, bridge: 3, swap: 2 });
+    expect(formatBoosterGrant({ undo: 1, hammer: 1, pocket: 1, bridge: 1, swap: 1 })).toBe('+1 of every booster');
+    expect(formatBoosterGrant({ hammer: 1 })).toBe('+1 Shockwave');
     expect(formatBoosterGrant({})).toBe('');
   });
 
@@ -39,7 +39,7 @@ describe('boosters', () => {
     s = applyMove(s, pocket, { x: 0, y: 13 });
     // Bridge connects diagonally to (0, 13) and hops over the water at (2, 12)
     expect(isValidMove(bridge.shape, { x: 1, y: 12 }, 1, s.board, false)).toBe(true);
-    expect(startingHand(s, 1).some(p => p.id === 'boost-1')).toBe(true);
+    expect(startingHand(s, 1).some(p => p.id === 'boost-W')).toBe(true);
     expect(replay(s).at(-1)!.scores).toEqual(s.scores);
   });
 

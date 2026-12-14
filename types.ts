@@ -19,6 +19,10 @@ export interface Cell extends Point {
   bridge?: boolean;
   // Set on a placed piece's bridge square that hopped an occupied square, so it never claimed it
   hopped?: boolean;
+  // Wild Square booster: may go on any empty square, with no corner or side rules
+  wild?: boolean;
+  // Core Bridge booster: a solid square that scores double wherever it lands
+  double?: boolean;
 }
 
 export interface Piece {
@@ -40,6 +44,7 @@ export interface ScoreBreakdown {
   core: number;   // squares held in the Core
   surround: number;  // points from surrounding opponent pieces
   bonus?: number;    // points from covering bonus gem tiles (+2 each)
+  double?: number;   // Core Bridge ends scoring double outside the Core
   allPlaced: number; // bonus for placing every piece
   total: number;
 }

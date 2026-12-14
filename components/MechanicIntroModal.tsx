@@ -1,7 +1,9 @@
 import React from 'react';
 import Modal from './Modal';
 
-export type MechanicId = 'rock' | 'gem' | 'shape' | 'water' | 'ice';
+export type BoosterIntroId = 'booster-undo' | 'booster-hammer' | 'booster-pocket' | 'booster-bridge' | 'booster-swap';
+export type MechanicId = 'rock' | 'gem' | 'shape' | 'water' | 'ice' | BoosterIntroId;
+export const isBoosterIntro = (id: MechanicId): id is BoosterIntroId => id.startsWith('booster-');
 
 interface MechanicInfo {
   id: MechanicId;
@@ -11,12 +13,51 @@ interface MechanicInfo {
   icon: React.ReactNode;
 }
 
+const boosterIcon = (src: string) => (
+  <img src={src} alt="" aria-hidden draggable={false} className="w-11 h-11 shrink-0 rounded-xl" />
+);
+
 const MECHANICS: Record<MechanicId, MechanicInfo> = {
+  'booster-undo': {
+    id: 'booster-undo',
+    title: 'Booster: Undo',
+    summary: 'Takes back your last move, once per level.',
+    tip: 'Here’s one on us! Tap the Undo button under the board, then tap again to confirm.',
+    icon: boosterIcon('./boosters/undo.png'),
+  },
+  'booster-hammer': {
+    id: 'booster-hammer',
+    title: 'Booster: Shockwave',
+    summary: 'Clears a 2×2 area of rocks and rival squares. Every rival square it clears moves its point to you.',
+    tip: 'Here’s one on us! Tap Blast, tap a spot to aim (it shows the swing), then tap again to fire.',
+    icon: boosterIcon('./boosters/hammer.png'),
+  },
+  'booster-pocket': {
+    id: 'booster-pocket',
+    title: 'Booster: Wild Square',
+    summary: 'A single square you can put on ANY empty square: no corner touch, no side rules.',
+    tip: 'Here’s one on us! Use it to plug the last gap around a rival piece for +2.',
+    icon: boosterIcon('./boosters/pocket.png'),
+  },
+  'booster-bridge': {
+    id: 'booster-bridge',
+    title: 'Booster: Core Bridge',
+    summary: 'A 3-long bridge whose middle hops over anything. Its star end scores double, anywhere on the board.',
+    tip: 'Here’s one on us! Tap Bridge twice to add it to your hand.',
+    icon: boosterIcon('./boosters/bridge.png'),
+  },
+  'booster-swap': {
+    id: 'booster-swap',
+    title: 'Booster: Swap',
+    summary: "Trade one piece in your hand for the rival's best piece they haven't played yet.",
+    tip: 'Here’s one on us! Tap Swap, then tap the piece you want to give away.',
+    icon: boosterIcon('./boosters/swap.png'),
+  },
   rock: {
     id: 'rock',
     title: 'Solid Rocks',
     summary: 'Stone walls block both normal pieces and Bridges.',
-    tip: 'Route around them, trap rivals against them, or smash one with a Hammer!',
+    tip: 'Route around them, trap rivals against them, or blast them with a Shockwave!',
     icon: (
       <svg viewBox="0 0 40 40" className="w-11 h-11 shrink-0" aria-hidden>
         <rect x="3" y="5" width="34" height="32" rx="9" fill="#3f3960" />
@@ -89,15 +130,16 @@ const MechanicIntroModal: React.FC<{
 }> = ({ mechanics, onClose }) => {
   const items = mechanics.map(id => MECHANICS[id]).filter(Boolean);
   if (!items.length) return null;
-  const title = items.length === 1 ? items[0].title : 'New on the Board!';
+  const allBoosters = mechanics.every(isBoosterIntro);
+  const title = items.length === 1 ? items[0].title : allBoosters ? 'New Boosters!' : 'New on the Board!';
 
   return (
     <Modal title={title} onClose={onClose}>
       <div className="space-y-3">
         <p className="text-center text-[13px] font-bold text-slate-200 -mt-1">
-          {items.length === 1
-            ? 'New board feature unlocked in this level:'
-            : 'New board features unlocked in this level:'}
+          {allBoosters
+            ? (items.length === 1 ? 'New booster unlocked:' : 'New boosters unlocked:')
+            : 'New in this level:'}
         </p>
 
         {items.map(item => (

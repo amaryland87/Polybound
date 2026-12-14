@@ -42,6 +42,11 @@ export const PieceGlyph = React.memo<{ piece: Piece; player: Player; size?: numb
           <SkinBlock key={i} x={offX + c.x * unit + 0.3} y={offY + c.y * unit + 0.3} s={unit - 0.6} player={player} skin={skin} prefix={prefix} />
         )
       ))}
+      {piece.shape.filter(c => c.double).map((c, i) => (
+        // Core Bridge's double-scoring end
+        <text key={`d${i}`} x={offX + c.x * unit + unit / 2} y={offY + c.y * unit + unit / 2 + 2.6} textAnchor="middle"
+          fontSize={7.5} fill="#ffe14d" stroke="#5a2b00" strokeWidth={0.6} paintOrder="stroke">★</text>
+      ))}
     </svg>
   );
 });
@@ -179,7 +184,11 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
               >
                 <PieceGlyph piece={piece} player={player} highlight={isSelected} size={Math.floor(layout.tile * 0.8)} skin={skin} />
                 <span className={`absolute -bottom-0.5 -right-0.5 min-w-[17px] h-[17px] text-[10px] leading-[17px] px-1 rounded-full font-display text-white bg-[#4a3fd0] shadow-[0_2px_0_#2a1f8f,inset_0_1px_0_rgba(255,255,255,0.35)]`}>{piece.size}</span>
-                {isBridge && (
+                {piece.shape.some(c => c.wild) ? (
+                  <span className={`absolute -top-1.5 text-[7.5px] px-1 leading-[11px] left-1/2 -translate-x-1/2 font-display tracking-wide rounded-full text-white bg-gradient-to-b from-[#ff9ed8] to-[#f23d9b] ring-1 ring-white/80 shadow-[0_1.5px_0_#a81965]`}>WILD</span>
+                ) : piece.shape.some(c => c.double) ? (
+                  <span className={`absolute -top-1.5 text-[7.5px] px-1 leading-[11px] left-1/2 -translate-x-1/2 font-display tracking-wide rounded-full whitespace-nowrap text-[#6e3b00] bg-gradient-to-b from-[#fff071] to-[#ffbe0b] ring-1 ring-white/80 shadow-[0_1.5px_0_#a86a00]`}>CORE BRIDGE</span>
+                ) : isBridge && (
                   <span className={`absolute -top-1.5 text-[7.5px] px-1 leading-[11px] left-1/2 -translate-x-1/2 font-display tracking-wide rounded-full text-white bg-gradient-to-b from-[#a77bff] to-[#6938eb] ring-1 ring-white/80 shadow-[0_1.5px_0_#3f18a8]`}>BRIDGE</span>
                 )}
               </button>

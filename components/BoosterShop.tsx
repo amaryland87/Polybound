@@ -1,7 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import Modal from './Modal';
-import { BOOSTERS, BoosterInventory } from '../utils/boosters';
-import { BOOSTER_PACKS, BoosterPack, buyBoosterPack, priceFor, purchasesAvailable, restoreAvailable, restorePurchases, subscribeStorePrices } from '../utils/store';
+import { BOOSTERS, BoosterId, BoosterInventory } from '../utils/boosters';
+import { BOOSTER_PACKS, BoosterPack, COIN_PACKS, CoinPack, buyBoosterPack, buyBoosterWithCoins, buyCoinPack, priceFor, purchasesAvailable, restoreAvailable, restorePurchases, subscribeStorePrices } from '../utils/store';
+import { BOOSTER_PRICES, coinBalance } from '../utils/coins';
+
+export const CoinBadge: React.FC<{ coins: number; className?: string }> = ({ coins, className = '' }) => (
+  <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gradient-to-b from-[#fff071] to-[#ffbe0b] text-[#6e3b00] font-display text-[13px] shadow-[0_2px_0_#a86a00] ${className}`}>
+    <span aria-hidden>🪙</span><span>{coins}</span><span className="sr-only"> coins</span>
+  </span>
+);
 import { isNative } from '../utils/native';
 
 const BoosterShop: React.FC<{
@@ -9,7 +16,9 @@ const BoosterShop: React.FC<{
   onBought: () => void;
   onClose?: () => void;
   page?: boolean;
-}> = ({ boosters, onBought, onClose, page = false }) => {
+  focus?: BoosterId | 'coins'; // what the player came here for, shown first
+}> = ({ boosters, onBought, onClose, page = false, focus }) => {
+  const [coins, setCoins] = useState(coinBalance);
   const [busy, setBusy] = useState<string | null>(null);
   const [restoring, setRestoring] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -35,6 +44,36 @@ const BoosterShop: React.FC<{
         : 'In-app purchases are available in the iOS app. Earn free boosters from the Daily Wheel & 3★ clears!');
     }
   };
+
+  const buyCoins = async (pack: CoinPack) => {
+    setBusy(pack.id);
+    setNote(null);
+    const result = await buyCoinPack(pack);
+    setBusy(null);
+    if (result === 'purchased') {
+      setCoins(coinBalance());
+      onBought();
+      setNote(`+${pack.coins} coins!`);
+    } else if (result === 'error') {
+      setNote("Purchase couldn't be completed. Please check your connection or payment method and try again.");
+    } else if (result === 'unavailable') {
+      setNote(isNative
+        ? 'Store is currently unavailable. Please check your connection and try again.'
+        : 'In-app purchases are available in the iOS app. Win levels and the Daily to earn coins!');
+    }
+  };
+
+  const buySingle = (id: BoosterId) => {
+    if (!buyBoosterWithCoins(id)) {
+      setNote('Not enough coins yet. Grab a coin pack below, or win levels to earn more.');
+      return;
+    }
+    setCoins(coinBalance());
+    onBought();
+    setNote(`+1 ${BOOSTERS.find(b => b.id === id)!.name}!`);
+  };
+
+  const singles = [...BOOSTERS].sort((a, b) => (a.id === focus ? -1 : b.id === focus ? 1 : 0));
 
   const restore = async () => {
     if (restoring || !!busy) return;
@@ -65,7 +104,7 @@ const BoosterShop: React.FC<{
       onClose={onClose}
     >
       <p className="text-[12.5px] text-slate-200 mb-3 text-center">
-        Stock up on Saga boosters — or earn free ones from the Daily Spin Wheel, Daily wins, 3★ clears &amp; Bosses.
+        Buy a single booster with coins, or stock up. Coins also come from level wins, the Daily and the Spin Wheel.
       </p>
 
       {/* Current stash */}
@@ -82,7 +121,43 @@ const BoosterShop: React.FC<{
         ))}
       </div>
 
+      <div className="flex items-center justify-center mb-2">
+        <CoinBadge coins={coins} />
+      </div>
+
+      {/* One booster at a time, for coins */}
+      <div className="grid grid-cols-2 gap-2 mb-4">
+        {singles.map(b => (
+          <button key={b.id} onClick={() => buySingle(b.id)} disabled={!!busy || restoring}
+            className={`btn3d btn-white flex items-center gap-2 p-2 rounded-2xl text-left disabled:opacity-60 ${b.id === focus ? 'ring-4 ring-[#ffd23f]' : ''}`}>
+            <img src={b.image} alt="" aria-hidden draggable={false} className="w-9 h-9 shrink-0 rounded-xl" />
+            <span className="flex-1 min-w-0">
+              <span className="block font-display text-[14px] leading-tight text-[#3b2fae]">{b.name}</span>
+              <span className="block text-[12px] font-extrabold text-[#a86a00]" style={{ textShadow: 'none' }}>🪙 {BOOSTER_PRICES[b.id]}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+
       <div className="space-y-3">
+        {COIN_PACKS.map(pack => (
+          <button
+            key={pack.id}
+            onClick={() => buyCoins(pack)}
+            disabled={!!busy || restoring || !available}
+            className={`btn3d btn-white w-full flex items-center gap-3 p-3 rounded-2xl text-left disabled:opacity-60 ${focus === 'coins' ? 'ring-4 ring-[#ffd23f]' : ''}`}
+          >
+            <span aria-hidden className="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-3xl bg-gradient-to-b from-[#fff071] to-[#ffbe0b] shadow-[0_3px_0_rgba(0,0,0,0.22)]">🪙</span>
+            <span className="flex-1 min-w-0">
+              <span className="block font-display text-lg leading-tight text-[#3b2fae]">{pack.coins} Coins</span>
+              <span className="block text-[11px] font-extrabold text-[#5b4fd6]/90" style={{ textShadow: 'none' }}>For continues, boosters and lives</span>
+              {pack.tag && <span className="block text-[11px] font-extrabold text-[#1a8f2a]" style={{ textShadow: 'none' }}>{pack.tag}</span>}
+            </span>
+            <span className="shrink-0 px-3 py-1 rounded-full font-display text-sm text-white bg-gradient-to-b from-[#8ff05a] to-[#2fbf3a] shadow-[0_3px_0_#1a7f26]">
+              {busy === pack.id ? '…' : priceFor(pack.id, pack.price)}
+            </span>
+          </button>
+        ))}
         {BOOSTER_PACKS.map(pack => (
           <button
             key={pack.id}

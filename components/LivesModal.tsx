@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import Modal from './Modal';
 import { LivesSnapshot, MAX_LIVES, formatLifeTimer, formatUnlimited } from '../utils/lives';
-import { LIFE_PACKS, UNLIMITED_PACKS, UnlimitedPack, buyLifePack, buyUnlimitedPack, priceFor, purchasesAvailable, subscribeStorePrices } from '../utils/store';
+import { LIFE_PACKS, UNLIMITED_PACKS, UnlimitedPack, buyLifePack, buyUnlimitedPack, priceFor, purchasesAvailable, refillLivesWithCoins, subscribeStorePrices } from '../utils/store';
+import { LIFE_REFILL_COINS, coinBalance } from '../utils/coins';
 import { isNative } from '../utils/native';
 
 const HeartIcon: React.FC<{ on: boolean; className?: string }> = ({ on, className = 'w-8 h-8' }) => (
@@ -54,6 +55,18 @@ const LivesModal: React.FC<{
         ? 'Store is currently unavailable. Your next life regenerates automatically!'
         : 'In-app purchases are available in the iOS app. Your next life regenerates automatically!');
     }
+  };
+
+  const [coins, setCoins] = useState(coinBalance);
+  const refillWithCoins = () => {
+    if (lives.full || busy) return;
+    if (!refillLivesWithCoins()) {
+      setNote(`A refill costs ${LIFE_REFILL_COINS} coins. Win levels or the Daily to earn more.`);
+      return;
+    }
+    setCoins(coinBalance());
+    onRefilled?.();
+    setNote(`Lives refilled to ${MAX_LIVES} / ${MAX_LIVES}!`);
   };
 
   const buyUnlimited = async (u: UnlimitedPack) => {
@@ -115,6 +128,26 @@ const LivesModal: React.FC<{
             +1 ♥
           </span>
         </div>
+
+        {/* Refill with coins: works without the store */}
+        <button
+          onClick={refillWithCoins}
+          disabled={lives.full || busy || lives.unlimited}
+          className="btn3d btn-white w-full p-3 rounded-2xl mb-3 text-left flex items-center gap-3 disabled:opacity-60"
+        >
+          <span className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-b from-[#ff7a98] to-[#e01e41] shadow-[0_3px_0_#8f0b23]">
+            <HeartIcon on className="w-6 h-6" />
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block font-display text-[17px] text-[#3b2fae] leading-tight">Refill with coins</span>
+            <span className="block text-[11.5px] font-extrabold text-[#5b4fd6]/90" style={{ textShadow: 'none' }}>
+              {lives.full ? 'Already full' : `You have 🪙 ${coins}`}
+            </span>
+          </span>
+          <span className="shrink-0 px-3 py-1 rounded-full font-display text-sm text-[#6e3b00] bg-gradient-to-b from-[#fff071] to-[#ffbe0b] shadow-[0_3px_0_#a86a00]">
+            🪙 {LIFE_REFILL_COINS}
+          </span>
+        </button>
 
         {/* StoreKit / RevenueCat Life Refill button (shown when IAP is available) */}
         {available && (
