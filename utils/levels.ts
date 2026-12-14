@@ -8,7 +8,7 @@
 //  - goals: some levels also require a goal beyond winning (hold the Core, win big, cover gems,
 //    shatter ice, push into the rival's half, place every piece…); late bosses ask for two at once
 // Every 10th level is a boss: the next rival up, tuned harder, with a tougher goal.
-import { Piece, Point, BoardShape, GameState, WATER } from '../types';
+import { Piece, Point, BoardShape, GameState } from '../types';
 import { PIECES_TEMPLATE } from '../constants';
 import { AIProfile, AI_PROFILES } from './aiLogic';
 import { CORE_SIZE, coreStart, isInCore, makeBoardShape } from './gameLogic';
@@ -46,7 +46,7 @@ export type SimpleGoal =
   | { kind: 'placed'; n: number }     // place at least n of your pieces
   | { kind: 'safe' }                  // finish without any of your pieces enclosed
   | { kind: 'gems'; n: number }       // cover at least n gem tiles (gem levels only)
-  | { kind: 'bridge'; n: number }     // bridge over at least n water squares (water levels only)
+  | { kind: 'bridge'; n: number }     // hop a bridge over something (water, ice or a piece) n times (water levels only)
   | { kind: 'shatter'; n: number }    // shatter at least n cracked-ice blocks (ice levels only)
   | { kind: 'advance'; n: number }    // hold at least n squares in the rival's half of the board
   | { kind: 'all' };                  // place every piece in your hand
@@ -370,8 +370,9 @@ export function sizedGoal(kind: SimpleGoal['kind'], c: GoalContext, easy = false
     // Gems, water and ice come in mirrored pairs, one of each pair on your side
     case 'gems': return { kind, n: Math.max(1, Math.floor(c.terrain.gems / 2)) };
     case 'bridge': return { kind, n: 1 };
-    case 'shatter': return { kind, n: Math.min(Math.floor(c.terrain.ice / 2), 2 + hard) };
-    case 'advance': return { kind, n: Math.round(c.size * (0.5 + t * 0.25)) + hard * 2 - (easy ? 2 : 0) };
+    // Simulated play (tests/goals.test.ts) found 3 ice and more than 10 squares across too hard
+    case 'shatter': return { kind, n: Math.min(Math.floor(c.terrain.ice / 2), 2) };
+    case 'advance': return { kind, n: Math.min(10, Math.round(c.size * (0.45 + t * 0.25)) + hard) - (easy ? 2 : 0) };
     case 'all': return { kind };
     case 'safe': return { kind };
   }
@@ -387,14 +388,15 @@ export function makeGoal(index: number, rand: () => number, boss: boolean, size:
   if (index >= 15) kinds.push('placed');
   if (index >= 20) kinds.push('advance');
   if (index >= 30) kinds.push('safe');
+  // Placing your whole hand is hard on a boss board, so it's a goal for regular late levels only
+  if (index >= 40 && !boss) kinds.push('all');
   // Board features double their chance, so the goal tends to be about what's new on the board
   if (terrain.gems >= 2) kinds.push('gems', 'gems');
   if (terrain.water >= 2) kinds.push('bridge', 'bridge');
   if (terrain.ice >= 4) kinds.push('shatter', 'shatter');
-  if (boss && world >= 3) kinds.push('all');
   const kind = kinds[Math.floor(rand() * kinds.length)];
-  // From world 6, bosses pair the drawn goal with a second, easier one. Margin and "every piece" stay
-  // single, since they already ask a lot.
+  // From world 6, bosses pair the drawn goal with a second, easier one. Margin stays single, since it
+  // already asks a lot.
   if (boss && world >= 5 && kind !== 'margin' && kind !== 'all') {
     const others = kinds.filter(k => k !== kind && k !== 'margin' && k !== 'all' && k !== 'placed');
     const second = others[Math.floor(rand() * others.length)];
@@ -518,7 +520,7 @@ const simpleGoalText = (g: SimpleGoal): string => {
     case 'placed': return `Place ${g.n} of your pieces`;
     case 'safe': return "Don't get any piece enclosed";
     case 'gems': return `Cover ${g.n} ${g.n === 1 ? 'gem' : 'gems'}`;
-    case 'bridge': return g.n === 1 ? 'Bridge over water' : `Bridge over ${g.n} water squares`;
+    case 'bridge': return g.n === 1 ? 'Make a bridge hop' : `Make ${g.n} bridge hops`;
     case 'shatter': return `Shatter ${g.n} ice`;
     case 'advance': return `Hold ${g.n} squares in the rival's half`;
     case 'all': return 'Place every piece';
@@ -536,11 +538,13 @@ export interface GoalStatus {
   placed: number;      // pieces you've placed
   ownEnclosed: number; // your pieces that got enclosed
   gems: number;        // gem tiles you cover
-  bridged: number;     // water squares your bridges pass over
+  bridged: number;     // squares your bridges hop over (water, ice or pieces)
   shattered: number;   // cracked ice you've shattered
   advanced: number;    // your squares in the rival's half
   left: number;        // pieces still in your hand
 }
+
+const EXTRA_PIECE = /^(boost|gift|pre)-/;
 
 // Where player 1 stands on a goal in a game
 export const goalStatusFor = (gs: GameState): GoalStatus => {
@@ -550,7 +554,7 @@ export const goalStatusFor = (gs: GameState): GoalStatus => {
   let bridged = 0;
   for (const p of gs.placedHistory) {
     if (p.playerId !== 1) continue;
-    for (const c of p.shape) if (c.hopped && gs.board[c.y + p.origin.y]?.[c.x + p.origin.x] === WATER) bridged++;
+    for (const c of p.shape) if (c.hopped) bridged++;
   }
   return {
     core: gs.breakdown[1].core,
@@ -562,7 +566,8 @@ export const goalStatusFor = (gs: GameState): GoalStatus => {
     bridged,
     shattered: gs.shattered?.[1] ?? 0,
     advanced,
-    left: gs.player1Pieces.length,
+    // Booster and gift pieces are extras, never needed for "every piece"
+    left: gs.player1Pieces.filter(p => !EXTRA_PIECE.test(p.id)).length,
   };
 };
 

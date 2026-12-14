@@ -18,7 +18,8 @@ describe('level goals', () => {
           expect(l.hand.some(p => p.shape.some(c => c.bridge))).toBe(true);
         }
         if (g.kind === 'shatter') expect(g.n).toBeLessThanOrEqual(l.ice.length / 2);
-        if (g.kind === 'advance') expect(g.n).toBeLessThanOrEqual(l.size);
+        if (g.kind === 'advance') expect(g.n).toBeLessThanOrEqual(10);
+        if (g.kind === 'shatter') expect(g.n).toBeLessThanOrEqual(2);
       }
     }
   });
@@ -27,7 +28,7 @@ describe('level goals', () => {
     expect(all.slice(0, 4).every(l => !l.goal)).toBe(true);
     expect(all.filter(l => l.boss).every(l => l.goal)).toBe(true);
     for (const l of all) if (l.goal?.kind === 'both') expect(l.boss && l.world >= 5).toBe(true);
-    for (const l of all) if (l.goal?.kind === 'all') expect(l.boss).toBe(true);
+    for (const l of all) if (l.goal?.kind === 'all') expect(!l.boss && l.index >= 40).toBe(true);
   });
 
   it('uses the new goals somewhere in the saga', () => {
@@ -40,6 +41,7 @@ describe('level goals', () => {
     for (const l of all) if (l.goal) expect(goalText(l.goal)).not.toMatch(/undefined|NaN/);
     expect(goalText({ kind: 'both', goals: [{ kind: 'core', n: 4 }, { kind: 'safe' }] })).toBe("Hold 4+ Core squares + don't get any piece enclosed");
     expect(isYesNoGoal({ kind: 'bridge', n: 1 })).toBe(true);
+    expect(goalText({ kind: 'bridge', n: 1 })).toBe('Make a bridge hop');
   });
 });
 
@@ -60,7 +62,7 @@ describe('goal tracking', () => {
     expect(goalMet({ kind: 'gems', n: 1 }, st)).toBe(true);
   });
 
-  it('counts water squares a bridge passes over', () => {
+  it('counts squares a bridge hops over', () => {
     let s = createInitialState(null, 1, [], { water: [{ x: 1, y: 13 }] });
     expect(goalStatusFor(s).bridged).toBe(0);
     s = applyMove(s, piece('B-1'), { x: 0, y: 13 });
@@ -69,8 +71,8 @@ describe('goal tracking', () => {
     expect(goalMet({ kind: 'bridge', n: 1 }, goalStatusFor(s))).toBe(true);
   });
 
-  it('tracks "every piece" and pairs of goals', () => {
-    let s = createInitialState(null, 1, [], { pieces: [piece('1-1'), piece('2-1')] });
+  it('tracks "every piece" (booster pieces aside) and pairs of goals', () => {
+    let s = createInitialState(null, 1, [], { pieces: [piece('1-1'), piece('2-1'), { ...piece('1-1'), id: 'boost-W' }] });
     const every: Goal = { kind: 'all' };
     expect(goalProgress(every, goalStatusFor(s))).toEqual([0, 2]);
     s = applyMove(s, piece('1-1'), { x: 0, y: 13 });
@@ -85,7 +87,8 @@ describe('goal tracking', () => {
     const ahead = { ...s, scores: { 1: 5, 2: 0 } };
     expect(canStillSucceed(ahead, { kind: 'shatter', n: 1 })).toBe(true);
     expect(canStillSucceed(ahead, { kind: 'shatter', n: 2 })).toBe(false);
-    expect(canStillSucceed(ahead, { kind: 'bridge', n: 1 })).toBe(false); // no water on this board
+    expect(canStillSucceed({ ...ahead, player1Pieces: [piece('1-1')] }, { kind: 'bridge', n: 1 })).toBe(false); // no bridge piece left
+    expect(canStillSucceed(ahead, { kind: 'bridge', n: 1 })).toBe(true);
     expect(canStillSucceed(ahead, { kind: 'gems', n: 1 })).toBe(false);   // no gems either
     expect(canStillSucceed(ahead, { kind: 'both', goals: [{ kind: 'shatter', n: 1 }, { kind: 'gems', n: 1 }] })).toBe(false);
     expect(s.board[5][5]).toBe(ICE);

@@ -1,7 +1,7 @@
 // Continue after a loss: whether keeping on playing could still turn the level around.
 // An offer the player pays for and can't possibly win teaches them never to pay again, so the offer is
 // only made when the points still in reach (an estimate, generous on purpose) could close the gap.
-import { GameState, ICE, Player, WATER } from '../types';
+import { GameState, ICE, Player } from '../types';
 import { CORE_SIZE, coreStart, opponentOf, openSides, ownedCells, removablePieces, removePieceToContinue } from './gameLogic';
 import { Goal, GoalStatus, SimpleGoal, goalStatusFor } from './levels';
 
@@ -49,8 +49,7 @@ function goalStillReachable(state: GameState, goal: SimpleGoal, st: GoalStatus, 
     }
     case 'bridge': {
       const spans = hand.reduce((sum, p) => sum + p.shape.filter(c => c.bridge).length, 0);
-      const water = state.board.some(row => row.includes(WATER));
-      return st.bridged + (water ? spans : 0) >= goal.n;
+      return st.bridged + spans >= goal.n;
     }
     case 'shatter': {
       const ice = state.board.reduce((sum, row) => sum + row.filter(v => v === ICE).length, 0);
