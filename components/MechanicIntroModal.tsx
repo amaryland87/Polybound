@@ -42,7 +42,7 @@ const MECHANICS: Record<MechanicId, MechanicInfo> = {
   'booster-bridge': {
     id: 'booster-bridge',
     title: 'Booster: Core Bridge',
-    summary: 'A 5-long bridge that hops over anything. Its two solid ends score double, anywhere on the board.',
+    summary: 'A 3-long bridge whose middle hops over anything. Its star end scores double, anywhere on the board.',
     tip: 'Here’s one on us! Tap Bridge twice to add it to your hand.',
     icon: boosterIcon('./boosters/bridge.png'),
   },

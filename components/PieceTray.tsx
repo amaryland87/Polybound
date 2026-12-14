@@ -42,6 +42,11 @@ export const PieceGlyph = React.memo<{ piece: Piece; player: Player; size?: numb
           <SkinBlock key={i} x={offX + c.x * unit + 0.3} y={offY + c.y * unit + 0.3} s={unit - 0.6} player={player} skin={skin} prefix={prefix} />
         )
       ))}
+      {piece.shape.filter(c => c.double).map((c, i) => (
+        // Core Bridge's double-scoring end
+        <text key={`d${i}`} x={offX + c.x * unit + unit / 2} y={offY + c.y * unit + unit / 2 + 2.6} textAnchor="middle"
+          fontSize={7.5} fill="#ffe14d" stroke="#5a2b00" strokeWidth={0.6} paintOrder="stroke">★</text>
+      ))}
     </svg>
   );
 });

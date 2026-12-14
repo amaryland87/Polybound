@@ -55,7 +55,7 @@ export const BOOSTERS: BoosterMeta[] = [
     id: 'bridge',
     name: 'Core Bridge',
     short: 'Bridge',
-    detail: 'A 5-long bridge whose solid ends score double anywhere',
+    detail: 'A 3-long bridge whose star end scores double anywhere',
     icon: '🌉',
     image: './boosters/bridge.png',
     colors: ['#8fd8ff', '#2f9ff0', '#1a5ea3'],
@@ -150,17 +150,15 @@ export function makePocketPiece(id = 'boost-W'): Piece {
   return { id, size: 1, shape: [{ x: 0, y: 0, wild: true }] };
 }
 
-// Core Bridge: solid ends that score double, three bridge squares between them
+// Core Bridge: 3 long, a bridge square in the middle that hops, one end that scores double
 export function makeBridgePiece(id = 'boost-CB'): Piece {
   return {
     id,
-    size: 5,
+    size: 3,
     shape: [
       { x: 0, y: 0, double: true },
       { x: 1, y: 0, bridge: true },
-      { x: 2, y: 0, bridge: true },
-      { x: 3, y: 0, bridge: true },
-      { x: 4, y: 0, double: true },
+      { x: 2, y: 0 },
     ],
   };
 }

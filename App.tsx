@@ -2,7 +2,7 @@ import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallba
 import { Player, Piece, Point, GameState, ROCK } from './types';
 import { PIECES_TEMPLATE, PLAYER_COLORS } from './constants';
 import {
-  rotatePiece, flipPiece, normalizeShape, isValidMove, applyMove, advanceTurn, keepTurn, isFreePiece, playMove, canPlayerMove, findAllValidMoves, createInitialState, finishGame,
+  rotatePiece, flipPiece, normalizeShape, isValidMove, applyMove, advanceTurn, keepTurn, isFreePiece, applyFreeMove, canPlayerMove, findAllValidMoves, createInitialState, finishGame,
   getAnchors, hasPlaced, opponentOf, clampOrigin, originAround, pivotOf, ownedCells, isInCore, withScores,
   explainInvalid, moveGain, bridgedSquares, analyzeTurnMoves, enclosureThreats, placePiece,
   removablePieces, removePieceToContinue,
@@ -1444,7 +1444,9 @@ const App: React.FC = () => {
       setPendingBooster(id);
       const worth = boosterValue(id, stateRef.current);
       const name = id === 'pocket' ? 'Wild Square' : 'Core Bridge';
-      showToast(`Tap again to add ${name}${worth && worth.value > 0 ? ` · ${worth.text} now` : ''}`);
+      const afterBlast = turnBoosters.includes('hammer');
+      const worthText = worth && worth.value > 0 ? (afterBlast ? ` · +${worth.value}, uses your move after a Shockwave` : ` · ${worth.text} now`) : '';
+      showToast(`Tap again to add ${name}${worthText}`);
       return;
     }
     setPendingBooster(null);
@@ -1462,7 +1464,8 @@ const App: React.FC = () => {
     setPlacement(null);
     sfx.unlock(0);
     const combo = noteTurnBooster(id);
-    showToast(`${id === 'pocket' ? 'Wild Square: any empty square' : 'Core Bridge: ends score ×2'}${combo}`);
+    const usesMove = turnBoosters.includes('hammer') ? ' · uses your move after a Shockwave' : '';
+    showToast(`${id === 'pocket' ? 'Wild Square: any empty square' : 'Core Bridge: ★ end scores ×2'}${usesMove || combo}`);
   };
 
   // Shockwave: the first tap aims (and shows the swing), a second tap on the same spot fires
@@ -1787,7 +1790,7 @@ const App: React.FC = () => {
         const before = stateRef.current;
         const placed = placePiece(before, selectedPiece, previewOrigin);
         const { state: boosted, bonus } = applyCombo(before, placed);
-        const free = isFreePiece(selectedPiece);
+        const free = isFreePiece(selectedPiece) && !turnBoosters.includes('hammer');
         setGameState(prev => (prev.turn === expectedTurn ? (free ? keepTurn(boosted) : advanceTurn(boosted)) : prev));
         if (bonus > 0) {
           const cells = ownedCells(placed.lastPlacement!, placed.board);
@@ -1796,9 +1799,10 @@ const App: React.FC = () => {
           showToast(`COMBO! +${bonus} bonus`);
         }
       } else {
-        // Wild Squares and Core Bridges are free actions: you keep your turn
-        setGameState(prev => (prev.turn === expectedTurn ? playMove(prev, selectedPiece, previewOrigin) : prev));
-        if (isFreePiece(selectedPiece)) window.setTimeout(() => showToast('Free action: still your turn!'), 120);
+        // Wild Squares and Core Bridges are free actions (you keep your turn), except right after a Shockwave
+        const free = isFreePiece(selectedPiece) && !turnBoosters.includes('hammer');
+        setGameState(prev => (prev.turn === expectedTurn ? (free ? applyFreeMove(prev, selectedPiece, previewOrigin) : applyMove(prev, selectedPiece, previewOrigin)) : prev));
+        if (free) window.setTimeout(() => showToast('Free action: still your turn!'), 120);
       }
     }
     stuckDeclinedRef.current = false;

@@ -21,14 +21,14 @@ describe('Wild Square', () => {
 });
 
 describe('Core Bridge', () => {
-  it('scores its solid ends double outside the Core', () => {
+  it('scores its star end double outside the Core', () => {
     let s = createInitialState(null, 1);
     const bridge = makeBridgePiece();
     s = { ...s, player1Pieces: [...s.player1Pieces, bridge] };
     const before = s.scores[1];
     s = placePiece(s, bridge, { x: 0, y: 13 });
-    expect(s.breakdown[1].double).toBe(2);
-    expect(s.scores[1] - before).toBe(5 + 2);
+    expect(s.breakdown[1].double).toBe(1);
+    expect(s.scores[1] - before).toBe(3 + 1);
   });
 });
 
@@ -59,7 +59,7 @@ describe('Swap', () => {
     expect(swapPick(s)!.id).toBe('5-1');
     expect(applySwap(s, 'boost-CB', '5-1')).toBeNull();
     const after = applySwap(s, '1-1', '3-1')!;
-    expect(after.player1Pieces.map(p => p.shape.length).sort()).toEqual([2, 3, 5]);
+    expect(after.player1Pieces.map(p => p.shape.length).sort()).toEqual([2, 3, 3]); // the 2, the Core Bridge and the taken 3
     expect(after.player2Pieces.map(p => p.id).sort()).toEqual(['1-1', '5-1']);
     const best = applySwap(s, '1-1')!;
     expect(best.player2Pieces.map(p => p.id)).toEqual(['1-1', '3-1']);
@@ -114,6 +114,6 @@ describe('combo', () => {
   it('values the Wild Square and Core Bridge by their best move', () => {
     const s = createInitialState(null, 1);
     expect(boosterValue('pocket', s)!.value).toBeGreaterThan(0);
-    expect(boosterValue('bridge', s)!.value).toBeGreaterThanOrEqual(7);
+    expect(boosterValue('bridge', s)!.value).toBeGreaterThanOrEqual(4);
   });
 });

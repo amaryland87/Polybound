@@ -43,7 +43,7 @@ Keyboard only: tab to a piece in the tray, press Space, move it with the arrow k
   - **Undo** takes back your last move.
   - **Shockwave** clears a 2×2 area of rocks and rival squares, and each rival square it clears moves its point to you. Tap to aim (the banner shows the score swing), tap again to fire.
   - **Wild Square** is a single square that goes on any empty square, with no corner or side rules. It's a free action: you keep your turn.
-  - **Core Bridge** is a 5-long bridge whose two solid ends score double anywhere on the board. Also a free action. If none of your pieces fit, you're offered a Wild Square or Core Bridge you hold before your turn is skipped.
+  - **Core Bridge** is a 3-long bridge whose middle hops over anything and whose star end scores double anywhere on the board. Also a free action, except on a turn you've already fired a Shockwave (then a Wild Square or Core Bridge uses your move). If none of your pieces fit, you're offered a Wild Square or Core Bridge you hold before your turn is skipped.
   - **Swap** takes the unplayed rival piece you choose (they lose it) for one of yours that you give up.
   - **Combo:** two different boosters (not Undo) on the same turn add half that turn's move score on top, at most +4.
   - Before you spend one, its first tap says what it's worth right now (the best spot, blast or trade), and every booster lands with a zoom, a burst and its points floating up.
