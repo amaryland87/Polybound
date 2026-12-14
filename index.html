@@ -485,6 +485,71 @@
         to { transform: translateY(105vh) rotate(var(--spin)); opacity: 0.6; }
       }
 
+      /* ── Exciting casual game juice: Hero Callouts, Chest wiggle, Danger vignette, Rival bubble, Wheel chasing bulbs ── */
+      .chest-wiggle {
+        animation: chest-wiggle 3.8s ease-in-out infinite;
+        transform-origin: 50% 85%;
+      }
+      @keyframes chest-wiggle {
+        0%, 74%, 100% { transform: rotate(0deg) scale(1); }
+        79% { transform: rotate(-6deg) scale(1.06); }
+        84% { transform: rotate(6deg) scale(1.06); }
+        89% { transform: rotate(-3deg) scale(1.02); }
+        94% { transform: rotate(2deg) scale(1); }
+      }
+      .hero-callout {
+        animation: hero-callout 1.55s cubic-bezier(0.22, 1.4, 0.36, 1) both;
+        will-change: transform, opacity;
+      }
+      @keyframes hero-callout {
+        0% { opacity: 0; transform: translate(-50%, -42%) scale(0.42) rotate(-5deg); }
+        16% { opacity: 1; transform: translate(-50%, -50%) scale(1.12) rotate(1.5deg); }
+        28% { opacity: 1; transform: translate(-50%, -50%) scale(0.98) rotate(0deg); }
+        76% { opacity: 1; transform: translate(-50%, -52%) scale(1) rotate(0deg); }
+        100% { opacity: 0; transform: translate(-50%, -68%) scale(0.92) rotate(0deg); }
+      }
+      .rival-bubble {
+        animation: rival-bubble 1.85s cubic-bezier(0.22, 1.4, 0.36, 1) both;
+        will-change: transform, opacity;
+      }
+      @keyframes rival-bubble {
+        0% { opacity: 0; transform: translateY(-4px) scale(0.6); }
+        14% { opacity: 1; transform: translateY(0) scale(1.06); }
+        24% { opacity: 1; transform: translateY(0) scale(1); }
+        82% { opacity: 1; transform: translateY(0) scale(1); }
+        100% { opacity: 0; transform: translateY(-4px) scale(0.9); }
+      }
+      .danger-vignette {
+        animation: danger-vignette 1.5s ease-in-out infinite;
+        will-change: opacity;
+      }
+      @keyframes danger-vignette {
+        0%, 100% { opacity: 0.35; }
+        50% { opacity: 0.9; }
+      }
+      .star-slam {
+        animation: star-slam 0.62s cubic-bezier(0.2, 1.65, 0.35, 1) both;
+        animation-timing-function: linear(0, 0.25 12%, 0.95 30%, 1.24 44%, 1.12 56%, 0.96 72%, 1.03 86%, 1);
+        will-change: transform, opacity;
+      }
+      @keyframes star-slam {
+        0% { opacity: 0; transform: scale(2.3) rotate(-28deg); }
+        100% { opacity: 1; transform: scale(1) rotate(0deg); }
+      }
+      .wheel-bulb-a { animation: bulb-chase 0.7s steps(2, end) infinite; }
+      .wheel-bulb-b { animation: bulb-chase 0.7s steps(2, end) 0.35s infinite; }
+      @keyframes bulb-chase {
+        0% { opacity: 1; }
+        50% { opacity: 0.38; }
+      }
+      .wheel-flapper {
+        transform-origin: 50% 22%;
+        transition: transform 0.08s ease-out;
+      }
+      .wheel-flapper.is-hit {
+        transform: translateX(-50%) rotate(-18deg) !important;
+      }
+
       /* Keyboard focus */
       button:focus-visible, input:focus-visible, [role="application"]:focus-visible {
         outline: 3px solid #ffd23f; outline-offset: 3px;
@@ -498,6 +563,8 @@
         }
         /* Keep transient status messages visible until JS removes them instead of collapsing to opacity: 0 */
         .toast { animation: none !important; opacity: 1 !important; transform: translate(-50%, 0) !important; }
+        .hero-callout { animation: none !important; opacity: 1 !important; transform: translate(-50%, -50%) !important; }
+        .rival-bubble { animation: none !important; opacity: 1 !important; }
         .float-up { animation: none !important; opacity: 1 !important; }
         .confetti { display: none; }
       }
@@ -506,6 +573,8 @@
         transition-duration: 0.01ms !important; scroll-behavior: auto !important;
       }
       .reduce-motion .toast { animation: none !important; opacity: 1 !important; transform: translate(-50%, 0) !important; }
+      .reduce-motion .hero-callout { animation: none !important; opacity: 1 !important; transform: translate(-50%, -50%) !important; }
+      .reduce-motion .rival-bubble { animation: none !important; opacity: 1 !important; }
       .reduce-motion .float-up { animation: none !important; opacity: 1 !important; }
       .reduce-motion .confetti { display: none; }
 

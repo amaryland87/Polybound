@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import Modal from './Modal';
+import { CoinIcon, InlineHeart } from './UiIcons';
 import { LivesSnapshot, MAX_LIVES, formatLifeTimer, formatUnlimited } from '../utils/lives';
 import { LIFE_PACKS, UNLIMITED_PACKS, UnlimitedPack, buyLifePack, buyUnlimitedPack, priceFor, purchasesAvailable, refillLivesWithCoins, subscribeStorePrices } from '../utils/store';
 import { LIFE_REFILL_COINS, coinBalance } from '../utils/coins';
@@ -124,8 +125,8 @@ const LivesModal: React.FC<{
               Win today&apos;s Daily Challenge or spin the Bonus Wheel for +1 life!
             </span>
           </span>
-          <span className="shrink-0 px-2.5 py-1 rounded-full bg-[#ff3d68]/30 border border-[#ff7a98]/40 font-display text-[12px] text-[#fff071]">
-            +1 ♥
+          <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#ff3d68]/30 border border-[#ff7a98]/40 font-display text-[12px] text-[#fff071]">
+            +1 <InlineHeart className="w-3.5 h-3.5" />
           </span>
         </div>
 
@@ -141,11 +142,11 @@ const LivesModal: React.FC<{
           <span className="flex-1 min-w-0">
             <span className="block font-display text-[17px] text-[#3b2fae] leading-tight">Refill with coins</span>
             <span className="block text-[11.5px] font-extrabold text-[#5b4fd6]/90" style={{ textShadow: 'none' }}>
-              {lives.full ? 'Already full' : `You have 🪙 ${coins}`}
+              {lives.full ? 'Already full' : <span className="inline-flex items-center gap-1">You have <CoinIcon className="w-3.5 h-3.5" />{coins}</span>}
             </span>
           </span>
-          <span className="shrink-0 px-3 py-1 rounded-full font-display text-sm text-[#6e3b00] bg-gradient-to-b from-[#fff071] to-[#ffbe0b] shadow-[0_3px_0_#a86a00]">
-            🪙 {LIFE_REFILL_COINS}
+          <span className="shrink-0 inline-flex items-center gap-1 px-3 py-1 rounded-full font-display text-sm text-[#6e3b00] bg-gradient-to-b from-[#fff071] to-[#ffbe0b] shadow-[0_3px_0_#a86a00]">
+            <CoinIcon className="w-4 h-4" />{LIFE_REFILL_COINS}
           </span>
         </button>
 

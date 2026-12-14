@@ -53,6 +53,7 @@ interface BoardProps {
   onRemovePiece?: (instanceId: string) => void;
   gems?: Point[];
   guide?: { cells: Point[]; label: string } | null; // lesson shadow: where a piece is meant to go
+  danger?: boolean; // subtle pulsing edge glow on the final moves
 }
 
 // How far above the finger a piece rides while it's dragged by touch, in CSS pixels
@@ -549,6 +550,7 @@ const Board: React.FC<BoardProps> = ({
   onRemovePiece,
   gems = [],
   guide = null,
+  danger = false,
 }) => {
   // Active drag of the piece on the board. `fresh` means this press just set the piece down.
   const dragRef = useRef<{
@@ -826,7 +828,14 @@ const Board: React.FC<BoardProps> = ({
         background: `linear-gradient(180deg, ${theme.frame[0]}, ${theme.frame[1]})`,
         boxShadow: `inset 0 3px 0 rgba(255,255,255,0.58), inset 0 -3px 0 rgba(0,0,0,0.2), 0 0 0 2px rgba(255,255,255,0.22), 0 7px 0 ${theme.lip}, 0 20px 44px ${theme.glow}, 0 12px 26px rgba(10, 4, 48, 0.5)`,
       }}>
-      <div className="rounded-[19px] p-[2px]" style={{ background: theme.well, boxShadow: 'inset 0 4px 6px rgba(0,0,0,0.4), inset 0 -2px 0 rgba(255,255,255,0.1)' }}>
+      <div className="rounded-[19px] p-[2px] relative" style={{ background: theme.well, boxShadow: 'inset 0 4px 6px rgba(0,0,0,0.4), inset 0 -2px 0 rgba(255,255,255,0.1)' }}>
+      {danger && (
+        <div
+          aria-hidden
+          className="danger-vignette pointer-events-none absolute inset-0 rounded-[19px] z-20"
+          style={{ boxShadow: 'inset 0 0 0 3px #ff5a6e, inset 0 0 22px rgba(255, 61, 90, 0.55)' }}
+        />
+      )}
       <svg
         ref={svgRef}
         viewBox={`-4 -4 ${SIZE + 8} ${SIZE + 8}`}
@@ -1199,6 +1208,15 @@ const Board: React.FC<BoardProps> = ({
                     <rect key={i} className="particle" x={px - pt.size / 2} y={py - pt.size / 2} width={pt.size * 1.3} height={pt.size * 1.3} rx={1.5}
                       fill={i % 2 === 0 ? 'white' : effect.color}
                       style={{ ['--dx' as string]: `${pt.dx * 1.7}px`, ['--dy' as string]: `${pt.dy * 1.7}px` }} />
+                  ))}
+                </>
+              )}
+              {effect.kind === 'gain' && (
+                <>
+                  {PARTICLES.slice(0, 4).map((pt, i) => (
+                    <rect key={`g-${i}`} className="particle" x={px - pt.size / 2} y={py - pt.size / 2} width={pt.size * 0.85} height={pt.size * 0.85} rx={1.5}
+                      fill={i % 2 === 0 ? 'white' : effect.color}
+                      style={{ ['--dx' as string]: `${pt.dx * 0.55}px`, ['--dy' as string]: `${pt.dy * 0.55}px` }} />
                   ))}
                 </>
               )}

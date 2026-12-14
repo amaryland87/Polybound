@@ -43,24 +43,51 @@ export const LevelStrip: React.FC<{ level: Level; state: GameState; goalStatus: 
       ) : <span className="flex-1" />}
       {(() => {
         const lead = gameState.scores[1] - gameState.scores[2];
-        const lit = lead >= level.stars[1] ? 3 : lead >= level.stars[0] ? 2 : lead > 0 ? 1 : 0;
+        const s2 = Math.max(1, level.stars[0]);
+        const s3 = Math.max(s2 + 1, level.stars[1]);
+        const lit = lead >= s3 ? 3 : lead >= s2 ? 2 : lead > 0 ? 1 : 0;
+        const pct = Math.max(0, Math.min(100, lead <= 0 ? 0 : Math.round((lead / s3) * 100)));
+        const nextNeed = lit === 0 ? Math.max(1, 1 - lead) : lit === 1 ? s2 - lead : lit === 2 ? s3 - lead : 0;
         return (
           <span
-            className="shrink-0 inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#1b1250]/45"
-            title={`1★: win · 2★: win by ${level.stars[0]}+ · 3★: win by ${level.stars[1]}+`}
-            aria-label={`${lit} of 3 stars at current score. 2 stars at +${level.stars[0]}, 3 stars at +${level.stars[1]}.`}
+            className="shrink-0 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#1b1250]/55 ring-1 ring-white/15"
+            title={`1★: win · 2★: win by ${s2}+ · 3★: win by ${s3}+`}
+            aria-label={`${lit} of 3 stars at current score. 2 stars at +${s2}, 3 stars at +${s3}.`}
           >
-            {[1, 2, 3].map(s => (
-              <svg key={s} viewBox="0 0 24 24" className={`w-3.5 h-3.5 transition-transform duration-300 ${s <= lit ? 'scale-110' : 'opacity-40'}`} aria-hidden>
-                <path
-                  d="M12 2.5l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.3 6.2 20.4l1.1-6.5-4.7-4.6 6.5-.9z"
-                  fill={s <= lit ? '#ffd23f' : 'rgba(255,255,255,0.28)'}
-                  stroke={s <= lit ? '#a85d00' : 'rgba(255,255,255,0.4)'}
-                  strokeWidth="1.6"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            ))}
+            <span className="relative w-12 h-2 rounded-full bg-white/15 overflow-hidden" aria-hidden>
+              <span
+                className="block h-full rounded-full transition-all duration-400"
+                style={{
+                  width: `${pct}%`,
+                  background: lit >= 3
+                    ? 'linear-gradient(90deg, #ffd23f, #fff59d)'
+                    : 'linear-gradient(90deg, #ff9d00, #ffd23f)',
+                }}
+              />
+              {/* 2★ milestone tick */}
+              <span
+                className="absolute top-0 bottom-0 w-[1.5px] bg-white/55"
+                style={{ left: `${Math.round((s2 / s3) * 100)}%` }}
+              />
+            </span>
+            <span className="inline-flex items-center gap-0.5" aria-hidden>
+              {[1, 2, 3].map(s => (
+                <svg key={s} viewBox="0 0 24 24" className={`w-3.5 h-3.5 transition-transform duration-300 ${s <= lit ? 'scale-110' : 'opacity-40'}`} aria-hidden>
+                  <path
+                    d="M12 2.5l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.3 6.2 20.4l1.1-6.5-4.7-4.6 6.5-.9z"
+                    fill={s <= lit ? '#ffd23f' : 'rgba(255,255,255,0.28)'}
+                    stroke={s <= lit ? '#a85d00' : 'rgba(255,255,255,0.4)'}
+                    strokeWidth="1.6"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              ))}
+            </span>
+            {lit < 3 && nextNeed > 0 && nextNeed <= 6 && (
+              <span className="text-[9.5px] leading-none text-[#fff3a6] tabular-nums" aria-hidden>
+                +{nextNeed}
+              </span>
+            )}
           </span>
         );
       })()}

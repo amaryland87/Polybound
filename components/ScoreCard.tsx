@@ -1,8 +1,45 @@
 // One player's card in the game's top bar: avatar, name, pieces left, clock and score
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { GameState, Player } from '../types';
 import { PLAYER_COLORS } from '../constants';
 import { formatTime } from '../utils/gameText';
+import { prefersReducedMotion } from '../utils/native';
+
+/** Smoothly counts a displayed integer up/down so every score gain feels tactile */
+export function useRollingNumber(target: number, durationMs = 340): number {
+  const [shown, setShown] = useState(target);
+  const fromRef = useRef(target);
+
+  useEffect(() => {
+    if (prefersReducedMotion() || fromRef.current === target) {
+      fromRef.current = target;
+      setShown(target);
+      return;
+    }
+    const startVal = fromRef.current;
+    const diff = target - startVal;
+    const startTime = performance.now();
+    let raf = 0;
+    const step = (now: number) => {
+      const t = Math.min(1, (now - startTime) / durationMs);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const next = Math.round(startVal + diff * eased);
+      setShown(next);
+      if (t < 1) {
+        raf = requestAnimationFrame(step);
+      } else {
+        fromRef.current = target;
+      }
+    };
+    raf = requestAnimationFrame(step);
+    return () => {
+      cancelAnimationFrame(raf);
+      fromRef.current = target;
+    };
+  }, [target, durationMs]);
+
+  return shown;
+}
 
 const ScoreCard: React.FC<{
   state: GameState;
@@ -11,13 +48,15 @@ const ScoreCard: React.FC<{
   avatar?: string;
   localPlayer: Player | null;
   pulseKey?: number;
-}> = ({ state: gameState, p, name, avatar, localPlayer, pulseKey = 0 }) => {
+  reaction?: { text: string; key: number } | null;
+}> = ({ state: gameState, p, name, avatar, localPlayer, pulseKey = 0, reaction = null }) => {
   const active = gameState.currentPlayer === p && !gameState.gameOver;
   const colors = PLAYER_COLORS[p];
   const pieces = p === 1 ? gameState.player1Pieces : gameState.player2Pieces;
   const lowTime = gameState.timeLimit !== null && gameState.timers[p] < 30;
   const totalPts = Math.max(1, gameState.scores[1] + gameState.scores[2]);
   const sharePct = Math.round((gameState.scores[p] / totalPts) * 100);
+  const displayedScore = useRollingNumber(gameState.scores[p]);
   const emblem = p === 1
     ? <span className="w-2.5 h-2.5 rounded-full bg-white/90 shadow-[0_1px_2px_rgba(0,0,0,0.3)]" />
     : <span className="w-3 h-3 rounded-full border-[3px] border-white/90 shadow-[0_1px_2px_rgba(0,0,0,0.3)]" />;
@@ -53,7 +92,22 @@ const ScoreCard: React.FC<{
           </div>
         )}
       </div>
-      <span key={`score-${gameState.scores[p]}`} className="score-pop inline-block shrink-0 font-display text-[22px] sm:text-[28px] leading-none text-white txt-pop tabular-nums" aria-hidden>{gameState.scores[p]}</span>
+      <span key={`score-${gameState.scores[p]}`} className="score-pop inline-block shrink-0 font-display text-[22px] sm:text-[28px] leading-none text-white txt-pop tabular-nums" aria-hidden>{displayedScore}</span>
+      {/* Reactive rival micro speech bubble */}
+      {reaction && (
+        <span
+          key={reaction.key}
+          aria-hidden
+          className={`rival-bubble pointer-events-none absolute -bottom-7 z-30 px-2.5 py-0.5 rounded-full bg-white text-[#2f2385] font-display text-[11px] leading-tight whitespace-nowrap shadow-[0_3px_0_rgba(25,10,75,0.28),0_6px_14px_rgba(15,6,55,0.35)] ${
+            p === 2 ? 'right-1' : 'left-1'
+          }`}
+        >
+          <span
+            className={`absolute -top-1 w-2 h-2 bg-white rotate-45 ${p === 2 ? 'right-3' : 'left-3'}`}
+          />
+          <span className="relative z-[1]">{reaction.text}</span>
+        </span>
+      )}
       {/* Subtle territory share bar tucked along the bottom edge */}
       <span className="pointer-events-none absolute left-2.5 right-2.5 bottom-0.5 h-[3px] rounded-full bg-white/10 overflow-hidden" aria-hidden>
         <span

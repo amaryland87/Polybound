@@ -11,6 +11,7 @@ import { DAILY_TRIES, dailyShareText, dailyStatus, myWeek, weekTotal } from '../
 import { PIECES_TEMPLATE, QUICK_BOARD_SIZES, QUICK_HAND_SIZES } from '../constants';
 import TabBar, { HomeTab } from './TabBar';
 import TopBar, { WheelIcon } from './TopBar';
+import { InlineHeart } from './UiIcons';
 import PageTitle from './PageTitle';
 import { isRatedMode, loadRating, ratingTier } from '../utils/rating';
 
@@ -72,6 +73,8 @@ interface LandingProps {
   onSpin: () => void;
   lives: LivesSnapshot;
   onLives: () => void;
+  coins: number;
+  onCoins: () => void;
   progress: Progress;
   daily: DailyChallenge;
   onDaily: () => void;
@@ -446,11 +449,14 @@ const DailyCard: React.FC<{ daily: DailyChallenge; progress: Progress; saved: Sa
 };
 
 const Landing: React.FC<LandingProps> = ({
-  prefs, onPrefs, stats, saved, online, onStart, onResume, onSettings, canSpin, onSpin, lives, onLives, progress, daily, onDaily, onLadderPlay,
+  prefs, onPrefs, stats, saved, online, onStart, onResume, onSettings, canSpin, onSpin, lives, onLives, coins, onCoins, progress, daily, onDaily, onLadderPlay,
   tab, onTab, levelUpAnim, onLevelUpDone, pages,
 }) => {
   const currentWorldInit = Math.floor(Math.min(progress.ladder, LEVEL_COUNT - 1) / 10);
   const [visibleWorld, setVisibleWorld] = React.useState<number>(currentWorldInit);
+  const [offCurrentDir, setOffCurrentDir] = React.useState<'up' | 'down' | null>(null);
+  const [scrollToCurrentTick, setScrollToCurrentTick] = React.useState(0);
+  const nextLevelIndex = Math.min(progress.ladder, LEVEL_COUNT - 1);
 
   const level1Cleared = progress.ladder > 0 || (progress.stars[0] ?? 0) > 0;
   const wonToday = !!progress.dailyTries[daily.key]?.won || progress.dailyWins.includes(daily.key);
@@ -465,7 +471,7 @@ const Landing: React.FC<LandingProps> = ({
   const worldCleared = Math.max(0, Math.min(10, progress.ladder - visibleWorld * 10));
 
   const topBar = (
-    <TopBar lives={lives} totalStars={totalStars} canSpin={canSpin} showSpinDot={level1Cleared} onLives={onLives} onSpin={onSpin} onSettings={onSettings} />
+    <TopBar lives={lives} totalStars={totalStars} coins={coins} onCoins={onCoins} canSpin={canSpin} showSpinDot={level1Cleared} onLives={onLives} onSpin={onSpin} onSettings={onSettings} />
   );
 
   // Full-bleed Polybound 3D Saga Map view
@@ -478,6 +484,8 @@ const Landing: React.FC<LandingProps> = ({
           stars={progress.stars}
           onPick={onLadderPlay}
           onWorldChange={setVisibleWorld}
+          onCurrentOffscreen={setOffCurrentDir}
+          scrollToCurrentTick={scrollToCurrentTick}
           levelUpAnim={levelUpAnim}
           onLevelUpDone={onLevelUpDone}
         />
@@ -520,6 +528,34 @@ const Landing: React.FC<LandingProps> = ({
             </button>
           )}
         </div>
+
+        {/* Persistent floating Play CTA + optional Find-Current pill above the TabBar */}
+        {!levelUpAnim && (
+          <div
+            className="pointer-events-none fixed left-0 right-0 z-30 flex flex-col items-center gap-2 px-4"
+            style={{ bottom: 'calc(84px + max(0px, env(safe-area-inset-bottom, 0px) - 14px))' }}
+          >
+            {offCurrentDir && (
+              <button
+                type="button"
+                onClick={() => setScrollToCurrentTick(t => t + 1)}
+                className="pointer-events-auto pop-in btn3d btn-white px-3.5 py-1.5 rounded-full font-display text-[13px] flex items-center gap-1.5"
+              >
+                <span aria-hidden>{offCurrentDir === 'up' ? '↑' : '↓'}</span>
+                <span>Jump to Level {nextLevelIndex + 1}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onLadderPlay(nextLevelIndex)}
+              className="pointer-events-auto btn3d btn-green shine px-7 py-2.5 rounded-full font-display text-[20px] leading-none tracking-wide flex items-center gap-2 border-2 border-white/80"
+              style={{ boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.55), 0 5px 0 #126b1e, 0 12px 24px rgba(15, 6, 60, 0.45)' }}
+            >
+              <Ico className="w-5 h-5">{I.play}</Ico>
+              <span>PLAY · LVL {nextLevelIndex + 1}</span>
+            </button>
+          </div>
+        )}
 
         <TabBar tab={tab} onTab={onTab} badges={{ daily: dailyBadge }} />
       </div>
@@ -593,7 +629,7 @@ const Landing: React.FC<LandingProps> = ({
                 })}
               </div>
               <p className="text-[12.5px] font-bold text-slate-200 leading-snug">
-                Win today&apos;s Daily for a free booster + 1 ♥ life, and keep your streak alive.
+                Win today&apos;s Daily for a free booster + 1 <InlineHeart className="w-3.5 h-3.5" /> life, and keep your streak alive.
               </p>
             </section>
           </div>

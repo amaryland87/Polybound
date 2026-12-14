@@ -2,6 +2,7 @@ import React from 'react';
 import { BAR_BG } from './TabBar';
 import { GOLD, GREEN, INK, RED, SW } from './TabIcons';
 import { LivesSnapshot, formatLifeTimer, formatUnlimited } from '../utils/lives';
+import { CoinIcon } from './UiIcons';
 
 // The home screen's top bar: lives, stars, the bonus wheel and settings.
 // Its icons and fills match the bottom tab bar so the two frame the screen as one set.
@@ -113,13 +114,15 @@ const focus = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:rin
 export const TopBar: React.FC<{
   lives: LivesSnapshot;
   totalStars: number;
+  coins?: number;
+  onCoins?: () => void;
   canSpin: boolean;
   showSpinDot?: boolean;
   onLives: () => void;
   onSpin: () => void;
   onSettings: () => void;
   barStyle?: TopBarStyle;
-}> = ({ lives, totalStars, canSpin, showSpinDot = true, onLives, onSpin, onSettings, barStyle = TOP_BAR_STYLE }) => {
+}> = ({ lives, totalStars, coins, onCoins, canSpin, showSpinDot = true, onLives, onSpin, onSettings, barStyle = TOP_BAR_STYLE }) => {
   const bar = barStyle === 'bar';
   const chip = bar ? WELL : PILL;
   const livesLabel = lives.unlimited
@@ -130,28 +133,42 @@ export const TopBar: React.FC<{
 
   const content = (
     <>
-      <button onClick={onLives} className={`inline-flex items-center min-h-[44px] pl-2 rounded-full active:translate-y-0.5 transition-transform shrink-0 ${focus}`} aria-label={livesLabel}>
-        <span className="relative flex items-center gap-1.5 pl-6 pr-2.5 h-8 rounded-full font-display text-[15px] text-white" style={{ ...chip, textShadow: '0 1.5px 0 rgba(10,5,38,0.7)' }}>
-          <HeartIcon className="w-[30px] h-[30px] absolute -left-2.5 top-1/2 -translate-y-1/2 drop-shadow-[0_2px_1px_rgba(12,6,48,0.45)]" />
+      <button onClick={onLives} className={`inline-flex items-center min-h-[44px] pl-1.5 rounded-full active:translate-y-0.5 transition-transform shrink-0 ${focus}`} aria-label={livesLabel}>
+        <span className="relative flex items-center gap-1 pl-5 pr-2 h-8 rounded-full font-display text-[14px] text-white" style={{ ...chip, textShadow: '0 1.5px 0 rgba(10,5,38,0.7)' }}>
+          <HeartIcon className="w-[27px] h-[27px] absolute -left-2 top-1/2 -translate-y-1/2 drop-shadow-[0_2px_1px_rgba(12,6,48,0.45)]" />
           <span className="leading-none">{lives.unlimited ? '∞' : lives.count}</span>
           {lives.unlimited ? (
-            <span className="text-[11px] font-sans font-extrabold text-[#d6d0ff] leading-none tabular-nums" style={{ textShadow: 'none' }}>
+            <span className="text-[10.5px] font-sans font-extrabold text-[#d6d0ff] leading-none tabular-nums" style={{ textShadow: 'none' }}>
               {formatUnlimited(lives.unlimitedMs)}
             </span>
           ) : !lives.full && (
             <>
-              <span className="text-[11px] font-sans font-extrabold text-[#d6d0ff] leading-none tabular-nums" style={{ textShadow: 'none' }}>
+              <span className="text-[10.5px] font-sans font-extrabold text-[#d6d0ff] leading-none tabular-nums" style={{ textShadow: 'none' }}>
                 {formatLifeTimer(lives.msToNext)}
               </span>
-              <span className="-mr-1"><PlusIcon /></span>
+              <span className="-mr-0.5"><PlusIcon /></span>
             </>
           )}
         </span>
       </button>
 
+      {coins !== undefined && (
+        <button
+          onClick={onCoins}
+          className={`inline-flex items-center min-h-[44px] pl-1.5 rounded-full active:translate-y-0.5 transition-transform shrink-0 ${focus}`}
+          aria-label={`${coins} coins, open shop`}
+        >
+          <span className="relative flex items-center gap-1 pl-5 pr-1.5 h-8 rounded-full font-display text-[13.5px] text-[#fff3a6] tabular-nums" style={{ ...chip, textShadow: '0 1.5px 0 rgba(10,5,38,0.7)' }}>
+            <CoinIcon className="w-[24px] h-[24px] absolute -left-2 top-1/2 -translate-y-1/2 drop-shadow-[0_2px_1px_rgba(12,6,48,0.45)]" />
+            <span className="leading-none">{coins}</span>
+            {onCoins && <span className="-mr-0.5"><PlusIcon /></span>}
+          </span>
+        </button>
+      )}
+
       {totalStars > 0 && (
-        <span className="relative flex items-center pl-6 pr-2.5 h-8 ml-4 rounded-full font-display text-[14px] text-[#fff3a6] shrink-0" style={{ ...chip, textShadow: '0 1.5px 0 rgba(10,5,38,0.7)' }} aria-label={`${totalStars} stars earned`}>
-          <StarIcon className="w-[27px] h-[27px] absolute -left-2.5 top-1/2 -translate-y-1/2 drop-shadow-[0_2px_1px_rgba(12,6,48,0.45)]" />
+        <span className="relative flex items-center pl-5 pr-2 h-8 ml-1 rounded-full font-display text-[13.5px] text-[#fff3a6] shrink-0 tabular-nums" style={{ ...chip, textShadow: '0 1.5px 0 rgba(10,5,38,0.7)' }} aria-label={`${totalStars} stars earned`}>
+          <StarIcon className="w-[24px] h-[24px] absolute -left-2 top-1/2 -translate-y-1/2 drop-shadow-[0_2px_1px_rgba(12,6,48,0.45)]" />
           <span className="leading-none">{totalStars}</span>
         </span>
       )}
@@ -161,30 +178,30 @@ export const TopBar: React.FC<{
       {canSpin && (
         <button
           onClick={onSpin}
-          className={`relative w-11 h-11 rounded-[14px] inline-flex items-center justify-center shrink-0 transition-transform active:scale-95 ${focus}`}
+          className={`relative w-10 h-10 rounded-[14px] inline-flex items-center justify-center shrink-0 transition-transform active:scale-95 ${focus}`}
           style={bar ? FROST : undefined}
           aria-label={showSpinDot ? 'Daily Bonus Wheel, free spin ready' : 'Daily Bonus Wheel'}
           title="Daily Bonus Wheel"
         >
-          <WheelIcon className={`${showSpinDot ? 'wheel-nudge' : ''} ${bar ? 'w-10 h-10' : 'w-11 h-11 drop-shadow-[0_3px_2px_rgba(12,6,48,0.5)]'}`} />
+          <WheelIcon className={`${showSpinDot ? 'wheel-nudge' : ''} ${bar ? 'w-9 h-9' : 'w-10 h-10 drop-shadow-[0_3px_2px_rgba(12,6,48,0.5)]'}`} />
           {showSpinDot && <Dot className={bar ? '-top-1 -right-1' : 'top-0 right-0'} />}
         </button>
       )}
       <button
         onClick={onSettings}
-        className={`group w-11 h-11 ml-1.5 rounded-full inline-flex items-center justify-center shrink-0 active:translate-y-0.5 transition-transform ${focus}`}
+        className={`group w-10 h-10 ml-0.5 rounded-full inline-flex items-center justify-center shrink-0 active:translate-y-0.5 transition-transform ${focus}`}
         aria-label="Settings"
       >
-        <span className={`inline-flex items-center justify-center ${bar ? '' : 'w-10 h-10 rounded-full'}`} style={bar ? undefined : PILL}>
+        <span className={`inline-flex items-center justify-center ${bar ? '' : 'w-9 h-9 rounded-full'}`} style={bar ? undefined : PILL}>
           <span className="inline-flex transition-transform duration-200 group-hover:rotate-45">
-            <GearIcon className={bar ? 'w-8 h-8' : 'w-7 h-7'} />
+            <GearIcon className={bar ? 'w-7 h-7' : 'w-6 h-6'} />
           </span>
         </span>
       </button>
     </>
   );
 
-  if (!bar) return <div className="flex items-center gap-1.5 shrink-0 w-full">{content}</div>;
+  if (!bar) return <div className="flex items-center gap-1 shrink-0 w-full">{content}</div>;
   return (
     <div
       className="top-hud-bar flex items-center gap-1 shrink-0 px-3 pb-2 border-b-2 border-white/25"

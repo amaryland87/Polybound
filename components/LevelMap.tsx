@@ -2,6 +2,8 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { LEVEL_COUNT, WORLDS, getLevel } from '../utils/levels';
 import { prefersReducedMotion } from '../utils/native';
 import { WORLD_PALETTES, WorldBackdrop } from './MapScenery';
+import { CoinIcon } from './UiIcons';
+import { sfx } from '../utils/sound';
 
 export interface LevelUpAnim {
   from: number;          // 0-based level index just completed
@@ -13,7 +15,7 @@ export interface LevelUpAnim {
 const GAP = 104;         // vertical space between levels, in pixels
 const WORLD_GAP = 86;    // extra space between worlds for the cloud-bank transition
 const PAD_TOP = 215;     // room above level 100 under the floating HUD & world ribbon
-const PAD_BOTTOM = 148;  // room below level 1 above the bottom tab dock
+const PAD_BOTTOM = 184;  // room below level 1 above the floating Play CTA & bottom tab dock
 const WORLD_COUNT = LEVEL_COUNT / 10;
 
 // Level i (0-based) sits at the bottom for 0 and climbs upward
@@ -288,24 +290,37 @@ const StartingPlaza: React.FC<{ x: number; y: number }> = ({ x, y }) => (
 );
 
 // Glossy mid-world milestone treasure chest perched beside every 5th level (5, 15, 25...) as an exciting goal ahead
-const MilestoneChest: React.FC<{ opened: boolean; onLeft: boolean }> = ({ opened, onLeft }) => (
+const MilestoneChest: React.FC<{
+  levelNum: number;
+  opened: boolean;
+  onLeft: boolean;
+  peekOpen: boolean;
+  onTogglePeek: () => void;
+}> = ({ levelNum, opened, onLeft, peekOpen, onTogglePeek }) => (
   <div
-    className={`absolute top-1/2 -translate-y-1/2 z-[4] pointer-events-none select-none ${
+    className={`absolute top-1/2 -translate-y-1/2 z-[6] select-none ${
       onLeft ? 'right-full mr-2.5' : 'left-full ml-2.5'
     }`}
-    aria-hidden
   >
-    <div className="relative flex flex-col items-center">
+    <button
+      type="button"
+      onClick={e => { e.stopPropagation(); sfx.tap(); onTogglePeek(); }}
+      aria-label={`Level ${levelNum} milestone chest, ${opened ? 'opened' : 'tap to see rewards'}`}
+      aria-expanded={peekOpen}
+      className={`relative flex flex-col items-center cursor-pointer transition-transform active:scale-90 hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd23f] rounded-xl ${
+        !opened ? 'chest-wiggle' : ''
+      }`}
+    >
       {/* Golden aura behind unopened milestone chest */}
       {!opened && (
         <span
           className="absolute -inset-2 rounded-full pointer-events-none"
           style={{
-            background: 'radial-gradient(circle, rgba(255,224,102,0.65) 0%, transparent 70%)',
+            background: 'radial-gradient(circle, rgba(255,224,102,0.72) 0%, transparent 70%)',
           }}
         />
       )}
-      <svg viewBox="0 0 56 50" className="relative z-[1] w-[46px] h-[42px] drop-shadow-[0_4px_5px_rgba(20,10,55,0.38)]">
+      <svg viewBox="0 0 56 50" className="relative z-[1] w-[48px] h-[44px] drop-shadow-[0_4px_5px_rgba(20,10,55,0.38)]" aria-hidden>
         <ellipse cx="28" cy="44" rx="20" ry="5" fill="rgba(18,10,52,0.28)" />
         {/* Chest body */}
         <rect x="8" y="21" width="40" height="21" rx="5" fill={opened ? '#c97a2b' : '#b85d19'} stroke="#5c2808" strokeWidth="2.4" />
@@ -330,7 +345,28 @@ const MilestoneChest: React.FC<{ opened: boolean; onLeft: boolean }> = ({ opened
           <path d="M45 3 L47 8 L52 10 L47 12 L45 17 L43 12 L38 10 L43 8 Z" fill="#fff7b8" />
         )}
       </svg>
-    </div>
+    </button>
+
+    {peekOpen && (
+      <div
+        role="tooltip"
+        onClick={e => e.stopPropagation()}
+        className={`pop-in absolute bottom-full mb-2 w-[166px] rounded-2xl bg-white p-2.5 text-left z-30 ${
+          onLeft ? 'left-0' : 'right-0'
+        }`}
+        style={{
+          boxShadow: '0 5px 0 rgba(48, 28, 128, 0.28), 0 12px 24px rgba(18, 8, 65, 0.38)',
+        }}
+      >
+        <div className="font-display text-[12px] text-[#3b2fae] leading-tight">
+          {opened ? `Level ${levelNum} Cleared!` : `Level ${levelNum} Milestone`}
+        </div>
+        <div className="mt-1 flex items-center gap-1 text-[11px] font-extrabold text-[#5b4fd6] leading-snug">
+          <CoinIcon className="w-3.5 h-3.5" />
+          <span>{opened ? 'Replay for 3★ bonus' : 'Up to 60 Coins + 3★ Booster'}</span>
+        </div>
+      </div>
+    )}
   </div>
 );
 
@@ -339,6 +375,8 @@ interface LevelMapProps {
   stars: Record<number, number>;
   onPick: (index: number) => void;
   onWorldChange?: (worldIndex: number) => void;
+  onCurrentOffscreen?: (dir: 'up' | 'down' | null) => void;
+  scrollToCurrentTick?: number;
   levelUpAnim?: LevelUpAnim | null;
   onLevelUpDone?: () => void;
 }
@@ -351,8 +389,12 @@ const BURST_SPARKS = Array.from({ length: 8 }, (_, i) => ({
   size: i % 2 === 0 ? 9 : 7,
 }));
 
-const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChange, levelUpAnim, onLevelUpDone }) => {
+const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChange, onCurrentOffscreen, scrollToCurrentTick = 0, levelUpAnim, onLevelUpDone }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [peekChest, setPeekChest] = useState<number | null>(null);
+  const onOffscreenRef = useRef(onCurrentOffscreen);
+  onOffscreenRef.current = onCurrentOffscreen;
+  const lastOffscreenRef = useRef<'up' | 'down' | null>(null);
   const nodeRefs = useRef<(HTMLDivElement | null)[]>([]);
   // The next-level bubble is shrunk to fit the room beside its node on narrow screens.
   const bubbleRef = useRef<HTMLDivElement | null>(null);
@@ -417,6 +459,15 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
     applyDepthRef.current();
   }, [current, levelUpAnim]);
 
+  // Smoothly jump back to the current level when requested by the floating map button
+  useEffect(() => {
+    if (!scrollToCurrentTick) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    const top = Math.max(0, yOf(current) - el.clientHeight * 0.62);
+    el.scrollTo({ top, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  }, [scrollToCurrentTick, current]);
+
   // 60fps scroll-driven 3D horizon foreshortening + parallax + virtualization + active world tracking
   useEffect(() => {
     const el = scrollRef.current;
@@ -443,6 +494,15 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
       if (onWorldChangeRef.current && active !== lastWorldRef.current) {
         lastWorldRef.current = active;
         onWorldChangeRef.current(active);
+      }
+
+      // Report if the current level node is scrolled outside the viewport so the map can show a Jump Back pill
+      const curY = yOf(current);
+      const offDir: 'up' | 'down' | null =
+        curY < scrollTop + 110 ? 'up' : curY > scrollTop + viewH - 110 ? 'down' : null;
+      if (onOffscreenRef.current && offDir !== lastOffscreenRef.current) {
+        lastOffscreenRef.current = offDir;
+        onOffscreenRef.current(offDir);
       }
 
       // Compute visible node range with generous ±12 node / ±1 world overscan for virtualization
@@ -525,7 +585,7 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
       el.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
     };
-  }, [height, w]);
+  }, [height, w, current]);
 
   // Ensure newly mounted virtualized nodes immediately get their 3D depth transform
   useLayoutEffect(() => {
@@ -707,6 +767,7 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
       role="list"
       aria-label="Levels"
       onPointerDown={() => {
+        if (peekChest !== null) setPeekChest(null);
         if (levelUpAnim && skipAnimRef.current) {
           skipAnimRef.current();
         }
@@ -1212,7 +1273,13 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
 
               {/* Mid-world milestone treasure chest perched beside every 5th level (when not showing the active rival bubble) */}
               {i % 10 === 4 && !next && (
-                <MilestoneChest opened={done} onLeft={rivalOnLeft} />
+                <MilestoneChest
+                  levelNum={i + 1}
+                  opened={done}
+                  onLeft={rivalOnLeft}
+                  peekOpen={peekChest === i}
+                  onTogglePeek={() => setPeekChest(p => (p === i ? null : i))}
+                />
               )}
 
               {/* Glossy Rival Badge floating cleanly beside the active level */}

@@ -29,6 +29,7 @@ import ReplayBar from './components/ReplayBar';
 import { clearPendingResult, flushPendingResult, savePendingResult } from './utils/pendingResult';
 import ScoreCard from './components/ScoreCard';
 import { CoreBar, LevelStrip } from './components/HudStrips';
+import { WarnIcon } from './components/UiIcons';
 import { Icon, MiniBtn, Svg } from './components/GameControls';
 import { cellName, dailyMovesRow, invalidText } from './utils/gameText';
 import ContinueOffer, { ContinueKind } from './components/ContinueOffer';
@@ -301,6 +302,8 @@ const App: React.FC = () => {
   const suppressTrayClickUntil = useRef(0);
   const [isAIThinking, setIsAIThinking] = useState(false);
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
+  const [callout, setCallout] = useState<{ title: string; subtitle?: string; accent: [string, string, string]; key: number } | null>(null);
+  const [rivalReaction, setRivalReaction] = useState<{ text: string; key: number } | null>(null);
   const [confirmResign, setConfirmResign] = useState(false);
   const [effects, setEffects] = useState<BoardEffect[]>([]);
   const effectKey = useRef(0);
@@ -518,6 +521,26 @@ const App: React.FC = () => {
     const t = window.setTimeout(() => setToast(null), 2200);
     return () => clearTimeout(t);
   }, [toast]);
+
+  const showCallout = useCallback((title: string, subtitle?: string, accent: [string, string, string] = ['#fff071', '#ff9d00', '#a85200']) => {
+    setCallout({ title, subtitle, accent, key: ++effectKey.current });
+  }, []);
+  useEffect(() => {
+    if (!callout) return;
+    const t = window.setTimeout(() => setCallout(null), 1600);
+    return () => clearTimeout(t);
+  }, [callout]);
+
+  const triggerRivalReaction = useCallback((lines: string[]) => {
+    if (!lines.length) return;
+    const text = lines[Math.floor(Math.random() * lines.length)];
+    setRivalReaction({ text, key: ++effectKey.current });
+  }, []);
+  useEffect(() => {
+    if (!rivalReaction) return;
+    const t = window.setTimeout(() => setRivalReaction(null), 1900);
+    return () => clearTimeout(t);
+  }, [rivalReaction]);
 
   const endFinale = useCallback(() => {
     setFinale(false);
@@ -1051,8 +1074,12 @@ const App: React.FC = () => {
       if (gained > 0) {
         sfx.core(gained);
         if (gained >= 2) setShakeKey(k => k + 1);
-        if (vsAI && placed.playerId === 2 && gained >= 2) {
+        if (placed.playerId === 1 && gained >= 4) {
+          showCallout('CORE SURGE!', `+${gained} CORE BONUS`, ['#fff071', '#ff9d00', '#a85200']);
+          if (vsAI) triggerRivalReaction(['My Core!', 'Whoa!', 'Not good…']);
+        } else if (vsAI && placed.playerId === 2 && gained >= 2) {
           showToast(`${playerName(2)} grabbed +${gained} in the Core!`);
+          triggerRivalReaction(['Mine now!', 'Core power!']);
         }
         newEffects.push({
           key: ++effectKey.current, kind: 'core', text: '', color: '#ffd23f',
@@ -1089,9 +1116,13 @@ const App: React.FC = () => {
       const mover = placed?.playerId ?? 1;
       const pieces = (n: number) => (n > 1 ? `${n} pieces` : 'a piece');
       const combo = ['', '', 'DOUBLE ENCLOSURE!', 'TRIPLE ENCLOSURE!'][byScorer[mover]] ?? 'MEGA ENCLOSURE!';
-      if (byScorer[mover] > 1) showToast(`${combo}  +${byScorer[mover] * 2}`);
-      else if (byScorer[mover]) showToast(`${playerName(mover)} enclosed ${pieces(byScorer[mover])}  +${byScorer[mover] * 2}`);
-      else showToast(`${playerName(mover)} boxed in ${byScorer[opponentOf(mover)] > 1 ? 'their own pieces' : 'their own piece'}  +${byScorer[opponentOf(mover)] * 2} ${playerName(opponentOf(mover))}`);
+      if (byScorer[mover] > 1) {
+        showCallout(combo, `+${byScorer[mover] * 2} POINTS`, ['#ff8fd0', '#e0248a', '#8c1055']);
+        if (vsAI) triggerRivalReaction(mover === 1 ? ['No way!', 'Boxed in!', 'Ouch!'] : ['Gotcha!', 'Trapped!']);
+      } else if (byScorer[mover]) {
+        showToast(`${playerName(mover)} enclosed ${pieces(byScorer[mover])}  +${byScorer[mover] * 2}`);
+        if (vsAI) triggerRivalReaction(mover === 1 ? ['Hey!', 'Clever…', 'Watch it!'] : ['Gotcha!', 'Nice try!']);
+      } else showToast(`${playerName(mover)} boxed in ${byScorer[opponentOf(mover)] > 1 ? 'their own pieces' : 'their own piece'}  +${byScorer[opponentOf(mover)] * 2} ${playerName(opponentOf(mover))}`);
     } else if (gameState.skipped && gameState.turn !== prev.turn) {
       sfx.skip();
       showToast(`${playerName(gameState.skipped)} ${has(gameState.skipped)} no moves, so the turn passes`);
@@ -1533,7 +1564,12 @@ const App: React.FC = () => {
     setShakeKey(k => k + 1);
     flashBooster(blastTargets(s, area), swing > 0 ? `+${swing}` : '💥', '#ffb800');
     const combo = noteTurnBooster('hammer');
-    showToast(`Shockwave!${swing > 0 ? ` +${swing} swing` : ''}${combo}`);
+    if (swing >= 4) {
+      showCallout('SHOCKWAVE!', `+${swing} POINT SWING`, ['#ffc466', '#ff6416', '#9e3206']);
+      if (vsAI) triggerRivalReaction(['Oof!', 'My pieces!', 'Hey!']);
+    } else {
+      showToast(`Shockwave!${swing > 0 ? ` +${swing} swing` : ''}${combo}`);
+    }
   };
 
   // Swap, step 1: the rival piece to take
@@ -1829,7 +1865,7 @@ const App: React.FC = () => {
           const cells = ownedCells(placed.lastPlacement!, placed.board);
           window.setTimeout(() => flashBooster(cells, `COMBO +${bonus}`, '#ff4fd8'), 250);
           sfx.unlock(0);
-          showToast(`COMBO! +${bonus} bonus`);
+          showCallout('BOOSTER COMBO!', `+${bonus} BONUS`, ['#ff8fd0', '#8152ff', '#4c24b8']);
         }
       } else {
         // Wild Squares and Core Bridges are free actions (you keep your turn), except right after a Shockwave
@@ -2212,6 +2248,8 @@ const App: React.FC = () => {
           onSpin={() => { sfx.tap(); setShowSpin(true); }}
           lives={lives}
           onLives={() => { sfx.tap(); setShowLives(true); }}
+          coins={coins}
+          onCoins={() => { sfx.tap(); setHomeTab('shop'); }}
           tab={homeTab}
           onTab={t => {
             sfx.tap();
@@ -2403,11 +2441,11 @@ const App: React.FC = () => {
           }}
         />
       )}
-      <div className="game-hud w-[calc(100%+12px)] -mx-1.5 -mt-2 lg:-mt-4 px-2.5 pb-1.5 flex flex-col items-center shrink-0 rounded-b-[22px]">
+      <div className="game-hud relative z-20 w-[calc(100%+12px)] -mx-1.5 -mt-2 lg:-mt-4 px-2.5 pb-1.5 flex flex-col items-center shrink-0 rounded-b-[22px]">
       <div className="w-full max-w-[560px] flex items-center gap-2 shrink-0">
         <ScoreCard state={gameState} p={1} name={playerName(1)} localPlayer={localPlayer} />
         <span className="hidden sm:inline font-display text-lg text-[#ffd23f] txt-pop" aria-hidden>VS</span>
-        <ScoreCard state={gameState} p={2} name={playerName(2)} avatar={rivalAvatar(playerName(2))} localPlayer={localPlayer} pulseKey={rivalPulseKey} />
+        <ScoreCard state={gameState} p={2} name={playerName(2)} avatar={rivalAvatar(playerName(2))} localPlayer={localPlayer} pulseKey={rivalPulseKey} reaction={vsAI ? rivalReaction : null} />
         <button onClick={() => setShowPause(true)} className="btn3d btn-indigo btn-icon !w-11 !h-11 !rounded-xl self-center" aria-label={isOnline ? 'Menu' : 'Pause'}>
           <svg viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5" aria-hidden><rect x="4.5" y="3.5" width="4" height="13" rx="1.5" /><rect x="11.5" y="3.5" width="4" height="13" rx="1.5" /></svg>
         </button>
@@ -2546,6 +2584,7 @@ const App: React.FC = () => {
             removable={removeMode ? helpfulRemovals : null}
             onRemovePiece={handleRemovePiece}
             gems={gameState.gems}
+            danger={movesLeft !== null && movesLeft > 0 && movesLeft <= 3 && !gameState.gameOver}
           />
 
           {(hammerMode || swapMode) && (() => {
@@ -2615,16 +2654,46 @@ const App: React.FC = () => {
 
           {removeMode && (
             <div role="status" className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3.5 py-1.5 rounded-full font-display text-[13px] whitespace-nowrap text-[#5a2b00] bg-gradient-to-b from-[#ffe27a] to-[#ffb800] shadow-[0_3px_0_#a86a00,0_8px_18px_rgba(20,8,70,0.35)] border-2 border-white pop-in">
-              <span>🔨 Tap a {playerName(2)} piece to remove it</span>
+              <span className="inline-flex items-center gap-1.5">
+                <img src="./boosters/hammer.png" alt="" aria-hidden draggable={false} className="w-5 h-5 rounded-[5px]" />
+                Tap a {playerName(2)} piece to remove it
+              </span>
               <button onClick={() => { setRemoveMode(false); setContinueOffer(true); }} className="px-3 py-1.5 rounded-full bg-white/90 text-[#3b2fae] text-[12px] leading-none hover:bg-white">
                 Back
               </button>
             </div>
           )}
 
-          {movesLeft !== null && movesLeft > 0 && movesLeft <= 3 && !toast && !hammerMode && !swapMode && (
-            <div role="status" className="absolute top-3 left-1/2 -translate-x-1/2 z-30 px-3 py-1 rounded-full font-display text-[13px] whitespace-nowrap text-[#4a2a00] bg-gradient-to-b from-[#ffe27a] to-[#ffb800] shadow-[0_3px_0_#a86a00] fade-in">
-              ⚠ Only {movesLeft} {movesLeft === 1 ? 'move' : 'moves'} left
+          {movesLeft !== null && movesLeft > 0 && movesLeft <= 3 && !toast && !callout && !hammerMode && !swapMode && (
+            <div role="status" className="absolute top-3 left-1/2 -translate-x-1/2 z-30 inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-display text-[13px] whitespace-nowrap text-[#4a2a00] bg-gradient-to-b from-[#ffe27a] to-[#ffb800] shadow-[0_3px_0_#a86a00] fade-in">
+              <WarnIcon className="w-4 h-4" />
+              <span>Only {movesLeft} {movesLeft === 1 ? 'move' : 'moves'} left</span>
+            </div>
+          )}
+
+          {callout && (
+            <div
+              key={callout.key}
+              aria-hidden
+              className="hero-callout pointer-events-none absolute left-1/2 top-1/2 z-40 flex flex-col items-center"
+            >
+              <span
+                className="px-5 py-2 rounded-2xl border-[3px] border-white font-display text-[26px] sm:text-[32px] leading-none tracking-wide text-white txt-pop whitespace-nowrap"
+                style={{
+                  background: `linear-gradient(180deg, ${callout.accent[0]}, ${callout.accent[1]})`,
+                  boxShadow: `0 6px 0 ${callout.accent[2]}, 0 16px 36px rgba(15, 6, 55, 0.55), inset 0 2px 0 rgba(255,255,255,0.6)`,
+                }}
+              >
+                {callout.title}
+              </span>
+              {callout.subtitle && (
+                <span
+                  className="-mt-1.5 px-3.5 py-0.5 rounded-full bg-white font-display text-[13px] text-[#3b2fae] whitespace-nowrap"
+                  style={{ boxShadow: '0 3px 0 rgba(25, 10, 75, 0.28)' }}
+                >
+                  {callout.subtitle}
+                </span>
+              )}
             </div>
           )}
 

@@ -7,6 +7,7 @@ import { BOOSTERS, BoosterInventory, boosterName, boosterUnlocked } from '../uti
 import { levelHelp } from '../utils/levelHelp';
 import { PRE_LEVEL, PreLevelPick, isTempoPick, pickAllowed, preLevelCost, togglePick as nextPicks } from '../utils/preLevel';
 import { LivesSnapshot, formatLifeTimer, formatUnlimited } from '../utils/lives';
+import { CoinIcon, InlineHeart } from './UiIcons';
 
 // World 1 is free to lose in; the first level after it says that's over
 export const LivesNote: React.FC<{ index: number; lives?: LivesSnapshot }> = ({ index, lives }) => {
@@ -14,17 +15,17 @@ export const LivesNote: React.FC<{ index: number; lives?: LivesSnapshot }> = ({ 
   const firstPaid = index === FREE_WORLDS * 10;
   if (lives?.unlimited && !free) {
     return (
-      <p className="mb-3 px-3 py-1.5 rounded-2xl bg-[#ff3d68]/25 border border-[#ff7a98]/50 text-center text-[12.5px] font-extrabold text-white">
-        ♥ Unlimited lives for {formatUnlimited(lives.unlimitedMs)}: losing won't cost a life
+      <p className="mb-2.5 px-3 py-1.5 rounded-2xl bg-[#ff3d68]/25 border border-[#ff7a98]/50 text-center text-[12px] font-extrabold text-white">
+        <InlineHeart className="w-3.5 h-3.5 mr-1" />Unlimited lives for {formatUnlimited(lives.unlimitedMs)}: losing won&apos;t cost a life
       </p>
     );
   }
   if (!free && !firstPaid) return null;
   return (
-    <p className={`mb-2 px-3 py-1 rounded-2xl text-center text-[12px] font-extrabold text-balance ${free ? 'bg-[#2fbf3a]/30 border border-[#7dff8a]/50 text-white' : 'bg-[#ff3d68]/25 border border-[#ff7a98]/50 text-white'}`}>
+    <p className={`mb-2 px-3 py-1 rounded-2xl text-center text-[11.5px] font-extrabold text-balance ${free ? 'bg-[#2fbf3a]/30 border border-[#7dff8a]/50 text-white' : 'bg-[#ff3d68]/25 border border-[#ff7a98]/50 text-white'}`}>
       {free
-        ? <>♥ World 1 is free: losing never costs a life</>
-        : <>♥ From World 2 on, losing a level costs a life</>}
+        ? <><InlineHeart className="w-3.5 h-3.5 mr-1" />World 1 is free: losing never costs a life</>
+        : <><InlineHeart className="w-3.5 h-3.5 mr-1" />From World 2 on, losing a level costs a life</>}
     </p>
   );
 };
@@ -117,16 +118,16 @@ const LevelIntro: React.FC<{
         <Stars n={best} size={20} />
       </div>
 
-      <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-2xl well mb-2">
+      <div className="flex items-center gap-3 px-3 py-2.5 rounded-2xl well mb-2">
         <img
           src={r.avatar}
           alt={r.name}
           draggable={false}
-          className="w-11 h-11 shrink-0 rounded-xl shadow-[0_3px_0_rgba(0,0,0,0.28)]"
+          className="w-14 h-14 shrink-0 rounded-2xl ring-2 ring-white/25 shadow-[0_4px_0_rgba(0,0,0,0.3)]"
         />
         <span className="flex-1 min-w-0 text-left">
-          <span className="block font-display text-lg text-white leading-tight">{level.boss ? `Boss: ${r.name}` : r.name} <span className="text-[12px] font-sans font-extrabold text-[#fff071]">{r.title}</span></span>
-          <span className="block text-[11.5px] font-bold text-slate-200 leading-snug">{r.taunt}</span>
+          <span className="block font-display text-xl text-white leading-tight">{level.boss ? `Boss: ${r.name}` : r.name} <span className="text-[12px] font-sans font-extrabold text-[#fff071]">{r.title}</span></span>
+          <span className="block text-[12px] font-bold text-slate-200 leading-snug mt-0.5">&ldquo;{r.taunt}&rdquo;</span>
         </span>
       </div>
 
@@ -149,12 +150,13 @@ const LevelIntro: React.FC<{
         ))}
       </ul>}
 
-      <div className="grid grid-cols-3 gap-1.5 mb-2 text-center">
-        {[['Win', 1], [`Win by ${level.stars[0]}+`, 2], [`Win by ${level.stars[1]}+`, 3]].map(([label, n]) => (
-          <div key={n} className="rounded-xl bg-[#1b1250]/40 px-1 pt-1.5 pb-1">
+      {/* Compact single-row Star Targets bar */}
+      <div className="flex items-center justify-around gap-1 px-2.5 py-1.5 rounded-2xl bg-[#1b1250]/40 mb-2">
+        {[['Win', 1], [`+${level.stars[0]}`, 2], [`+${level.stars[1]}`, 3]].map(([label, n]) => (
+          <span key={n} className="inline-flex items-center gap-1 text-[11.5px] font-extrabold text-slate-200">
             <Stars n={n as number} size={12} />
-            <span className="block text-[11px] font-extrabold leading-tight text-slate-200 whitespace-nowrap">{label}</span>
-          </div>
+            <span className="font-display text-[12px] text-white">{label}</span>
+          </span>
         ))}
       </div>
 
@@ -185,41 +187,58 @@ const LevelIntro: React.FC<{
       )}
 
       {coins !== undefined && !resume && (
-        <div className="mb-2">
-          <div className="flex items-center justify-center gap-2 mb-1">
-            <span className="text-[11px] font-extrabold text-slate-200 uppercase tracking-wide">Before you start</span>
-            <span className="px-2 py-0.5 rounded-full bg-gradient-to-b from-[#fff071] to-[#ffbe0b] text-[#6e3b00] font-display text-[12px]">
-              {cost ? 'Left' : 'You have'} 🪙 {coins - cost}
+        <div className="mb-2.5">
+          <div className="flex items-center justify-between px-1 mb-1.5">
+            <span className="text-[11px] font-extrabold text-slate-200 uppercase tracking-wide">Pre-level boosters</span>
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gradient-to-b from-[#fff071] to-[#ffbe0b] text-[#6e3b00] font-display text-[12px] shadow-[0_2px_0_#a86a00]">
+              <CoinIcon className="w-3.5 h-3.5" />
+              <span>{coins - cost}</span>
             </span>
           </div>
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-3 gap-2">
             {PRE_LEVEL.map(p => {
               const on = picks.includes(p.id);
-              // Choosing the other tempo pick swaps it, so only the price difference matters
               const swapsOut = isTempoPick(p.id) ? picks.filter(isTempoPick) : [];
               const short = p.price - (coins - cost + preLevelCost(swapsOut));
               const afford = on || short <= 0;
               const allowed = pickAllowed(p.id, level.boss);
               return (
-                <button key={p.id} onClick={() => togglePick(p.id)} disabled={!afford || !allowed} aria-pressed={on}
+                <button
+                  key={p.id}
+                  onClick={() => togglePick(p.id)}
+                  disabled={!afford || !allowed}
+                  aria-pressed={on}
                   title={allowed ? p.detail : 'Not on boss levels'}
-                  className={`rounded-2xl px-1 py-1.5 text-center transition disabled:opacity-45 ${on
-                    ? 'bg-gradient-to-b from-[#8ff05a] to-[#2fbf3a] text-white shadow-[0_3px_0_#1a7f26] ring-2 ring-white'
-                    : 'bg-white/12 text-white shadow-[0_3px_0_rgba(0,0,0,0.25)]'}`}>
-                  <span className="flex items-center justify-center gap-1">
-                    <img src={p.image} alt="" aria-hidden draggable={false} className="narrow:hidden w-6 h-6 shrink-0 rounded-md shadow-[0_2px_0_rgba(0,0,0,0.25)]" />
-                    <span className="font-display text-[12.5px] leading-tight">{p.name}</span>
+                  className={`relative rounded-2xl p-2 flex flex-col items-center text-center transition-transform active:scale-95 disabled:opacity-45 ${on
+                    ? 'bg-gradient-to-b from-[#8ff05a] to-[#2fbf3a] text-white shadow-[0_4px_0_#1a7f26] ring-2 ring-white'
+                    : 'bg-white/12 text-white shadow-[0_3px_0_rgba(0,0,0,0.28)] hover:bg-white/18'}`}
+                >
+                  {on && (
+                    <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-white text-[#1a7f26] font-display text-[12px] flex items-center justify-center shadow-[0_2px_0_rgba(0,0,0,0.2)]">
+                      ✓
+                    </span>
+                  )}
+                  <img
+                    src={p.image}
+                    alt=""
+                    aria-hidden
+                    draggable={false}
+                    className="w-9 h-9 rounded-xl shadow-[0_3px_0_rgba(0,0,0,0.28)] mb-1"
+                  />
+                  <span className="font-display text-[12.5px] leading-tight">{p.name}</span>
+                  <span className={`mt-1 inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full font-display text-[11px] ${
+                    on ? 'bg-black/20 text-white' : 'bg-[#1b1250]/55 text-[#fff071]'
+                  }`}>
+                    {on ? 'READY' : !allowed ? 'No Boss' : (
+                      <>
+                        <CoinIcon className="w-3 h-3" />
+                        <span>{p.price}</span>
+                      </>
+                    )}
                   </span>
-                  <span className="block text-[10.5px] font-extrabold leading-tight opacity-90 mt-0.5">{allowed ? p.short : 'Not on boss levels'}</span>
-                  <span className="block font-display text-[12px] mt-0.5">{on ? '✓ On' : allowed && !afford ? `Need 🪙 ${short}` : `🪙 ${p.price}`}</span>
                 </button>
               );
             })}
-            {!level.boss && (
-              <span className="col-span-2 text-center text-[10.5px] font-bold text-slate-300 border-t border-white/25 pt-1">
-                Pick one of these two, not both
-              </span>
-            )}
           </div>
         </div>
       )}
@@ -229,15 +248,15 @@ const LevelIntro: React.FC<{
       {lives && !resume && lives.count <= 0 && !lives.unlimited && levelCostsLife(level.index) ? (
         <div className="space-y-2">
           <div className="px-3 py-2 rounded-2xl bg-[#ff3d68]/25 border border-[#ff7a98]/50 text-center text-[12.5px] font-extrabold text-white">
-            ❤️ Out of lives · Next life in {formatLifeTimer(lives.msToNext)}
+            <InlineHeart className="w-4 h-4 mr-1" />Out of lives · Next life in {formatLifeTimer(lives.msToNext)}
           </div>
           <button onClick={onLives ?? onClose} className="btn3d btn-red w-full py-3.5 rounded-2xl font-display text-2xl">
             OUT OF LIVES
           </button>
         </div>
       ) : (
-        <button onClick={() => onPlay(resume ? [] : picks)} className="btn3d btn-green shine w-full py-3 narrow:py-2.5 rounded-2xl font-display text-3xl narrow:text-[26px]">
-          {resume ? 'RESUME' : cost ? `PLAY! · 🪙 ${cost}` : 'PLAY!'}
+        <button onClick={() => onPlay(resume ? [] : picks)} className="btn3d btn-green shine w-full py-3 narrow:py-2.5 rounded-2xl font-display text-3xl narrow:text-[26px] inline-flex items-center justify-center gap-2">
+          {resume ? 'RESUME' : cost ? <><span>PLAY!</span><span className="inline-flex items-center gap-1 text-xl px-2.5 py-0.5 rounded-full bg-black/20"><CoinIcon className="w-5 h-5" />{cost}</span></> : 'PLAY!'}
         </button>
       )}
     </Modal>

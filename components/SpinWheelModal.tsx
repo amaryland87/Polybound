@@ -3,6 +3,7 @@ import Modal from './Modal';
 import { BOOSTERS, BoosterInventory, SPIN_PRIZES, SpinPrize, canSpinToday, claimDailySpin } from '../utils/boosters';
 import { prefersReducedMotion } from '../utils/native';
 import { buzz, sfx } from '../utils/sound';
+import { InlineHeart } from './UiIcons';
 
 const SLICE_COUNT = SPIN_PRIZES.length;
 const SLICE_DEG = 360 / SLICE_COUNT;
@@ -67,15 +68,21 @@ const SpinWheelModal: React.FC<{
 }> = ({ boosters, onClaimed, onClose }) => {
   const [available, setAvailable] = useState(() => canSpinToday());
   const [spinning, setSpinning] = useState(false);
+  const [flapperHit, setFlapperHit] = useState(false);
   const [angle, setAngle] = useState(0);
   const [won, setWon] = useState<SpinPrize | null>(null);
   const timerRef = useRef<number | null>(null);
   const tickTimersRef = useRef<number[]>([]);
+  const flapperTimerRef = useRef<number | null>(null);
 
   const clearTimers = () => {
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
+    }
+    if (flapperTimerRef.current !== null) {
+      window.clearTimeout(flapperTimerRef.current);
+      flapperTimerRef.current = null;
     }
     for (const id of tickTimersRef.current) window.clearTimeout(id);
     tickTimersRef.current = [];
@@ -110,14 +117,21 @@ const SpinWheelModal: React.FC<{
     clearTimers();
     setSpinning(true);
     setAngle(finalAngle);
-    tickTimersRef.current = spinTickTimes(finalAngle).map(ms => window.setTimeout(playPegTick, ms));
+    tickTimersRef.current = spinTickTimes(finalAngle).map(ms => window.setTimeout(() => {
+      playPegTick();
+      setFlapperHit(true);
+      if (flapperTimerRef.current !== null) window.clearTimeout(flapperTimerRef.current);
+      flapperTimerRef.current = window.setTimeout(() => setFlapperHit(false), 65);
+    }, ms));
     timerRef.current = window.setTimeout(() => {
       tickTimersRef.current = [];
       timerRef.current = null;
       setSpinning(false);
+      setFlapperHit(false);
       setWon(result.prize);
       onClaimed(result.inventory);
       playUnlockImmediate();
+      buzz('heavy', 26);
     }, SPIN_DURATION_MS + 50);
   };
 
@@ -126,26 +140,27 @@ const SpinWheelModal: React.FC<{
       <div className="flex flex-col items-center text-center">
         <p className="text-[12.5px] font-bold text-slate-200 -mt-1 mb-3">
           {won
-            ? 'Bonus + 1 ♥ life added to your stash!'
+            ? <>Bonus + 1 <InlineHeart className="w-3.5 h-3.5" /> life added to your stash!</>
             : available
-              ? 'Spin once a day for a booster, a hint or unlimited lives, plus +1 ♥ life!'
+              ? <>Spin once a day for a booster, a hint or unlimited lives, plus +1 <InlineHeart className="w-3.5 h-3.5" /> life!</>
               : 'You already spun today. Come back tomorrow!'}
         </p>
 
         {/* Wheel + Pointer */}
         <div className="relative w-[248px] h-[248px] my-1 select-none">
-          {/* Top Pointer */}
+          {won && <div className="rays opacity-75" aria-hidden />}
+          {/* Top Pointer with physical peg-kick flapper */}
           <svg
             viewBox="0 0 36 32"
-            className="absolute -top-3 left-1/2 -translate-x-1/2 z-20 w-9 h-8 drop-shadow-[0_4px_4px_rgba(20,8,70,0.45)]"
+            className={`wheel-flapper ${flapperHit ? 'is-hit' : ''} absolute -top-3 left-1/2 -translate-x-1/2 z-20 w-9 h-8 drop-shadow-[0_4px_4px_rgba(20,8,70,0.45)]`}
             aria-hidden
           >
             <path d="M18 30 L4 6 Q18 0 32 6 Z" fill="#ffd43b" stroke="#8a4b00" strokeWidth="2.6" strokeLinejoin="round" />
             <circle cx="18" cy="9" r="3.5" fill="#fff7b8" />
           </svg>
 
-          {/* Outer gold rim with lights */}
-          <svg viewBox="0 0 260 260" className="w-full h-full drop-shadow-[0_10px_20px_rgba(18,8,65,0.45)]">
+          {/* Outer gold rim with chasing lights */}
+          <svg viewBox="0 0 260 260" className="relative z-10 w-full h-full drop-shadow-[0_10px_20px_rgba(18,8,65,0.45)]">
             <circle cx="130" cy="130" r="125" fill="#f59f00" stroke="#7a3e00" strokeWidth="4" />
             <circle cx="130" cy="130" r="118" fill="#ffd43b" />
             {Array.from({ length: 12 }, (_, i) => {
@@ -157,7 +172,8 @@ const SpinWheelModal: React.FC<{
                   key={i}
                   cx={bx}
                   cy={by}
-                  r="3.2"
+                  r="3.4"
+                  className={spinning || available ? (i % 2 === 0 ? 'wheel-bulb-a' : 'wheel-bulb-b') : undefined}
                   fill={i % 2 === 0 ? '#ffffff' : '#fff08a'}
                 />
               );
@@ -223,14 +239,14 @@ const SpinWheelModal: React.FC<{
 
         {/* Result banner */}
         {won && (
-          <div className="pop-in w-full mt-3 mb-1 px-4 py-2.5 rounded-2xl bg-gradient-to-b from-[#fff071] to-[#ffbe0b] text-[#6e3b00] shadow-[0_4px_0_#c27a00]">
+          <div className="pop-in relative z-10 w-full mt-3 mb-1 px-4 py-2.5 rounded-2xl bg-gradient-to-b from-[#fff071] to-[#ffbe0b] text-[#6e3b00] border-2 border-white shadow-[0_4px_0_#c27a00,0_10px_20px_rgba(18,8,65,0.35)]">
             <div className="font-display text-xl leading-tight flex items-center justify-center gap-1.5">
               {won.image ? (
                 <img src={won.image} alt="" aria-hidden draggable={false} className="w-6 h-6 shrink-0 rounded-[5px]" />
               ) : (
                 <span>{won.icon}</span>
               )}
-              <span>{won.label} &amp; +1 ♥ Life!</span>
+              <span className="inline-flex items-center gap-1">{won.label} &amp; +1 <InlineHeart className="w-4 h-4" /> Life!</span>
             </div>
           </div>
         )}

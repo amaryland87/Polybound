@@ -3,6 +3,7 @@ import { BOOSTERS, BoosterInventory } from '../utils/boosters';
 import { CONTINUE_SECONDS } from '../utils/coins';
 import { Closeness } from '../utils/continues';
 import { CoinBadge } from './BoosterShop';
+import { CoinIcon, InlineHeart, TimerIcon } from './UiIcons';
 
 export type ContinueKind = 'undo' | 'remove' | 'time';
 
@@ -44,7 +45,7 @@ const ContinueOffer: React.FC<{
       : outOfTime ? 'Your clock ran out' : `${rivalName} wins on the goal`;
   const decline = closeness === 'goal'
     ? 'Stop here (retry for free)'
-    : costsLife ? 'No thanks (lose a ♥)' : 'No thanks';
+    : costsLife ? <span className="inline-flex items-center justify-center gap-1.5">No thanks (lose a <InlineHeart className="w-4 h-4" />)</span> : 'No thanks';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4 bg-[#1c1552]/75 backdrop-blur-sm fade-in">
@@ -64,7 +65,7 @@ const ContinueOffer: React.FC<{
                 className="btn3d btn-white w-full p-3 rounded-2xl text-left flex items-center gap-3">
                 {o.image
                   ? <img src={o.image} alt="" aria-hidden draggable={false} className="w-11 h-11 shrink-0 rounded-xl" />
-                  : <span aria-hidden className="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-2xl bg-gradient-to-b from-[#8fd8ff] to-[#2f9ff0] shadow-[0_3px_0_#1a5ea3]">⏱</span>}
+                  : <span aria-hidden className="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-b from-[#8fd8ff] to-[#2f9ff0] shadow-[0_3px_0_#1a5ea3]"><TimerIcon className="w-8 h-8" /></span>}
                 <span className="flex-1 min-w-0">
                   <span className="block font-display text-[16.5px] text-[#3b2fae] leading-tight">{o.title}</span>
                   <span className="block text-[11.5px] font-extrabold text-[#5b4fd6]/90 leading-snug" style={{ textShadow: 'none' }}>{o.detail}</span>
@@ -74,7 +75,7 @@ const ContinueOffer: React.FC<{
                   : affordable
                     ? 'text-[#6e3b00] bg-gradient-to-b from-[#fff071] to-[#ffbe0b] shadow-[0_3px_0_#a86a00]'
                     : 'text-white bg-gradient-to-b from-[#ffb03a] to-[#ff7416] shadow-[0_3px_0_#b5430a]'}`}>
-                  {useBooster ? `Use 1 · ${o.held}` : affordable ? `🪙 ${price}` : 'Get coins'}
+                  {useBooster ? `Use 1 · ${o.held}` : affordable ? <span className="inline-flex items-center gap-1"><CoinIcon className="w-4 h-4" />{price}</span> : 'Get coins'}
                 </span>
               </button>
             );

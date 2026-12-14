@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import TabIcon from './TabIcons';
 import { TrophyIcon } from './AwardIcons';
 import { GameState, Player } from '../types';
@@ -6,8 +6,10 @@ import { RecordOutcome } from '../utils/storage';
 import { cosmeticName } from '../utils/cosmetics';
 import { currentStreak } from '../utils/daily';
 import { Flame } from './Landing';
-import { shareOrCopy } from '../utils/native';
+import { prefersReducedMotion, shareOrCopy } from '../utils/native';
 import { achievementTitle } from '../utils/achievements';
+import { useRollingNumber } from './ScoreCard';
+import { buzz, sfx } from '../utils/sound';
 
 export interface SummaryProps {
   state: GameState;
@@ -42,12 +44,42 @@ const CONFETTI = Array.from({ length: 36 }, (_, i) => ({
   rotate: (i * 47) % 360,
 }));
 
+const STAR_SPARKS = Array.from({ length: 6 }, (_, i) => ({
+  angle: `${i * 60}deg`,
+  dist: `${i % 2 === 0 ? -30 : -24}px`,
+  color: i % 2 === 0 ? '#fff59d' : '#ffd23f',
+}));
+
 const Summary: React.FC<SummaryProps> = props => {
   const { state, playerName, localPlayer, outcome } = props;
   const won = localPlayer !== null && state.winner === localPlayer;
   const lost = localPlayer !== null && state.winner !== 'Draw' && state.winner !== localPlayer;
   const [copied, setCopied] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
+
+  const earnedStars = props.levelStars ?? 0;
+  const [revealedStars, setRevealedStars] = useState(() => (prefersReducedMotion() ? earnedStars : 0));
+  const [scoreTarget, setScoreTarget] = useState(() => (prefersReducedMotion() ? [state.scores[1], state.scores[2]] : [0, 0]));
+  const score1 = useRollingNumber(scoreTarget[0], 620);
+  const score2 = useRollingNumber(scoreTarget[1], 620);
+
+  useEffect(() => {
+    if (prefersReducedMotion()) {
+      setRevealedStars(earnedStars);
+      setScoreTarget([state.scores[1], state.scores[2]]);
+      return;
+    }
+    const timers: number[] = [];
+    timers.push(window.setTimeout(() => setScoreTarget([state.scores[1], state.scores[2]]), 180));
+    for (let s = 1; s <= earnedStars; s++) {
+      timers.push(window.setTimeout(() => {
+        setRevealedStars(s);
+        sfx.core(s);
+        buzz(s === 3 ? 'heavy' : 'medium', s === 3 ? 28 : 14);
+      }, 280 + (s - 1) * 320));
+    }
+    return () => timers.forEach(clearTimeout);
+  }, [earnedStars, state.scores]);
 
   const share = async () => {
     if (!props.share) return;
@@ -142,14 +174,44 @@ const Summary: React.FC<SummaryProps> = props => {
         </h2>
         <p className="relative z-10 inline-block mb-1.5 px-3 py-0.5 rounded-full bg-[#1b1250]/45 text-[11px] font-extrabold text-white/90">{props.subtitle}</p>
         {props.levelStars !== undefined && props.levelStars !== null && (
-          <div className="relative z-10 flex justify-center items-end gap-1 mt-0.5 mb-2" aria-label={`${props.levelStars} of 3 stars`}>
-            {[0, 1, 2].map(i => (
-              <svg key={i} viewBox="0 0 20 20" className={`star-pop ${i === 1 ? 'w-11 h-11 -translate-y-1.5' : 'w-8 h-8'}`} style={{ animationDelay: `${0.35 + i * 0.2}s` }} aria-hidden>
-                <path d="M10 1.8l2.5 5.2 5.7.8-4.1 4 1 5.6L10 14.7l-5.1 2.7 1-5.6-4.1-4 5.7-.8L10 1.8z"
-                  fill={i < (props.levelStars ?? 0) ? '#ffd23f' : 'rgba(255,255,255,0.18)'}
-                  stroke={i < (props.levelStars ?? 0) ? '#c27a00' : 'rgba(255,255,255,0.35)'} strokeWidth={1.2} strokeLinejoin="round" />
-              </svg>
-            ))}
+          <div className="relative z-10 flex justify-center items-end gap-2 mt-1 mb-2.5" aria-label={`${props.levelStars} of 3 stars`}>
+            {[0, 1, 2].map(i => {
+              const lit = i < revealedStars;
+              return (
+                <span key={i} className={`relative inline-flex items-center justify-center ${i === 1 ? '-translate-y-2' : ''}`}>
+                  {lit && (
+                    <>
+                      <span className="level-ring-burst pointer-events-none absolute -inset-2 rounded-full border-2 border-[#ffd23f]" aria-hidden />
+                      {STAR_SPARKS.map((sp, k) => (
+                        <span
+                          key={k}
+                          className="level-spark pointer-events-none absolute left-1/2 top-1/2 w-1.5 h-1.5 rounded-full"
+                          style={{
+                            background: sp.color,
+                            ['--ang' as string]: sp.angle,
+                            ['--dist' as string]: sp.dist,
+                          }}
+                          aria-hidden
+                        />
+                      ))}
+                    </>
+                  )}
+                  <svg
+                    viewBox="0 0 20 20"
+                    className={`${lit ? 'star-slam' : ''} ${i === 1 ? 'w-12 h-12' : 'w-9 h-9'} drop-shadow-[0_3px_4px_rgba(20,8,65,0.4)]`}
+                    aria-hidden
+                  >
+                    <path
+                      d="M10 1.8l2.5 5.2 5.7.8-4.1 4 1 5.6L10 14.7l-5.1 2.7 1-5.6-4.1-4 5.7-.8L10 1.8z"
+                      fill={lit ? '#ffd23f' : 'rgba(255,255,255,0.16)'}
+                      stroke={lit ? '#a85a00' : 'rgba(255,255,255,0.32)'}
+                      strokeWidth={1.3}
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </span>
+              );
+            })}
           </div>
         )}
 
@@ -161,9 +223,10 @@ const Summary: React.FC<SummaryProps> = props => {
                 Rewards
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {rewardChips.map(chip => (
+                {rewardChips.map((chip, idx) => (
                   <span
                     key={chip.key}
+                    style={{ animationDelay: `${0.55 + idx * 0.12}s` }}
                     className={`reward-pop inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-extrabold leading-tight shadow-[0_2px_0_rgba(0,0,0,0.22)] ${chip.bg} ${chip.text}`}
                   >
                     {chip.icon}
@@ -179,11 +242,11 @@ const Summary: React.FC<SummaryProps> = props => {
             <div className="flex items-center justify-between px-3 py-2">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="font-display text-xs text-[#ff8a9a] truncate max-w-[72px]">{playerName(1)}</span>
-                <span className="font-display text-2xl leading-none text-white txt-pop">{state.scores[1]}</span>
+                <span className="font-display text-2xl leading-none text-white txt-pop tabular-nums">{score1}</span>
               </div>
               <span className="font-display text-xs text-white/50">VS</span>
               <div className="flex items-center gap-2 min-w-0">
-                <span className="font-display text-2xl leading-none text-white txt-pop">{state.scores[2]}</span>
+                <span className="font-display text-2xl leading-none text-white txt-pop tabular-nums">{score2}</span>
                 <span className="font-display text-xs text-[#7cc8ff] truncate max-w-[72px]">{playerName(2)}</span>
               </div>
             </div>
@@ -239,32 +302,36 @@ const Summary: React.FC<SummaryProps> = props => {
             {props.note}
           </p>
         )}
-        <div className={`relative z-10 flex flex-col gap-2 ${props.record || props.note ? '' : 'mt-2.5'}`}>
+        <div className={`relative z-10 flex flex-col gap-2 ${props.record || props.note ? '' : 'mt-3'}`}>
           {props.primary && (
             <button onClick={props.primary.onClick} disabled={props.primary.disabled}
-              className="btn3d btn-green shine px-6 py-2.5 rounded-2xl font-display text-xl">
+              className="btn3d btn-green shine px-6 py-3 rounded-2xl font-display text-2xl tracking-wide">
               {props.primary.label}
             </button>
           )}
-          {props.share && (
-            <button onClick={share} className={`btn3d btn-orange px-6 rounded-2xl font-display ${props.primary ? 'py-2 text-base' : 'shine py-2.5 text-xl'}`}>
-              {copied ? 'COPIED!' : 'SHARE RESULT'}
-            </button>
-          )}
-          {props.onWeekly && (
-            <button onClick={props.onWeekly} className="btn3d btn-purple px-6 py-2 rounded-2xl font-display text-base">THIS WEEK'S BOARD</button>
-          )}
-          {props.secondary && (
-            <button onClick={props.secondary.onClick} className="btn3d btn-blue px-6 py-2 rounded-2xl font-display text-base">
-              {props.secondary.label}
-            </button>
+          {(props.share || props.onWeekly || props.secondary) && (
+            <div className={`grid gap-2 ${[props.share, props.onWeekly, props.secondary].filter(Boolean).length >= 2 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+              {props.secondary && (
+                <button onClick={props.secondary.onClick} className="btn3d btn-blue px-4 py-2 rounded-2xl font-display text-[15px]">
+                  {props.secondary.label}
+                </button>
+              )}
+              {props.share && (
+                <button onClick={share} className={`btn3d btn-orange px-4 rounded-2xl font-display ${props.primary ? 'py-2 text-[15px]' : 'shine py-2.5 text-xl'}`}>
+                  {copied ? 'COPIED!' : 'SHARE'}
+                </button>
+              )}
+              {props.onWeekly && (
+                <button onClick={props.onWeekly} className="btn3d btn-purple px-4 py-2 rounded-2xl font-display text-[15px]">WEEKLY BOARD</button>
+              )}
+            </div>
           )}
           <div className={`grid ${props.onReplay ? 'grid-cols-3' : 'grid-cols-2'} gap-2`}>
-            <button onClick={props.onPeek} className="btn3d btn-white py-2 rounded-2xl font-display text-[15px]">See board</button>
+            <button onClick={props.onPeek} className="btn3d btn-white py-2 rounded-2xl font-display text-[14px]">Board</button>
             {props.onReplay && (
-              <button onClick={props.onReplay} className="btn3d btn-yellow py-2 rounded-2xl font-display text-[15px]">Replay</button>
+              <button onClick={props.onReplay} className="btn3d btn-yellow py-2 rounded-2xl font-display text-[14px]">Replay</button>
             )}
-            <button onClick={props.onMenu} className="btn3d btn-indigo py-2 rounded-2xl font-display text-[15px]">Main menu</button>
+            <button onClick={props.onMenu} className="btn3d btn-indigo py-2 rounded-2xl font-display text-[14px]">Map</button>
           </div>
         </div>
       </div>
