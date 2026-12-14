@@ -149,9 +149,9 @@ const PolyboundEmblem: React.FC = () => (
     alt=""
     aria-hidden
     draggable={false}
-    className="w-[106px] h-[106px] sm:w-[116px] sm:h-[116px] rounded-[26px] ring-[3px] ring-white/90 select-none"
+    className="w-[106px] h-[106px] sm:w-[116px] sm:h-[116px] rounded-[26px] border-[3px] border-white/95 select-none"
     style={{
-      boxShadow: '0 8px 0 rgba(25, 10, 75, 0.45), 0 18px 34px rgba(15, 6, 55, 0.5)',
+      boxShadow: '0 8px 0 rgba(25, 10, 75, 0.42), 0 18px 34px rgba(15, 6, 55, 0.45)',
     }}
   />
 );
