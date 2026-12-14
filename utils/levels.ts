@@ -412,15 +412,17 @@ export function getLevel(index: number): Level {
 
   // Signature Boss rules:
   // - World 1 Boss (Lvl 10): bigger 12×12 board + 2 extra rival pieces + boss goal (no clock/headStart in W1)
-  // - Even-world Bosses (Lvl 20, 40, 60, 80, 100): Timed Blitz Boss (clock + extra pieces + boss goal)
-  // - Odd-world Bosses (Lvl 30, 50, 70, 90): Fortified Head-Start Boss (starts with pieces down + extra pieces + boss goal)
-  const bossHeadStart = boss && world >= 2 && world % 2 === 0 ? (world >= 6 ? 2 : 1) : 0;
+  // - Even-world Bosses (Lvl 20, 40, 60, 80, 100): Timed Blitz Boss (clock + rival moves first + extra piece + boss goal)
+  // - Odd-world Bosses (Lvl 30, 50, 70, 90): Fortified Head-Start Boss (1 piece down + extra piece + boss goal)
+  const bossHeadStart = boss && world >= 2 && world % 2 === 0 ? 1 : 0;
   const bossTimed = boss && world >= 1 && world % 2 === 1;
-  const headStart = boss ? bossHeadStart : index >= 80 && index % 5 === 2 ? 2 : index >= 55 && index % 5 === 2 ? 1 : 0;
-  const rivalFirst = headStart === 0 && index >= 30 ? (index % 2 === 0 || (boss && !bossHeadStart)) : false;
+  // Moving first is worth more than anything else in this game, so after level 30 the rival opens on one
+  // regular level per world (a spike level) and on bosses without a head start. Head starts are a single piece.
+  const headStart = boss ? bossHeadStart : index >= 55 && index % 5 === 2 ? 1 : 0;
+  const rivalFirst = headStart === 0 && index >= 30 ? (boss ? !bossHeadStart : slot === 4) : false;
   // One rival advantage at a time on regular levels: moving first, a head start or 1 extra piece, never stacked.
-  // Bosses stack them, with at most 2 extra pieces.
-  const extras = boss ? Math.min(2, extraPool.length - hand.length) : rivalFirst || headStart ? 0 : index < 35 ? 0 : 1;
+  // Bosses stack them, with 2 extra pieces up to level 30 and 1 after.
+  const extras = boss ? Math.min(index < 35 ? 2 : 1, extraPool.length - hand.length) : rivalFirst || headStart ? 0 : index < 35 ? 0 : 1;
   const handIds = new Set(hand.map(p => p.id));
   const extraIds = new Set(extraPool.filter(p => !handIds.has(p.id)).sort((a, b) => b.size - a.size).slice(0, extras).map(p => p.id));
   const rivalHand = extraPool.filter(p => handIds.has(p.id) || extraIds.has(p.id));
