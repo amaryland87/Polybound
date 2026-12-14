@@ -56,8 +56,8 @@ const line = (x: number, y: number, len: number, vertical: boolean): [number, nu
 export const LESSONS: Lesson[] = [
   {
     title: 'Pick, turn, place',
-    goal: 'You are Crimson. Your first piece must touch your home row, the glowing strip along the bottom, where the diamonds are. Pick a piece, turn it to match its shadow, then drop it on the shadow.',
-    success: 'Every game starts this way: one piece on your home row. Cobalt does the same from the top row. From now on the diamonds show where your next piece can connect. Turn any piece with Rotate or by tapping it, and mirror it with Flip.',
+    goal: 'You are Crimson. Your first piece must touch your home row, the glowing strip at the bottom. Pick a piece, turn it to match its shadow, and drop it there.',
+    success: 'Every game starts this way. Cobalt starts from the top row. The diamonds now show where you can connect. Tap a piece or use Rotate to turn it, and Flip to mirror it.',
     hand: ['5-1', '4-2', '3-2'],
     setup: [],
     isComplete: s => crimsonPieces(s) >= 1,
@@ -73,8 +73,8 @@ export const LESSONS: Lesson[] = [
   },
   {
     title: 'Corner to corner',
-    goal: 'Add a piece that touches your red piece only at a corner. Pieces that share an edge with it turn grey, and the diamonds show every corner you can use.',
-    success: 'Outside the gold Core your pieces may never share an edge, so you spread out diagonally.',
+    goal: 'Add a piece that touches your red piece only at a corner. The diamonds show the corners you can use.',
+    success: 'Outside the gold Core, your pieces never share an edge, so you spread out diagonally.',
     hand: ['4-2', '4-4', '3-2'],
     setup: [
       { player: 1, cells: line(5, 13, 3, false) },
@@ -91,8 +91,8 @@ export const LESSONS: Lesson[] = [
   },
   {
     title: 'The Core',
-    goal: 'The gold Core is the only place your pieces may sit side by side, as long as both touching squares are inside it. Pack at least 3 more of your squares into the Core.',
-    success: 'Core squares count double: +1 for placing, +1 more for holding the Core. Remember, side by side only works when both squares are in the gold area.',
+    goal: 'Inside the gold Core, your pieces may sit side by side. Pack 3 more of your squares into it.',
+    success: 'Core squares score double: +1 for placing and +1 for holding the Core. Side by side only works when both squares are in the gold area.',
     hand: ['4-1', '3-1'],
     setup: [
       { player: 1, cells: [[5, 7], [6, 7], [5, 8], [6, 8]] },
@@ -110,8 +110,8 @@ export const LESSONS: Lesson[] = [
   },
   {
     title: 'Bridge pieces',
-    goal: "Cobalt has walled you in. Use the bridge piece: its dashed squares can hop over any piece, even your own. Get across the blue wall.",
-    success: "The hopped square still belongs to Cobalt, but you're through to the other side.",
+    goal: "Cobalt has walled you in. The bridge piece's dashed squares can hop over any piece. Get across the blue wall.",
+    success: "The hopped square stays Cobalt's, but you're through.",
     hand: ['B-1'],
     setup: [
       { player: 1, cells: [[6, 12], [7, 12], [6, 13], [7, 13]] },
@@ -125,8 +125,8 @@ export const LESSONS: Lesson[] = [
   },
   {
     title: 'Bridge squares never connect',
-    goal: "The two squares with a dashed outline came from a bridge. They block like any square, but nothing can connect to them, so there are no diamonds at their corners. Add a piece that touches one of your solid squares at a corner.",
-    success: 'Only solid squares connect: for your first piece on the home row, and for every corner link after that.',
+    goal: "Dashed squares came from a bridge. They block like any square, but nothing connects to them. Add a piece at a corner of one of your solid squares.",
+    success: 'Only solid squares connect, to your home row and corner to corner.',
     hand: ['1-1', '2-1', '3-1'],
     setup: [
       { player: 1, cells: [[5, 8], [6, 8], [6, 9], [7, 9]], bridge: [[6, 8], [6, 9]] },
@@ -143,8 +143,8 @@ export const LESSONS: Lesson[] = [
   },
   {
     title: 'Enclosing',
-    goal: 'The Cobalt square in the top-right corner has two open sides left. Close both with one piece to enclose it.',
-    success: 'A piece with every edge touching another square or the board edge is enclosed, and you score +2 for boxing in theirs. Closing in your own piece just seals it, but leave it one open side and your opponent can box it in.',
+    goal: 'The Cobalt square in the top-right corner has two open sides. Close both with one piece.',
+    success: 'Boxing in a rival piece on every side scores +2. Closing in your own just seals it, but leave it one gap and your rival can score it.',
     hand: ['3-2', '1-1', '2-1'],
     setup: [
       { player: 2, cells: [[13, 0]] },
