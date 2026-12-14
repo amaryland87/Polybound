@@ -36,18 +36,19 @@ export function clearLevelFails(index: number) {
 }
 
 export interface LevelHelp {
-  gifts: BoosterId[]; // free extra pieces in hand this try (not taken from the stash)
-  easing: number;     // added to the rival's move noise
+  gifts: BoosterId[];     // free extra pieces in hand this try (not taken from the stash)
+  easing: number;         // added to the rival's move noise
+  lookaheadScale: number; // multiplier on rival lookahead (1 = normal, 0.5 = halved, 0 = off)
+  waiveHandicap: boolean; // at 5+ fails, waive rivalFirst / headStart on this attempt
 }
 
 export const HELP_FROM_FAILS = 2;
 
 export function levelHelp(fails: number): LevelHelp {
-  if (fails < HELP_FROM_FAILS) return { gifts: [], easing: 0 };
-  return {
-    gifts: fails >= 4 ? ['bridge', 'pocket'] : ['bridge'],
-    easing: Math.min(6, 2 * (fails - 1)),
-  };
+  if (fails < HELP_FROM_FAILS) return { gifts: [], easing: 0, lookaheadScale: 1, waiveHandicap: false };
+  if (fails < 4) return { gifts: ['bridge'], easing: fails === 2 ? 4 : 6, lookaheadScale: 0.5, waiveHandicap: false };
+  if (fails === 4) return { gifts: ['bridge', 'pocket'], easing: 8, lookaheadScale: 0, waiveHandicap: false };
+  return { gifts: ['bridge', 'pocket'], easing: 10, lookaheadScale: 0, waiveHandicap: true };
 }
 
 // The pieces a gift adds, with their own ids so they never clash with a booster played in the same level

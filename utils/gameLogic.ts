@@ -135,7 +135,13 @@ export function isInCore(x: number, y: number, n: number = BOARD_SIZE): boolean 
   return x >= s && x < s + CORE_SIZE && y >= s && y < s + CORE_SIZE;
 }
 
-export const hasPlaced = (history: PlacedPiece[], player: Player) => history.some(p => p.playerId === player);
+export const hasPlaced = (history: PlacedPiece[], player: Player, board?: Board) => {
+  if (!board) return history.some(p => p.playerId === player);
+  return history.some(p =>
+    p.playerId === player &&
+    p.shape.some(c => !c.bridge && !c.hopped && board[c.y + p.origin.y]?.[c.x + p.origin.x] === player)
+  );
+};
 
 export const startRow = (player: Player, n: number = BOARD_SIZE) => (player === 1 ? n - 1 : 0);
 
@@ -241,7 +247,7 @@ export interface Move {
 }
 
 export function findAllValidMoves(player: Player, pieces: Piece[], board: Board, history: PlacedPiece[]): Move[] {
-  const isFirstMove = !hasPlaced(history, player);
+  const isFirstMove = !hasPlaced(history, player, board);
   const bridged = bridgedSquares(history, board);
   const moves: Move[] = [];
   const n = board.length;
@@ -265,7 +271,7 @@ export function findAllValidMoves(player: Player, pieces: Piece[], board: Board,
 }
 
 export function canPlacePiece(player: Player, piece: Piece, board: Board, history: PlacedPiece[]): boolean {
-  const isFirstMove = !hasPlaced(history, player);
+  const isFirstMove = !hasPlaced(history, player, board);
   const bridged = bridgedSquares(history, board);
   const n = board.length;
   for (const shape of getOrientations(piece.shape, piece.id)) {
@@ -303,7 +309,7 @@ export function analyzeTurnMoves(
   history: PlacedPiece[],
   _rocks?: Point[],
 ): TurnMoveAnalysis {
-  const isFirstMove = !hasPlaced(history, player);
+  const isFirstMove = !hasPlaced(history, player, board);
   const bridged = bridgedSquares(history, board);
   const playableIds = new Set<string>();
   let movesLeft = 0;
@@ -340,7 +346,7 @@ export function analyzeTurnMoves(
 // Empty squares where a player could start a new piece (diagonal to own, not edge-adjacent outside the Core).
 export function getAnchors(player: Player, board: Board, history: PlacedPiece[]): Point[] {
   const anchors: Point[] = [];
-  if (!hasPlaced(history, player)) {
+  if (!hasPlaced(history, player, board)) {
     const y = startRow(player, board.length);
     for (let x = 0; x < board.length; x++) if (board[y][x] === null) anchors.push({ x, y });
     return anchors;
@@ -379,6 +385,7 @@ export function checkSurroundings(board: Board, history: PlacedPiece[], owner?: 
   for (const piece of history) {
     if (owner && piece.playerId !== owner) continue;
     const cells = ownedCells(piece, board);
+    if (!cells.length) continue;
     const enclosed = cells.every(({ x, y }) =>
       ORTHO.every(([dx, dy]) => !inBounds(x + dx, y + dy, board.length) || board[y + dy][x + dx] !== null)
     );
@@ -470,17 +477,18 @@ export function calculateScores(
   player2Pieces: Piece[],
   history: PlacedPiece[],
   surrounded: string[],
-  gems: Point[] = []
+  gems: Point[] = [],
+  stolenFrom: Player[] = []
 ): { 1: ScoreBreakdown; 2: ScoreBreakdown } {
-  const make = (pieces: Piece[]): ScoreBreakdown => ({
+  const make = (pieces: Piece[], player: Player): ScoreBreakdown => ({
     placed: 0,
     core: 0,
     surround: 0,
     bonus: 0,
-    allPlaced: pieces.length === 0 ? 3 : 0,
+    allPlaced: pieces.length === 0 && !stolenFrom.includes(player) ? 3 : 0,
     total: 0,
   });
-  const result = { 1: make(player1Pieces), 2: make(player2Pieces) };
+  const result = { 1: make(player1Pieces, 1), 2: make(player2Pieces, 2) };
 
   const cs = coreStart(board.length);
   for (let y = cs; y < cs + CORE_SIZE; y++) {
@@ -521,7 +529,7 @@ const piecesOf = (state: GameState, player: Player) => (player === 1 ? state.pla
 
 // Recomputes the score from the board, e.g. for a game saved by an older version
 export function withScores(state: GameState): GameState {
-  const breakdown = calculateScores(state.board, state.player1Pieces, state.player2Pieces, state.placedHistory, state.surrounded, state.gems ?? []);
+  const breakdown = calculateScores(state.board, state.player1Pieces, state.player2Pieces, state.placedHistory, state.surrounded, state.gems ?? [], state.stolenFrom ?? []);
   // A piece taken off the board by a continue keeps the points it had
   for (const p of [1, 2] as Player[]) {
     const k = state.kept?.[p] ?? 0;
@@ -547,11 +555,12 @@ export function removePieceToContinue(state: GameState, instanceId: string, play
   const cells = ownedCells(piece, state.board);
   const n = state.board.length;
   const core = cells.filter(c => isInCore(c.x, c.y, n)).length;
+  const gemBonus = (state.gems ?? []).filter(g => cells.some(c => c.x === g.x && c.y === g.y)).length * 2;
   const board = state.board.map(row => [...row]);
   for (const c of cells) board[c.y][c.x] = null;
   const placedHistory = state.placedHistory.filter(p => p.instanceId !== instanceId);
   const kept = { 1: state.kept?.[1] ?? 0, 2: state.kept?.[2] ?? 0 };
-  kept[owner] += piece.shape.length + core;
+  kept[owner] += piece.shape.length + core + gemBonus;
   const ownPieces = player === 1 ? state.player1Pieces : state.player2Pieces;
   if (!canPlayerMove(player, ownPieces, board, placedHistory)) return null;
   return withScores({

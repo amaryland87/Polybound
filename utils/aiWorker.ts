@@ -12,7 +12,7 @@ scope.onmessage = e => {
   const { id, job } = e.data;
   if (job.kind === 'move') {
     const r = job.req;
-    scope.postMessage({ id, result: getAIMove(r.player, r.pieces, r.opponentPieces, r.board, r.history, r.profile) });
+    scope.postMessage({ id, result: getAIMove(r.player, r.pieces, r.opponentPieces, r.board, r.history, r.profile, r.gems) });
   } else {
     scope.postMessage({ id, result: findMisses(job.start, job.history, job.player, job.hand) });
   }

@@ -4,6 +4,7 @@ import App from './App';
 import './index.css';
 import { initNative, isNative } from './utils/native';
 import { hydrateNativeStorage } from './utils/kv';
+import { syncAudioPrefs } from './utils/sound';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
@@ -21,7 +22,10 @@ const mount = () => {
 };
 
 if (isNative) {
-  void hydrateNativeStorage().finally(mount);
+  void hydrateNativeStorage().finally(() => {
+    syncAudioPrefs();
+    mount();
+  });
 } else {
   mount();
 }

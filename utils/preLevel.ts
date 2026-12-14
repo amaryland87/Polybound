@@ -12,9 +12,9 @@ export interface PreLevelMeta {
 }
 
 export const PRE_LEVEL: PreLevelMeta[] = [
-  { id: 'headStart', name: 'Head Start', detail: 'Your best opening piece is already down', short: 'Best opener placed', icon: '🚩', image: './ui/head-start.png', price: 200 },
-  { id: 'skip', name: 'Rival Naps', detail: 'The rival skips its first turn', short: 'Rival skips turn 1', icon: '💤', image: './ui/rival-naps.png', price: 200 },
-  { id: 'bridge', name: 'Core Bridge', detail: 'Start with a Core Bridge in hand. Play it for your +3', short: 'Play it for your +3', icon: '🌉', image: './boosters/bridge.png', price: 80 },
+  { id: 'headStart', name: 'Head Start', detail: 'Your best opening piece is already down', short: 'Best opener placed', icon: '🚩', image: './ui/head-start.png', price: 100 },
+  { id: 'skip', name: 'Rival Naps', detail: 'The rival skips its first turn', short: 'Rival skips turn 1', icon: '💤', image: './ui/rival-naps.png', price: 100 },
+  { id: 'bridge', name: 'Core Bridge', detail: 'Start with a Core Bridge in hand. Play it for your +3', short: 'Play it for your +3', icon: '🌉', image: './boosters/bridge.png', price: 50 },
 ];
 
 // An extra move is the strongest thing in this game, so Head Start and Rival Naps are one or the other,

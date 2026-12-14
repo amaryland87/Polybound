@@ -2,7 +2,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { applyCombo, applyShockwave, applySwap, blastArea, boosterValue, bestShockwave, comboBonus, isCombo, swapChoices, swapPick } from '../utils/boosterPower';
 import { makeBridgePiece, makePocketPiece } from '../utils/boosters';
-import { applyFreeMove, applyMove, createInitialState, isFreePiece, isValidMove, placePiece, playMove, withScores } from '../utils/gameLogic';
+import { applyFreeMove, applyMove, canPlayerMove, createInitialState, isFreePiece, isValidMove, placePiece, playMove, removePieceToContinue, withScores } from '../utils/gameLogic';
+import { getAIMove, AI_PROFILES } from '../utils/aiLogic';
 import { togglePick, validPicks } from '../utils/preLevel';
 import { GameState, ROCK } from '../types';
 import { piece, stateWith } from './helpers';
@@ -115,5 +116,43 @@ describe('combo', () => {
     const s = createInitialState(null, 1);
     expect(boosterValue('pocket', s)!.value).toBeGreaterThan(0);
     expect(boosterValue('bridge', s)!.value).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe('glitch regressions', () => {
+  it('Shockwave wiping a rival opening piece never causes a phantom +2 enclosure or Turn-1 lockout', () => {
+    const s0 = createInitialState(null, 2, [], { size: 10 });
+    const s1 = applyMove(s0, piece('1-1'), { x: 5, y: 0 });
+    const s2 = applyShockwave(s1, { x: 5, y: 0 }, 1)!;
+    // Rival can re-enter on their home row instead of being soft-locked
+    expect(canPlayerMove(2, s2.player2Pieces, s2.board, s2.placedHistory)).toBe(true);
+    // Placing a normal move does NOT award a phantom +2 enclosure for the vaporized piece
+    const s3 = applyMove(s2, piece('1-1'), { x: 0, y: 9 });
+    expect(s3.surrounded).not.toContain(s1.placedHistory[0].instanceId);
+    expect(s3.breakdown[1].surround).toBe(0);
+  });
+
+  it('Swap stealing the rival’s last piece does not award the rival +3 allPlaced', () => {
+    const s0 = createInitialState(null, 1, [], { size: 10, pieces: [piece('1-1'), piece('2-1')], pieces2: [piece('3-1')] });
+    const after = applySwap(s0, '1-1', '3-1', 1)!;
+    expect(after.player2Pieces).toHaveLength(0);
+    expect(after.breakdown[2].allPlaced).toBe(0);
+  });
+
+  it('removePieceToContinue preserves +2 Bonus Gem points for the rival', () => {
+    const gem = { x: 4, y: 0 };
+    const s0 = createInitialState(null, 2, [], { size: 10, gems: [gem] });
+    const s1 = applyMove(s0, piece('1-1'), gem);
+    expect(s1.breakdown[2].bonus).toBe(2);
+    const after = removePieceToContinue(s1, s1.placedHistory[0].instanceId, 1)!;
+    expect(after).not.toBeNull();
+    expect(after.scores[2]).toBe(s1.scores[2]);
+  });
+
+  it('AI prefers covering a +2 Bonus Gem when gems are supplied', () => {
+    const gem = { x: 2, y: 0 };
+    const s0 = createInitialState(null, 2, [], { size: 10, pieces: [piece('1-1')], gems: [gem] });
+    const move = getAIMove(2, s0.player2Pieces, s0.player1Pieces, s0.board, s0.placedHistory, { ...AI_PROFILES.Medium, noise: 0 }, s0.gems);
+    expect(move?.origin).toEqual(gem);
   });
 });

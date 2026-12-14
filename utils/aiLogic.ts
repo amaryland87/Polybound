@@ -89,12 +89,12 @@ function immediateGain(
 }
 
 // Points the best greedy move would score right now. Used by the AI's look-ahead and the post-game review.
-export function bestImmediateGain(board: Board, history: PlacedPiece[], player: Player, pieces: Piece[]): { points: number; move: Move | null } {
+export function bestImmediateGain(board: Board, history: PlacedPiece[], player: Player, pieces: Piece[], gemSet?: Set<string>): { points: number; move: Move | null } {
   let best = 0;
   let bestMove: Move | null = null;
   const before = new Set(checkSurroundings(board, history));
   for (const reply of findAllValidMoves(player, pieces, board, history)) {
-    const gain = immediateGain(board, simulate(board, reply, player), history, reply, player, before).points;
+    const gain = immediateGain(board, simulate(board, reply, player), history, reply, player, before, gemSet).points;
     if (gain > best) {
       best = gain;
       bestMove = reply;
@@ -103,8 +103,9 @@ export function bestImmediateGain(board: Board, history: PlacedPiece[], player: 
   return { points: best, move: bestMove };
 }
 
-export function scoreMove(board: Board, history: PlacedPiece[], move: Move, player: Player): number {
-  return immediateGain(board, simulate(board, move, player), history, move, player).points;
+export function scoreMove(board: Board, history: PlacedPiece[], move: Move, player: Player, gems?: Point[]): number {
+  const gemSet = gems?.length ? new Set(gems.map(g => `${g.x},${g.y}`)) : undefined;
+  return immediateGain(board, simulate(board, move, player), history, move, player, undefined, gemSet).points;
 }
 
 function evaluate(
@@ -116,6 +117,7 @@ function evaluate(
   myAnchorsBefore: number,
   oppAnchorsBefore: number,
   beforeSurrounded: Set<string>,
+  gemSet?: Set<string>,
 ): number {
   const opponent = opponentOf(player);
   const after = simulate(board, move, player);
@@ -124,7 +126,7 @@ function evaluate(
   const n = board.length;
   const center = (n - 1) / 2;
 
-  const gain = immediateGain(board, after, history, move, player, beforeSurrounded);
+  const gain = immediateGain(board, after, history, move, player, beforeSurrounded, gemSet);
   let score = gain.points * 10 + gain.core * ai.core + gain.surrounds * ai.enclose;
 
   // Push toward the centre
@@ -134,7 +136,7 @@ function evaluate(
   if (ai.mobility || ai.block) {
     const newHistory = simulateHistory(history, move, player, board);
     const myAnchors = getAnchors(player, after, newHistory).length;
-    const oppAnchors = hasPlaced(history, opponent) ? getAnchors(opponent, after, newHistory).length : oppAnchorsBefore;
+    const oppAnchors = hasPlaced(history, opponent, board) ? getAnchors(opponent, after, newHistory).length : oppAnchorsBefore;
     score += (myAnchors - myAnchorsBefore) * ai.mobility;
     score += (oppAnchorsBefore - oppAnchors) * ai.block;
   }
@@ -156,7 +158,8 @@ export function getAIMove(
   opponentPieces: Piece[],
   board: Board,
   history: PlacedPiece[],
-  style: AIDifficulty | AIProfile
+  style: AIDifficulty | AIProfile,
+  gems?: Point[],
 ): Move | null {
   const ai = typeof style === 'string' ? AI_PROFILES[style] : style;
   const moves = findAllValidMoves(player, pieces, board, history);
@@ -174,19 +177,20 @@ export function getAIMove(
   const myAnchors = needAnchors ? getAnchors(player, board, history).length : 0;
   const oppAnchors = needAnchors ? getAnchors(opponent, board, history).length : 0;
   const beforeSurrounded = new Set(checkSurroundings(board, history));
+  const gemSet = gems?.length ? new Set(gems.map(g => `${g.x},${g.y}`)) : undefined;
 
   const scored: ScoredMove[] = moves.map(m => ({
     ...m,
-    score: evaluate(m, player, board, history, ai, myAnchors, oppAnchors, beforeSurrounded) + Math.random() * ai.noise,
+    score: evaluate(m, player, board, history, ai, myAnchors, oppAnchors, beforeSurrounded, gemSet) + Math.random() * ai.noise,
   }));
   scored.sort((a, b) => b.score - a.score);
 
-  if (ai.lookahead > 0 && hasPlaced(history, opponent)) {
+  if (ai.lookahead > 0 && hasPlaced(history, opponent, board)) {
     // Check how the opponent could respond to the strongest candidates
     const candidates = scored.slice(0, ai.lookahead);
     for (const c of candidates) {
       const after = simulate(board, c, player);
-      c.score -= bestImmediateGain(after, simulateHistory(history, c, player, board), opponent, opponentPieces).points * 10;
+      c.score -= bestImmediateGain(after, simulateHistory(history, c, player, board), opponent, opponentPieces, gemSet).points * 10;
     }
     candidates.sort((a, b) => b.score - a.score);
     return candidates[0];

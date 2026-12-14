@@ -1,4 +1,4 @@
-import { Player, Piece, PlacedPiece } from '../types';
+import { Player, Piece, PlacedPiece, Point } from '../types';
 import { Board, Move } from './gameLogic';
 import { getAIMove, AIProfile } from './aiLogic';
 import { findMisses, Miss } from './review';
@@ -10,6 +10,7 @@ export interface AIRequest {
   board: Board;
   history: PlacedPiece[];
   profile: AIProfile;
+  gems?: Point[];
 }
 
 export type WorkerJob =
@@ -19,7 +20,7 @@ export type WorkerJob =
 function runHere(job: WorkerJob): unknown {
   if (job.kind === 'move') {
     const r = job.req;
-    return getAIMove(r.player, r.pieces, r.opponentPieces, r.board, r.history, r.profile);
+    return getAIMove(r.player, r.pieces, r.opponentPieces, r.board, r.history, r.profile, r.gems);
   }
   return findMisses(job.start, job.history, job.player, job.hand);
 }

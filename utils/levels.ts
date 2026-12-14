@@ -330,7 +330,7 @@ function makeGoal(index: number, rand: () => number, boss: boolean, _size: numbe
   if (index < 4) return null;
   const t = index / (LEVEL_COUNT - 1);
   if (!boss && index % 3 !== 1) return null;
-  const kinds: Goal['kind'][] = index < 15 ? ['core', 'margin'] : index < 30 ? ['core', 'margin', 'enclose'] : ['core', 'margin', 'enclose', 'safe', 'placed'];
+  const kinds: Goal['kind'][] = index < 15 ? ['core', 'margin'] : index < 30 ? ['core', 'margin', 'placed'] : ['core', 'margin', 'placed', 'safe'];
   const kind = kinds[Math.floor(rand() * kinds.length)];
   const coreRoom = CORE_SIZE * CORE_SIZE - coreRocks;
   switch (kind) {
@@ -420,20 +420,25 @@ export function getLevel(index: number): Level {
   // regular level per world (a spike level) and on bosses without a head start. Head starts are a single piece.
   const headStart = boss ? bossHeadStart : index >= 55 && index % 5 === 2 ? 1 : 0;
   const rivalFirst = headStart === 0 && index >= 30 ? (boss ? !bossHeadStart : slot === 4) : false;
-  // One rival advantage at a time on regular levels: moving first, a head start or 1 extra piece, never stacked.
-  // Bosses stack them, with 2 extra pieces up to level 30 and 1 after.
-  const extras = boss ? Math.min(index < 35 ? 2 : 1, extraPool.length - hand.length) : rivalFirst || headStart ? 0 : index < 35 ? 0 : 1;
+  // One rival advantage at a time — including bosses, so no boss stacks headStart/rivalFirst with extra pieces.
+  // Bosses without headStart or rivalFirst (W1 L10, W2 L20) get 1 extra piece instead of stacking 2.
+  const extras = boss
+    ? (rivalFirst || headStart ? 0 : Math.min(1, extraPool.length - hand.length))
+    : rivalFirst || headStart ? 0 : index < 35 ? 0 : 1;
   const handIds = new Set(hand.map(p => p.id));
   const extraIds = new Set(extraPool.filter(p => !handIds.has(p.id)).sort((a, b) => b.size - a.size).slice(0, extras).map(p => p.id));
   const rivalHand = extraPool.filter(p => handIds.has(p.id) || extraIds.has(p.id));
   const timeLimit = bossTimed
     ? Math.max(90, 150 - Math.round(t * 60))
-    : index >= 20 && index % 6 === 5
+    : !boss && index >= 20 && index % 6 === 5
       ? Math.max(90, 150 - Math.round(t * 60))
       : null;
 
   const coreRocks = rocks.filter(r => isInCore(r.x, r.y, size)).length;
-  const stars: [number, number] = [3 + Math.floor(t * 6), 8 + Math.floor(t * 12)];
+  const hasHandicap = boss || rivalFirst || headStart > 0;
+  const star2 = Math.max(2, 3 + Math.floor(t * 3) - (hasHandicap ? 1 : 0));
+  const star3 = Math.max(star2 + 3, 7 + Math.floor(t * 5) - (hasHandicap ? 2 : 0));
+  const stars: [number, number] = [star2, star3];
   const goal = makeGoal(index, rand, boss, size, coreRocks, hand.length, stars[0]);
 
   const level: Level = {

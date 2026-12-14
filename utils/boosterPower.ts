@@ -117,10 +117,14 @@ export function applySwap(state: GameState, givenId: string, takenId?: string, p
   const myRest = mine.filter(p => p.id !== given.id);
   const newMine = [...myRest, uniqueIn(got, myRest)];
   const newTheirs = theirs.filter(p => p.id !== got.id);
+  const rival = opponentOf(player);
+  const prevStolen = state.stolenFrom ?? [];
+  const stolenFrom = prevStolen.includes(rival) ? prevStolen : [...prevStolen, rival];
   return withScores({
     ...state,
     player1Pieces: player === 1 ? newMine : newTheirs,
     player2Pieces: player === 1 ? newTheirs : newMine,
+    stolenFrom,
   });
 }
 

@@ -307,11 +307,15 @@ const App: React.FC = () => {
   const vsAI = !inLesson && (mode === 'Easy' || mode === 'Medium' || mode === 'Hard' || mode === 'Ladder' || mode === 'Daily');
   const level = mode === 'Ladder' ? getLevel(ladderRung) : null;
   const rival = level ? level.rival : mode === 'Daily' && dailyKey ? dailyChallenge(dailyKey).rival : null;
-  // A level that keeps beating you eases off a little (see utils/levelHelp.ts)
-  const easing = useMemo(() => (level ? levelHelp(levelFails(level.index)).easing : 0),
+  // A level that keeps beating you eases off (see utils/levelHelp.ts)
+  const help = useMemo(() => (level ? levelHelp(levelFails(level.index)) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [ladderRung, gameId, mode]);
-  const aiProfile: AIProfile = level ? (easing ? { ...level.profile, noise: level.profile.noise + easing } : level.profile) : rival ? rival.profile : AI_PROFILES[(mode as AIDifficulty)] ?? AI_PROFILES.Medium;
+  const aiProfile: AIProfile = level
+    ? (help && (help.easing > 0 || help.lookaheadScale < 1)
+      ? { ...level.profile, noise: level.profile.noise + help.easing, lookahead: Math.floor(level.profile.lookahead * help.lookaheadScale) }
+      : level.profile)
+    : rival ? rival.profile : AI_PROFILES[(mode as AIDifficulty)] ?? AI_PROFILES.Medium;
   // Where you stand on the level's goal (and its stars)
   const goalStatusOf = goalStatusFor;
   const goalStatus = goalStatusOf(gameState);
@@ -337,7 +341,7 @@ const App: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [linkDropped]);
   const currentPieces = gameState.currentPlayer === 1 ? gameState.player1Pieces : gameState.player2Pieces;
-  const isFirstMove = !hasPlaced(gameState.placedHistory, gameState.currentPlayer);
+  const isFirstMove = !hasPlaced(gameState.placedHistory, gameState.currentPlayer, gameState.board);
 
   const quickMatchName = (m: Mode): string => {
     if (m === 'Easy') return 'Pip';
@@ -811,7 +815,7 @@ const App: React.FC = () => {
     setIsAIThinking(true);
     requestAIMove({
       player: 2, pieces: s.player2Pieces, opponentPieces: s.player1Pieces, board: s.board, history: s.placedHistory,
-      profile: aiProfile,
+      profile: aiProfile, gems: s.gems,
     }).then(move => {
       if (cancelled || gameIdRef.current !== capturedId) return;
       timer = window.setTimeout(() => {
@@ -1272,7 +1276,7 @@ const App: React.FC = () => {
     setHintBusy(true);
     requestAIMove({
       player: me, pieces: me === 1 ? s.player1Pieces : s.player2Pieces, opponentPieces: me === 1 ? s.player2Pieces : s.player1Pieces,
-      board: s.board, history: s.placedHistory, profile: { ...AI_PROFILES.Hard, noise: 0 },
+      board: s.board, history: s.placedHistory, profile: { ...AI_PROFILES.Hard, noise: 0 }, gems: s.gems,
     }).then(move => {
       setHintBusy(false);
       // Ignore an answer that arrives after the game changed or the turn moved on
@@ -1926,9 +1930,13 @@ const App: React.FC = () => {
     resetUi();
     if (gameMode === 'Ladder') {
       const l = getLevel(opts.rung ?? 0);
+      // Losing here again and again brings free extra pieces and eases off the rival's handicap
+      const help = levelHelp(levelFails(l.index));
+      const rivalOpens = l.rivalFirst && !help.waiveHandicap;
+      const rivalHeadStart = help.waiveHandicap ? 0 : l.headStart;
       // Rival Naps: a rival that would open loses that move; otherwise it skips its first turn
       const naps = picks.includes('skip');
-      const opener: Player = l.rivalFirst && !naps ? 2 : 1;
+      const opener: Player = rivalOpens && !naps ? 2 : 1;
       // Show a one-time explanation modal before Turn 1 whenever a Saga level introduces a new board element
       const present: MechanicId[] = [];
       if (l.rocks.length) present.push('rock');
@@ -1946,8 +1954,6 @@ const App: React.FC = () => {
         present.push(...ids);
       }
       setMechanicIntro(present.filter(id => isBoosterIntro(id) || !seen.has(id)));
-      // Losing here again and again brings free extra pieces for the next try
-      const help = levelHelp(levelFails(l.index));
       const gifts = giftPieces(help.gifts);
       if (gifts.length) window.setTimeout(() => showToast(`🎁 Tough level! Free ${help.gifts.map(g => g === 'pocket' ? 'Wild Square' : 'Core Bridge').join(' & ')} this try`), 600);
       const initial = createInitialState(l.timeLimit, opener, l.rocks, {
@@ -1960,21 +1966,21 @@ const App: React.FC = () => {
         gems: l.gems,
       });
       loadState({ ...initial, currentPlayer: opener, lastPlacement: null });
-      if (naps && !l.rivalFirst) rivalSkipRef.current = 1;
+      if (naps && !rivalOpens) rivalSkipRef.current = 1;
       if (picks.length) {
         const names = picks.map(id => PRE_LEVEL.find(p => p.id === id)!.name).join(', ');
         window.setTimeout(() => showToast(`✨ ${names} on!`), 500);
       }
       const headStartPick = picks.includes('headStart');
-      if (l.headStart > 0 || headStartPick) {
+      if (rivalHeadStart > 0 || headStartPick) {
         // Compute head-start placements off the main thread in the AI worker
         setHeadStartBusy(true);
         (async () => {
           let s = initial;
-          for (let k = 0; k < l.headStart; k++) {
+          for (let k = 0; k < rivalHeadStart; k++) {
             const m = await requestAIMove({
               player: 2, pieces: s.player2Pieces, opponentPieces: s.player1Pieces,
-              board: s.board, history: s.placedHistory, profile: l.profile,
+              board: s.board, history: s.placedHistory, profile: l.profile, gems: s.gems,
             });
             if (gameIdRef.current !== capturedId) return;
             if (!m) break;
@@ -1984,7 +1990,7 @@ const App: React.FC = () => {
           if (headStartPick) {
             const m = await requestAIMove({
               player: 1, pieces: s.player1Pieces.filter(p => !/^(boost|gift|pre)-/.test(p.id)), opponentPieces: s.player2Pieces,
-              board: s.board, history: s.placedHistory, profile: AI_PROFILES.Hard,
+              board: s.board, history: s.placedHistory, profile: AI_PROFILES.Hard, gems: s.gems,
             });
             if (gameIdRef.current !== capturedId) return;
             if (m) s = placePiece({ ...s, currentPlayer: 1 }, m.piece, m.origin);

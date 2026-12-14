@@ -82,9 +82,9 @@ async function configureRevenueCat(appUserID?: string): Promise<boolean> {
 
     setRestoreProvider(async () => {
       const { customerInfo } = await Purchases.restorePurchases();
-      const hasAny =
-        Object.keys(customerInfo.entitlements.active).length > 0 ||
-        customerInfo.nonSubscriptionTransactions.length > 0;
+      // Consumables (coins, hints, lives, boosters) are non-restorable under StoreKit;
+      // only report 'restored' if an active restorable entitlement exists.
+      const hasAny = Object.keys(customerInfo.entitlements.active).length > 0;
       return hasAny ? 'restored' : 'none';
     });
 

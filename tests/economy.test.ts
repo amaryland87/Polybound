@@ -103,10 +103,10 @@ describe('help after losses', () => {
     recordLevelFail(12);
     expect(levelHelp(levelFails(12)).gifts).toEqual([]);
     recordLevelFail(12);
-    expect(levelHelp(levelFails(12))).toEqual({ gifts: ['bridge'], easing: 2 });
+    expect(levelHelp(levelFails(12))).toEqual({ gifts: ['bridge'], easing: 4, lookaheadScale: 0.5, waiveHandicap: false });
     recordLevelFail(12); recordLevelFail(12);
-    expect(levelHelp(levelFails(12)).gifts).toEqual(['bridge', 'pocket']);
-    expect(levelHelp(99).easing).toBe(6);
+    expect(levelHelp(levelFails(12))).toEqual({ gifts: ['bridge', 'pocket'], easing: 8, lookaheadScale: 0, waiveHandicap: false });
+    expect(levelHelp(99)).toEqual({ gifts: ['bridge', 'pocket'], easing: 10, lookaheadScale: 0, waiveHandicap: true });
     expect(levelFails(13)).toBe(0);
     clearLevelFails(12);
     expect(levelFails(12)).toBe(0);

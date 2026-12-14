@@ -86,7 +86,7 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
   useLayoutEffect(() => {
     const h = scrollRef.current?.offsetHeight ?? 0;
     if (h > lockedH) setLockedH(h);
-  });
+  }, [pieces.length, rowW, gridBudget, lockedH]);
 
   // Never more than two rows, so the tray looks the same in every game: a hand that fits in two rows of
   // comfortable tiles shows whole (picking the row count that gives the biggest tiles); a bigger hand stays

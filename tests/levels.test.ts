@@ -30,10 +30,12 @@ describe('levels', () => {
     expect(new Set(l.hand.map(p => p.id)).size).toBe(l.hand.length);
     expect(l.rivalHand.length).toBeGreaterThanOrEqual(l.hand.length);
     expect(l.hand.length).toBe(n === 10 ? 9 : n === 12 ? 11 : 13);
-    // Fair handicaps & clocks: never stack rivalFirst on a headStart; min clock 90s
+    // Fair handicaps & clocks: never stack rivalFirst on a headStart; head-start bosses aren't also timed; min clock 90s
     if (l.headStart > 0) expect(l.rivalFirst).toBe(false);
+    if (l.boss && l.headStart > 0) expect(l.timeLimit).toBeNull();
     if (l.timeLimit !== null) expect(l.timeLimit).toBeGreaterThanOrEqual(90);
-    // Goals stay achievable within star thresholds
+    // Goals stay achievable within star thresholds and never require enclosing rival pieces
+    expect(l.goal?.kind).not.toBe('enclose');
     if (l.goal?.kind === 'core') expect(l.goal.n).toBeLessThanOrEqual(10);
     if (l.goal?.kind === 'margin') expect(l.goal.n).toBeLessThanOrEqual(l.stars[0]);
     const s = createInitialState(l.timeLimit, l.rivalFirst ? 2 : 1, l.rocks, { size: n, pieces: l.hand, pieces2: l.rivalHand });

@@ -786,9 +786,13 @@ const Board: React.FC<BoardProps> = ({
     const top = Math.min(minY, ...marked.map(c => c.y));
     const below = top < 2;
     const y = below ? (Math.max(...marked.map(c => c.y)) + 1) * C + 6 : top * C - 34;
-    const x = Math.max(4, Math.min(SIZE - width - 4, cx - width / 2));
+    const maxWidth = SIZE - 8;
+    const scale = width > maxWidth ? maxWidth / width : 1;
+    const scaledWidth = width * scale;
+    const x = Math.max(4, Math.min(SIZE - scaledWidth - 4, cx - scaledWidth / 2));
+    const pillTransform = scale < 1 ? `translate(${x} ${y + 14}) scale(${scale}) translate(${-x} ${-(y + 14)})` : undefined;
     gainPill = (
-      <g pointerEvents="none" className="fade-in" aria-label={`Worth ${label}`}>
+      <g pointerEvents="none" className="fade-in" aria-label={`Worth ${label}`} transform={pillTransform}>
         <rect x={x} y={y + 3} width={width} height={28} rx={14} fill="#c27a00" />
         <rect x={x} y={y} width={width} height={28} rx={14} fill="url(#core-rim)" stroke="#1b1250" strokeWidth={2} />
         <rect x={x + 8} y={y + 4} width={width - 16} height={6} rx={3} fill="white" opacity={0.45} />

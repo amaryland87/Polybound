@@ -16,14 +16,18 @@ let backgrounded = false;
 
 const HAPTICS_KEY = 'polybound:haptics';
 
-try {
-  muted = kvGet('polybound-muted') === '1';
-  musicMuted = kvGet('polybound-music-muted') === '1';
-  const storedHaptics = kvGet(HAPTICS_KEY);
-  if (storedHaptics !== null) hapticsEnabled = storedHaptics !== '0' && storedHaptics !== 'false';
-} catch {
-  // storage unavailable; default to audio & haptics on
+export function syncAudioPrefs() {
+  try {
+    muted = kvGet('polybound-muted') === '1';
+    musicMuted = kvGet('polybound-music-muted') === '1';
+    const storedHaptics = kvGet(HAPTICS_KEY);
+    if (storedHaptics !== null) hapticsEnabled = storedHaptics !== '0' && storedHaptics !== 'false';
+  } catch {
+    // storage unavailable; default to audio & haptics on
+  }
 }
+
+syncAudioPrefs();
 
 function isHidden(): boolean {
   return backgrounded || (typeof document !== 'undefined' && document.hidden);
@@ -32,7 +36,8 @@ function isHidden(): boolean {
 function getCtx(): AudioContext | null {
   try {
     if (!ctx) ctx = new AudioContext();
-    if (ctx.state === 'suspended' && !muted && !isHidden()) {
+    // Handle both 'suspended' and iOS WebKit's 'interrupted' state (after calls/Siri/alarms)
+    if (ctx.state !== 'running' && ctx.state !== 'closed' && !muted && !isHidden()) {
       void ctx.resume().catch(() => {});
     }
     return ctx;
@@ -151,7 +156,7 @@ function syncMusic(immediate = false) {
 function resumeThenSync() {
   const audio = getCtx();
   if (!audio) return;
-  if (audio.state === 'suspended' && !muted && !isHidden()) void audio.resume().then(() => syncMusic(), () => {});
+  if (audio.state !== 'running' && audio.state !== 'closed' && !muted && !isHidden()) void audio.resume().then(() => syncMusic(), () => {});
   else syncMusic();
 }
 
@@ -407,7 +412,7 @@ export const sfx = {
     gliss.forEach((f, i) => tone(f, 0.26, 'sine', 0.05, 0.32 + i * 0.085));
     // Arrival sparkle chord
     [783.99, 1046.5, 1567.98].forEach((f, i) => tone(f, 0.5, 'triangle', 0.055, 1.32 + i * 0.04));
-    buzzSequence([['light', 350], ['success', 1320]], [0, 350, 20, 950, 50]);
+    buzzSequence([['light', 350], ['success', 970]], [0, 350, 20, 950, 50]);
   },
   unlock: (delaySec = 0.55) => {
     [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.32, 'sine', 0.06, delaySec + i * 0.09));

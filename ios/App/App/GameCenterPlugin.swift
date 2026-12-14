@@ -78,9 +78,13 @@ public class GameCenterPlugin: CAPPlugin, CAPBridgedPlugin, GKGameCenterControll
 
     @objc func showLeaderboards(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
+            guard GKLocalPlayer.local.isAuthenticated, let root = self.bridge?.viewController, root.presentedViewController == nil else {
+                call.resolve()
+                return
+            }
             let vc = GKGameCenterViewController(state: .leaderboards)
             vc.gameCenterDelegate = self
-            self.bridge?.viewController?.present(vc, animated: true) {
+            root.present(vc, animated: true) {
                 call.resolve()
             }
         }
@@ -88,9 +92,13 @@ public class GameCenterPlugin: CAPPlugin, CAPBridgedPlugin, GKGameCenterControll
 
     @objc func showAchievements(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
+            guard GKLocalPlayer.local.isAuthenticated, let root = self.bridge?.viewController, root.presentedViewController == nil else {
+                call.resolve()
+                return
+            }
             let vc = GKGameCenterViewController(state: .achievements)
             vc.gameCenterDelegate = self
-            self.bridge?.viewController?.present(vc, animated: true) {
+            root.present(vc, animated: true) {
                 call.resolve()
             }
         }
