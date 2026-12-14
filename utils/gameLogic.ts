@@ -679,6 +679,26 @@ export function applyMove(state: GameState, piece: Piece, origin: Point): GameSt
   return advanceTurn(placePiece(state, piece, origin));
 }
 
+// Wild Squares and Core Bridges are free actions: placing one keeps your turn (while you still have a move)
+export const isFreePiece = (piece: Piece) => piece.shape.some(c => c.wild || c.double);
+
+export function applyFreeMove(state: GameState, piece: Piece, origin: Point): GameState {
+  return keepTurn(placePiece(state, piece, origin));
+}
+
+// After a free action: the same player goes again if they can, otherwise play passes as usual
+export function keepTurn(placed: GameState): GameState {
+  const p = placed.currentPlayer;
+  if (canPlayerMove(p, piecesOf(placed, p), placed.board, placed.placedHistory)) {
+    return { ...placed, turn: placed.turn + 1, skipped: null };
+  }
+  return advanceTurn(placed);
+}
+
+// Plays a move, as a free action when the piece is one
+export const playMove = (state: GameState, piece: Piece, origin: Point): GameState =>
+  isFreePiece(piece) ? applyFreeMove(state, piece, origin) : applyMove(state, piece, origin);
+
 // What a move is worth right now: the mover's gain (split into its parts) and anything it hands the opponent
 export interface MoveGain {
   total: number;

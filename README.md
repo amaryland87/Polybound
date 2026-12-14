@@ -42,13 +42,13 @@ Keyboard only: tab to a piece in the tray, press Space, move it with the arrow k
 - **Boosters** (levels only, one of each per level, `utils/boosterPower.ts`):
   - **Undo** takes back your last move.
   - **Shockwave** clears a 2×2 area of rocks and rival squares, and each rival square it clears moves its point to you. Tap to aim (the banner shows the score swing), tap again to fire.
-  - **Wild Square** is a single square that goes on any empty square, with no corner or side rules.
-  - **Core Bridge** is a 5-long bridge whose two solid ends score double anywhere on the board.
-  - **Swap** trades a piece in your hand for the rival's biggest unplayed piece.
-  - **Combo:** two different boosters (not Undo) on the same turn make that turn's move score double.
+  - **Wild Square** is a single square that goes on any empty square, with no corner or side rules. It's a free action: you keep your turn.
+  - **Core Bridge** is a 5-long bridge whose two solid ends score double anywhere on the board. Also a free action. If none of your pieces fit, you're offered a Wild Square or Core Bridge you hold before your turn is skipped.
+  - **Swap** takes the unplayed rival piece you choose (they lose it) for one of yours that you give up.
+  - **Combo:** two different boosters (not Undo) on the same turn add half that turn's move score on top, at most +4.
   - Before you spend one, its first tap says what it's worth right now (the best spot, blast or trade), and every booster lands with a zoom, a burst and its points floating up.
   - They arrive one at a time: Undo on level 3, Shockwave on level 5, Wild Square on level 7, Core Bridge on level 9 and Swap on level 14, each with a card that explains it and one on the house.
-- **Before you start:** the level card offers up to three picks for coins (`utils/preLevel.ts`): **Head Start** (the strongest AI puts your best opening piece down), **Rival Naps** (the rival skips its first turn) and a **Core Bridge** in hand.
+- **Before you start:** the level card offers picks for coins (`utils/preLevel.ts`): **Head Start** (the strongest AI puts your best opening piece down, 200 coins) or **Rival Naps** (the rival skips its first turn, 200 coins), one or the other and never on a boss level, plus a **Core Bridge** in hand (80 coins).
 - **Help on tough levels:** losing a level twice in a row gives the next try a free Core Bridge in your hand (and a Wild Square after four), and the rival plays a little looser. Winning resets it (`utils/levelHelp.ts`).
 - **Awards:** nineteen achievements (wins, enclosures, Core squares, big scores, levels and stars, daily streaks, puzzles) with progress bars, announced on the end screen when reached.
 - **Locker:** board themes and piece skins unlocked by wins, levels cleared, streaks, enclosures and Core control.

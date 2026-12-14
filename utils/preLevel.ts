@@ -10,12 +10,33 @@ export interface PreLevelMeta {
 }
 
 export const PRE_LEVEL: PreLevelMeta[] = [
-  { id: 'headStart', name: 'Head Start', detail: 'Your best opening piece is already down', icon: '🚩', price: 80 },
-  { id: 'skip', name: 'Rival Naps', detail: 'The rival skips its first turn', icon: '💤', price: 60 },
-  { id: 'bridge', name: 'Core Bridge', detail: 'Start with a Core Bridge in hand', icon: '🌉', price: 60 },
+  { id: 'headStart', name: 'Head Start', detail: 'Your best opening piece is already down', icon: '🚩', price: 200 },
+  { id: 'skip', name: 'Rival Naps', detail: 'The rival skips its first turn', icon: '💤', price: 200 },
+  { id: 'bridge', name: 'Core Bridge', detail: 'Start with a Core Bridge in hand', icon: '🌉', price: 80 },
 ];
 
-export const MAX_PRE_LEVEL = 3;
+// An extra move is the strongest thing in this game, so Head Start and Rival Naps are one or the other,
+// and never on a boss level
+export const TEMPO_PICKS: PreLevelPick[] = ['headStart', 'skip'];
+export const isTempoPick = (id: PreLevelPick) => TEMPO_PICKS.includes(id);
+export const MAX_PRE_LEVEL = 2;
+
+export function pickAllowed(id: PreLevelPick, boss: boolean): boolean {
+  return !(boss && isTempoPick(id));
+}
+
+// Turning a pick on: a tempo pick replaces the other one
+export function togglePick(picks: PreLevelPick[], id: PreLevelPick, boss: boolean): PreLevelPick[] {
+  if (picks.includes(id)) return picks.filter(p => p !== id);
+  if (!pickAllowed(id, boss)) return picks;
+  const rest = isTempoPick(id) ? picks.filter(p => !isTempoPick(p)) : picks;
+  return rest.length < MAX_PRE_LEVEL ? [...rest, id] : rest;
+}
+
+// Picks that survive the rules (e.g. from an old card or a boss level)
+export function validPicks(picks: PreLevelPick[], boss: boolean): PreLevelPick[] {
+  return picks.reduce<PreLevelPick[]>((out, id) => (out.includes(id) ? out : togglePick(out, id, boss)), []);
+}
 
 export const preLevelCost = (picks: PreLevelPick[]): number =>
   picks.reduce((sum, id) => sum + (PRE_LEVEL.find(p => p.id === id)?.price ?? 0), 0);

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallba
 import { Player, Piece, Point, GameState, ROCK } from './types';
 import { PIECES_TEMPLATE, PLAYER_COLORS } from './constants';
 import {
-  rotatePiece, flipPiece, normalizeShape, isValidMove, applyMove, advanceTurn, canPlayerMove, createInitialState, finishGame,
+  rotatePiece, flipPiece, normalizeShape, isValidMove, applyMove, advanceTurn, keepTurn, isFreePiece, playMove, canPlayerMove, findAllValidMoves, createInitialState, finishGame,
   getAnchors, hasPlaced, opponentOf, clampOrigin, originAround, pivotOf, ownedCells, isInCore, withScores,
   explainInvalid, moveGain, bridgedSquares, analyzeTurnMoves, enclosureThreats, placePiece,
   removablePieces, removePieceToContinue,
@@ -52,9 +52,9 @@ import { achievementTitle, achievementReward, totalStars as sumStars } from './u
 import { coinBalance, addCoins, spendCoins, continuePrice, levelWinCoins, MAX_CONTINUES, CONTINUE_SECONDS, DAILY_WIN_COINS } from './utils/coins';
 import {
   applyCombo, applyShockwave, applySwap, blastArea, blastTargets, bestShockwave, boosterValue, canBlast,
-  isCombo, swapPick, swapValue, swingOf, COMBO_BOOSTERS,
+  isCombo, swapChoices, swingOf, isBonusPiece, COMBO_BOOSTERS,
 } from './utils/boosterPower';
-import { PreLevelPick, PRE_LEVEL, preLevelCost } from './utils/preLevel';
+import { PreLevelPick, PRE_LEVEL, preLevelCost, validPicks } from './utils/preLevel';
 import { clearLevelFails, giftPieces, levelFails, levelHelp, recordLevelFail } from './utils/levelHelp';
 import { canStillSucceed, closenessOf, pointsStillReachable, undoTarget, winningRemovals } from './utils/continues';
 import { getLevel, quickHand, makeQuickBoard, goalMet, goalStatusFor, levelStars, costsLifeOnFinish, levelCostsLife, FREE_WORLDS, LEVEL_COUNT, WORLDS } from './utils/levels';
@@ -202,6 +202,12 @@ const App: React.FC = () => {
   const [blastAim, setBlastAim] = useState<Point | null>(null);
   // Swap: the next tap on a tray piece trades it
   const [swapMode, setSwapMode] = useState(false);
+  // Swap: the rival piece chosen to take, and whether the picker is open
+  const [swapTarget, setSwapTarget] = useState<string | null>(null);
+  const [swapPicker, setSwapPicker] = useState(false);
+  // You have no move but hold a Wild Square or Core Bridge: asked before your turn is skipped
+  const [stuckOffer, setStuckOffer] = useState(false);
+  const stuckDeclinedRef = useRef(false);
   // Boosters used since your last move; two different ones make a combo
   const [turnBoosters, setTurnBoosters] = useState<BoosterId[]>([]);
   const [pendingBooster, setPendingBooster] = useState<BoosterId | null>(null);
@@ -499,6 +505,10 @@ const App: React.FC = () => {
     setHammerMode(false);
     setBlastAim(null);
     setSwapMode(false);
+    setSwapTarget(null);
+    setSwapPicker(false);
+    setStuckOffer(false);
+    stuckDeclinedRef.current = false;
     setTurnBoosters([]);
     setPendingBooster(null);
     setPendingHint(false);
@@ -774,7 +784,12 @@ const App: React.FC = () => {
 
   // AI turn handling. The search runs in a worker; stale answers (after undo, rematch or leaving) are dropped.
   useEffect(() => {
-    if (view !== 'game' || !isAITurn || mechanicIntro.length > 0) return;
+    if (view !== 'game' || !isAITurn || mechanicIntro.length > 0 || stuckOffer) return;
+    // Stuck with a Wild Square or Core Bridge in reserve: ask before the turn passes you by
+    if (!stuckDeclinedRef.current && (() => { const o = stuckOptions(stateRef.current); return o.wild || o.bridge; })()) {
+      setStuckOffer(true);
+      return;
+    }
     if (rivalSkipRef.current > 0) {
       const s0 = stateRef.current;
       if (!canPlayerMove(1, s0.player1Pieces, s0.board, s0.placedHistory)) rivalSkipRef.current = 0;
@@ -813,12 +828,13 @@ const App: React.FC = () => {
       clearTimeout(timer);
       setIsAIThinking(false);
     };
-  }, [view, isAITurn, gameState.turn, mode, gameId, mechanicIntro.length]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, isAITurn, gameState.turn, mode, gameId, mechanicIntro.length, stuckOffer]);
 
   // Chess-clock countdown for the player to move (the AI's clock doesn't run).
   // Uses wall-clock deltas so iOS timer throttling never causes drift, and pauses offline clocks on background.
   const clockOwner = isOnline ? localPlayer : null;
-  const clockPaused = isAIThinking || headStartBusy || lessonDone || mechanicIntro.length > 0 || (isOnline && (online.status !== 'playing' || online.dropped || !appActive)) || (!isOnline && (showPause || showRules || !appActive));
+  const clockPaused = isAIThinking || headStartBusy || lessonDone || mechanicIntro.length > 0 || stuckOffer || (isOnline && (online.status !== 'playing' || online.dropped || !appActive)) || (!isOnline && (showPause || showRules || !appActive));
   useEffect(() => {
     if (view !== 'game' || gameState.gameOver || gameState.timeLimit === null || clockPaused) return;
     let lastTick = Date.now();
@@ -1300,7 +1316,21 @@ const App: React.FC = () => {
   // Saga-level boosters — Saga campaign only, 1 of each per level
   const boostersAllowed = !inLesson && mode === 'Ladder' && !gameState.gameOver;
   const blastable = useMemo(() => canBlast(gameState), [gameState.board]);
-  const swappable = useMemo(() => swapValue(gameState) > 0, [gameState.player1Pieces, gameState.player2Pieces]);
+  const swappable = useMemo(
+    () => swapChoices(gameState).length > 0 && gameState.player1Pieces.some(p => !isBonusPiece(p)),
+    [gameState.player1Pieces, gameState.player2Pieces]);
+
+  // Boosters that could rescue a player with no move: always a Wild Square, a Core Bridge where it fits
+  const boosterReady = (id: BoosterId) =>
+    mode === 'Ladder' && boosterUnlocked(id, ladderRung) && !usedBoosters.includes(id) && boosters[id] > 0;
+  const stuckOptions = (gs: GameState) => {
+    const none = { wild: false, bridge: false };
+    if (mode !== 'Ladder' || !level || inLesson || gs.skipped !== 1 || gs.winner) return none;
+    return {
+      wild: boosterReady('pocket') && gs.board.some(row => row.includes(null)),
+      bridge: boosterReady('bridge') && findAllValidMoves(1, [makeBridgePiece()], gs.board, gs.placedHistory).length > 0,
+    };
+  };
 
   const flashBooster = (cells: Point[], text: string, color: string) => {
     if (!cells.length) return;
@@ -1313,15 +1343,17 @@ const App: React.FC = () => {
   const noteTurnBooster = (id: BoosterId) => {
     const next = [...turnBoosters, id];
     setTurnBoosters(next);
-    if (isCombo(next)) return ' · COMBO ×2 ready!';
+    if (isCombo(next)) return ' · COMBO ready!';
     const others = COMBO_BOOSTERS.filter(b => b !== id && boosterUnlocked(b, ladderRung) && boosters[b] > 0 && !usedBoosters.includes(b));
-    return others.length ? ' · 1 more = ×2 combo' : '';
+    return others.length ? ' · 1 more = combo' : '';
   };
 
   const clearBoosterModes = () => {
     setHammerMode(false);
     setBlastAim(null);
     setSwapMode(false);
+    setSwapTarget(null);
+    setSwapPicker(false);
   };
 
   const useBooster = (id: BoosterId) => {
@@ -1392,18 +1424,17 @@ const App: React.FC = () => {
       setHammerMode(false);
       setBlastAim(null);
       if (!swappable) {
-        showToast(`${playerName(2)} has no bigger piece to trade for`);
+        showToast(`${playerName(2)} has no piece left to take`);
+        return;
+      }
+      if (swapMode || swapPicker) {
+        clearBoosterModes();
         return;
       }
       sfx.booster();
       deselect();
-      setSwapMode(m => {
-        if (!m) {
-          const got = swapPick(stateRef.current);
-          showToast(`Tap a piece to give away for their ${got?.shape.length ?? ''}-square piece`);
-        }
-        return !m;
-      });
+      // First choose which of their pieces to take
+      setSwapPicker(true);
       return;
     }
     // Pocket / Bridge: the first tap says what it's worth, a second tap adds it
@@ -1469,14 +1500,23 @@ const App: React.FC = () => {
     showToast(`Shockwave!${swing > 0 ? ` +${swing} swing` : ''}${combo}`);
   };
 
-  // Swap: trade the tapped tray piece for the rival's best unplayed piece
+  // Swap, step 1: the rival piece to take
+  const chooseSwapTarget = (piece: Piece) => {
+    setSwapTarget(piece.id);
+    setSwapPicker(false);
+    setSwapMode(true);
+    sfx.tap();
+    showToast(`Now tap a piece of yours to give up for their ${piece.shape.length}-square`);
+  };
+
+  // Swap, step 2: the tapped tray piece is given up; the rival loses the chosen piece
   const handleSwapPick = (piece: Piece) => {
     const s = stateRef.current;
-    const got = swapPick(s);
-    const next = applySwap(s, piece.id);
+    const got = s.player2Pieces.find(p => p.id === swapTarget);
+    const next = got ? applySwap(s, piece.id, got.id) : null;
     if (!next || !got) {
       sfx.invalid();
-      showToast(/^(boost|gift|pre)-/.test(piece.id) ? 'Booster pieces can’t be traded. Pick one of your own' : `Pick a piece smaller than their ${got?.shape.length ?? ''}-square one`);
+      showToast(isBonusPiece(piece) ? 'Booster pieces can’t be traded. Pick one of your own' : 'That trade can’t be made');
       return;
     }
     const nextInv = spendBooster('swap');
@@ -1494,7 +1534,27 @@ const App: React.FC = () => {
     setPlacement(null);
     sfx.unlock(0);
     const combo = noteTurnBooster('swap');
-    showToast(`Swapped! +${got.shape.length - piece.shape.length} squares${combo}`);
+    const net = got.shape.length - piece.shape.length;
+    showToast(`Swapped! ${net >= 0 ? '+' : ''}${net} for you, −${got.shape.length} for ${playerName(2)}${combo}`);
+  };
+
+  // Stuck: play a Wild Square or Core Bridge instead of being skipped
+  const useStuckBooster = (id: 'pocket' | 'bridge') => {
+    const nextInv = spendBooster(id);
+    if (!nextInv) return;
+    setBoosters(nextInv);
+    setUsedBoosters(u => [...u, id]);
+    setStuckOffer(false);
+    const piece = id === 'pocket' ? makePocketPiece() : makeBridgePiece();
+    setGameState(prev => ({ ...prev, player1Pieces: [...prev.player1Pieces, piece], currentPlayer: 1, turn: prev.turn + 1, skipped: null }));
+    setSelectedPiece(piece);
+    setPlacement(null);
+    sfx.unlock(0);
+    showToast(id === 'pocket' ? 'Wild Square: drop it on any empty square' : 'Core Bridge: find a spot for it');
+  };
+  const declineStuck = () => {
+    stuckDeclinedRef.current = true;
+    setStuckOffer(false);
   };
 
   // ---- Continue after a loss ----
@@ -1727,17 +1787,21 @@ const App: React.FC = () => {
         const before = stateRef.current;
         const placed = placePiece(before, selectedPiece, previewOrigin);
         const { state: boosted, bonus } = applyCombo(before, placed);
-        setGameState(prev => (prev.turn === expectedTurn ? advanceTurn(boosted) : prev));
+        const free = isFreePiece(selectedPiece);
+        setGameState(prev => (prev.turn === expectedTurn ? (free ? keepTurn(boosted) : advanceTurn(boosted)) : prev));
         if (bonus > 0) {
           const cells = ownedCells(placed.lastPlacement!, placed.board);
-          window.setTimeout(() => flashBooster(cells, `COMBO ×2 +${bonus}`, '#ff4fd8'), 250);
+          window.setTimeout(() => flashBooster(cells, `COMBO +${bonus}`, '#ff4fd8'), 250);
           sfx.unlock(0);
-          showToast(`COMBO ×2! +${bonus} bonus`);
+          showToast(`COMBO! +${bonus} bonus`);
         }
       } else {
-        setGameState(prev => (prev.turn === expectedTurn ? applyMove(prev, selectedPiece, previewOrigin) : prev));
+        // Wild Squares and Core Bridges are free actions: you keep your turn
+        setGameState(prev => (prev.turn === expectedTurn ? playMove(prev, selectedPiece, previewOrigin) : prev));
+        if (isFreePiece(selectedPiece)) window.setTimeout(() => showToast('Free action: still your turn!'), 120);
       }
     }
+    stuckDeclinedRef.current = false;
     setTurnBoosters([]);
     deselect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1825,7 +1889,7 @@ const App: React.FC = () => {
       }
     }
     // Pre-level picks are paid for once the level is sure to start
-    let picks: PreLevelPick[] = gameMode === 'Ladder' ? opts.picks ?? [] : [];
+    let picks: PreLevelPick[] = gameMode === 'Ladder' ? validPicks(opts.picks ?? [], getLevel(opts.rung ?? 0).boss) : [];
     if (picks.length) {
       const left = spendCoins(preLevelCost(picks));
       if (left === null) {
@@ -2464,6 +2528,50 @@ const App: React.FC = () => {
             );
           })()}
 
+          {swapPicker && (
+            <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#140846]/55 fade-in" onClick={clearBoosterModes}>
+              <div role="dialog" aria-label="Choose a piece to take" className="mx-4 max-w-sm w-full rounded-3xl bg-white p-4 shadow-2xl pop-in" onClick={e => e.stopPropagation()}>
+                <div className="font-display text-[17px] text-[#3b2fae] text-center">⇄ Take one of {playerName(2)}'s pieces</div>
+                <div className="text-[12px] text-[#6b5fb0] text-center mb-3">They lose it. Next, pick one of yours to give up.</div>
+                <div className="grid grid-cols-3 gap-2 max-h-[50vh] overflow-y-auto">
+                  {swapChoices(gameState).map(p => (
+                    <button key={p.id} onClick={() => chooseSwapTarget(p)}
+                      className="flex flex-col items-center gap-1 rounded-2xl border-2 border-[#e4defc] p-2 hover:border-[#7b6cf6] hover:bg-[#f4f1ff]">
+                      <PieceGlyph piece={p} player={2} size={56} skin={skinId} />
+                      <span className="text-[11px] font-bold text-[#3b2fae]">{p.shape.length} {p.shape.length === 1 ? 'square' : 'squares'}</span>
+                    </button>
+                  ))}
+                </div>
+                <button onClick={clearBoosterModes} className="mt-3 w-full py-2 rounded-full bg-[#efeafe] text-[#3b2fae] font-display text-[14px]">Cancel</button>
+              </div>
+            </div>
+          )}
+
+          {stuckOffer && (() => {
+            const o = stuckOptions(gameState);
+            return (
+              <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#140846]/55 fade-in">
+                <div role="dialog" aria-label="No moves left" className="mx-4 max-w-xs w-full rounded-3xl bg-white p-4 shadow-2xl pop-in text-center">
+                  <div className="font-display text-[18px] text-[#3b2fae]">You're boxed in!</div>
+                  <div className="text-[13px] text-[#6b5fb0] mb-3">None of your pieces fit. Use a booster instead of losing your turn?</div>
+                  <div className="flex flex-col gap-2">
+                    {o.wild && (
+                      <button onClick={() => useStuckBooster('pocket')} className="py-2.5 rounded-full font-display text-[15px] text-white bg-gradient-to-b from-[#8f7bff] to-[#5b45e0] shadow-[0_3px_0_#3a28a8]">
+                        Use Wild Square ({boosters.pocket})
+                      </button>
+                    )}
+                    {o.bridge && (
+                      <button onClick={() => useStuckBooster('bridge')} className="py-2.5 rounded-full font-display text-[15px] text-white bg-gradient-to-b from-[#8f7bff] to-[#5b45e0] shadow-[0_3px_0_#3a28a8]">
+                        Use Core Bridge ({boosters.bridge})
+                      </button>
+                    )}
+                    <button onClick={declineStuck} className="py-2 rounded-full bg-[#efeafe] text-[#3b2fae] font-display text-[14px]">Skip my turn</button>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
           {removeMode && (
             <div role="status" className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3.5 py-1.5 rounded-full font-display text-[13px] whitespace-nowrap text-[#5a2b00] bg-gradient-to-b from-[#ffe27a] to-[#ffb800] shadow-[0_3px_0_#a86a00,0_8px_18px_rgba(20,8,70,0.35)] border-2 border-white pop-in">
               <span>🔨 Tap a {playerName(2)} piece to remove it</span>
@@ -2528,7 +2636,7 @@ const App: React.FC = () => {
               {BOOSTERS.filter(b => boosterUnlocked(b.id, ladderRung)).map(b => {
                 const used = usedBoosters.includes(b.id);
                 const count = boosters[b.id];
-                const active = (b.id === 'hammer' && hammerMode) || (b.id === 'swap' && swapMode) || pendingBooster === b.id;
+                const active = (b.id === 'hammer' && hammerMode) || (b.id === 'swap' && (swapMode || swapPicker)) || pendingBooster === b.id;
                 const unavailable = (b.id === 'hammer' && !blastable) || (b.id === 'undo' && undoStack.length === 0) || (b.id === 'swap' && !swappable);
                 // An empty booster stays tappable and opens the shop on it
                 const empty = count <= 0 && !used;
@@ -2536,7 +2644,7 @@ const App: React.FC = () => {
                 return (
                   <MiniBtn key={b.id} gradient={b.colors} onClick={() => useBooster(b.id)} disabled={off && !active} pressed={active}
                     image={b.image}
-                    label={(b.id === 'hammer' && hammerMode) || (b.id === 'swap' && swapMode) ? 'Cancel' : pendingBooster === b.id ? 'Confirm' : b.short}
+                    label={(b.id === 'hammer' && hammerMode) || (b.id === 'swap' && (swapMode || swapPicker)) ? 'Cancel' : pendingBooster === b.id ? 'Confirm' : b.short}
                     showLabel={active} title={`${b.name}: ${b.detail}`}
                     ariaLabel={`${b.name}, ${used ? 'used on this level' : empty ? 'none left, tap to get more' : `${count} left`}`}
                     badge={used ? '✓' : empty ? '+' : count} badgeDone={used} />

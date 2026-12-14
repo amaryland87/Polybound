@@ -1,9 +1,10 @@
 // What the in-level boosters do to a game, and what they're worth before you spend them.
 //  - Shockwave: clears a 2×2 area of rocks and rival squares; every rival square it clears moves its
 //    point to you (the rival also loses any Core or double bonus those squares had)
-//  - Swap: trade a piece in your hand for the rival's best unplayed piece
-//  - Wild Square and Core Bridge are pieces (see boosters.ts); their worth is the best move they make
-//  - Combo: two boosters on the same turn make that turn's move score double
+//  - Swap: give up a piece of yours and take the rival piece you choose; the rival loses it
+//  - Wild Square and Core Bridge are pieces (see boosters.ts) placed as free actions: you keep your turn,
+//    so their worth is simply the best move they make
+//  - Combo: two boosters on the same turn add half that turn's move again, up to COMBO_CAP
 import { GameState, Piece, Player, Point, ROCK } from '../types';
 import { findAllValidMoves, moveGain, opponentOf, withScores } from './gameLogic';
 import { BoosterId, makeBridgePiece, makePocketPiece } from './boosters';
@@ -88,14 +89,15 @@ export function bestMoveGain(state: GameState, piece: Piece, player: Player = 1)
 // Pieces never given away by a Swap: ones that came from boosters or gifts
 export const isBonusPiece = (p: Piece) => /^(boost|gift|pre)-/.test(p.id);
 
-// The rival's best unplayed piece: the biggest, solid before bridge
-export function swapPick(state: GameState, player: Player = 1): Piece | null {
+// The rival's unplayed pieces a Swap can take, biggest first
+export function swapChoices(state: GameState, player: Player = 1): Piece[] {
   const theirs = player === 1 ? state.player2Pieces : state.player1Pieces;
-  const pool = theirs.filter(p => !isBonusPiece(p));
-  if (!pool.length) return null;
   const solid = (p: Piece) => (p.shape.some(c => c.bridge) ? 0 : 1);
-  return [...pool].sort((a, b) => b.shape.length - a.shape.length || solid(b) - solid(a))[0];
+  return theirs.filter(p => !isBonusPiece(p)).sort((a, b) => b.shape.length - a.shape.length || solid(b) - solid(a));
 }
+
+// The rival's best unplayed piece: the biggest, solid before bridge
+export const swapPick = (state: GameState, player: Player = 1): Piece | null => swapChoices(state, player)[0] ?? null;
 
 // A copy of a piece with an id nobody in the hand has
 function uniqueIn(piece: Piece, hand: Piece[]): Piece {
@@ -104,18 +106,17 @@ function uniqueIn(piece: Piece, hand: Piece[]): Piece {
   return id === piece.id ? piece : { ...piece, id };
 }
 
-// Trades the player's piece `givenId` for the rival's best unplayed piece. Null when it can't be done
-// or wouldn't get the player anything bigger.
-export function applySwap(state: GameState, givenId: string, player: Player = 1): GameState | null {
+// Gives up the player's piece `givenId` and takes the rival's piece `takenId` (their biggest when not
+// given). The rival loses that piece and gets nothing back. Null when either piece can't be traded.
+export function applySwap(state: GameState, givenId: string, takenId?: string, player: Player = 1): GameState | null {
   const mine = player === 1 ? state.player1Pieces : state.player2Pieces;
   const theirs = player === 1 ? state.player2Pieces : state.player1Pieces;
   const given = mine.find(p => p.id === givenId);
-  const got = swapPick(state, player);
-  if (!given || !got || isBonusPiece(given) || got.shape.length <= given.shape.length) return null;
+  const got = takenId ? theirs.find(p => p.id === takenId) : swapPick(state, player);
+  if (!given || !got || isBonusPiece(given) || isBonusPiece(got)) return null;
   const myRest = mine.filter(p => p.id !== given.id);
-  const theirRest = theirs.filter(p => p.id !== got.id);
   const newMine = [...myRest, uniqueIn(got, myRest)];
-  const newTheirs = [...theirRest, uniqueIn(given, theirRest)];
+  const newTheirs = theirs.filter(p => p.id !== got.id);
   return withScores({
     ...state,
     player1Pieces: player === 1 ? newMine : newTheirs,
@@ -123,7 +124,7 @@ export function applySwap(state: GameState, givenId: string, player: Player = 1)
   });
 }
 
-// What swapping your smallest piece would gain, in squares
+// The best Swap in squares: their biggest piece taken (which they lose) for your smallest given up
 export function swapValue(state: GameState, player: Player = 1): number {
   const mine = (player === 1 ? state.player1Pieces : state.player2Pieces).filter(p => !isBonusPiece(p));
   const got = swapPick(state, player);
@@ -134,21 +135,23 @@ export function swapValue(state: GameState, player: Player = 1): number {
 // What a booster is worth right now, before it's spent (null when there's no number to give)
 export function boosterValue(id: BoosterId, state: GameState): { value: number; text: string } | null {
   switch (id) {
+    // Free actions: whatever they score comes on top of your normal move
     case 'pocket': {
       const v = bestMoveGain(state, makePocketPiece());
-      return { value: v, text: `best spot +${v}` };
+      return { value: v, text: `+${v} on top of your move` };
     }
     case 'bridge': {
       const v = bestMoveGain(state, makeBridgePiece());
-      return { value: v, text: `best spot +${v}` };
+      return { value: v, text: `+${v} on top of your move` };
     }
     case 'hammer': {
       const best = bestShockwave(state);
       return best ? { value: best.value, text: `best blast +${best.value}` } : null;
     }
     case 'swap': {
+      const got = swapPick(state);
       const v = swapValue(state);
-      return { value: v, text: v ? `+${v} squares` : 'no bigger piece to take' };
+      return { value: v, text: got ? `take their ${got.shape.length}-square piece, they lose it` : 'nothing to take' };
     }
     default:
       return null;
@@ -161,9 +164,12 @@ export const COMBO_NEEDS = 2;
 export const isCombo = (usedThisTurn: BoosterId[]) =>
   new Set(usedThisTurn.filter(id => COMBO_BOOSTERS.includes(id))).size >= COMBO_NEEDS;
 
-// A combo turn's move scores double: the extra is what the move itself was worth to you
+// A combo turn's move scores half again, up to COMBO_CAP extra
+export const COMBO_CAP = 4;
+export const comboBonus = (moveGain: number) => Math.min(COMBO_CAP, Math.ceil(Math.max(0, moveGain) / 2));
+
 export function applyCombo(before: GameState, after: GameState, player: Player = 1): { state: GameState; bonus: number } {
-  const bonus = Math.max(0, after.scores[player] - before.scores[player]);
+  const bonus = comboBonus(after.scores[player] - before.scores[player]);
   if (!bonus) return { state: after, bonus: 0 };
   const kept = { 1: after.kept?.[1] ?? 0, 2: after.kept?.[2] ?? 0 };
   kept[player] += bonus;

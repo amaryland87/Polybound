@@ -5,7 +5,7 @@ import { Level, WORLDS, goalText, levelModifiers, levelCostsLife, FREE_WORLDS } 
 import { LESSONS } from '../utils/lessons';
 import { BOOSTERS, BoosterInventory, boosterName, boosterUnlocked } from '../utils/boosters';
 import { levelHelp } from '../utils/levelHelp';
-import { MAX_PRE_LEVEL, PRE_LEVEL, PreLevelPick, preLevelCost } from '../utils/preLevel';
+import { PRE_LEVEL, PreLevelPick, isTempoPick, pickAllowed, preLevelCost, togglePick as nextPicks } from '../utils/preLevel';
 import { LivesSnapshot, formatLifeTimer, formatUnlimited } from '../utils/lives';
 
 // World 1 is free to lose in; the first level after it says that's over
@@ -58,8 +58,7 @@ const LevelIntro: React.FC<{
   const help = levelHelp(fails);
   const [picks, setPicks] = useState<PreLevelPick[]>([]);
   const cost = preLevelCost(picks);
-  const togglePick = (id: PreLevelPick) =>
-    setPicks(p => (p.includes(id) ? p.filter(x => x !== id) : p.length < MAX_PRE_LEVEL ? [...p, id] : p));
+  const togglePick = (id: PreLevelPick) => setPicks(p => nextPicks(p, id, level.boss));
   const world = WORLDS[level.world];
   const r = level.rival;
 
@@ -193,21 +192,25 @@ const LevelIntro: React.FC<{
         <div className="mb-3">
           <div className="flex items-center justify-center gap-2 mb-1.5">
             <span className="text-[11px] font-extrabold text-slate-200 uppercase tracking-wide">Before you start</span>
+            <span className="text-[10.5px] font-bold text-slate-300">Head Start or Rival Naps, not both</span>
             <span className="px-2 py-0.5 rounded-full bg-gradient-to-b from-[#fff071] to-[#ffbe0b] text-[#6e3b00] font-display text-[12px]">🪙 {coins - cost}</span>
           </div>
           <div className="grid grid-cols-3 gap-1.5">
             {PRE_LEVEL.map(p => {
               const on = picks.includes(p.id);
-              const afford = on || coins - cost >= p.price;
+              // Choosing the other tempo pick swaps it, so only the price difference matters
+              const swapsOut = isTempoPick(p.id) ? picks.filter(isTempoPick) : [];
+              const afford = on || coins - cost + preLevelCost(swapsOut) >= p.price;
+              const allowed = pickAllowed(p.id, level.boss);
               return (
-                <button key={p.id} onClick={() => togglePick(p.id)} disabled={!afford} aria-pressed={on}
-                  title={p.detail}
+                <button key={p.id} onClick={() => togglePick(p.id)} disabled={!afford || !allowed} aria-pressed={on}
+                  title={allowed ? p.detail : 'Not on boss levels'}
                   className={`rounded-2xl px-1.5 py-2 text-center transition disabled:opacity-45 ${on
                     ? 'bg-gradient-to-b from-[#8ff05a] to-[#2fbf3a] text-white shadow-[0_3px_0_#1a7f26] ring-2 ring-white'
                     : 'bg-white/12 text-white shadow-[0_3px_0_rgba(0,0,0,0.25)]'}`}>
                   <span aria-hidden className="block text-xl leading-none">{p.icon}</span>
                   <span className="block font-display text-[12.5px] leading-tight mt-1">{p.name}</span>
-                  <span className="block text-[10.5px] font-extrabold leading-tight opacity-90">{p.detail}</span>
+                  <span className="block text-[10.5px] font-extrabold leading-tight opacity-90">{allowed ? p.detail : 'Not on boss levels'}</span>
                   <span className="block font-display text-[12px] mt-0.5">{on ? '✓ On' : `🪙 ${p.price}`}</span>
                 </button>
               );

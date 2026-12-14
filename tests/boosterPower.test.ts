@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { applyCombo, applyShockwave, applySwap, blastArea, boosterValue, bestShockwave, isCombo, swapPick } from '../utils/boosterPower';
+import { applyCombo, applyShockwave, applySwap, blastArea, boosterValue, bestShockwave, comboBonus, isCombo, swapChoices, swapPick } from '../utils/boosterPower';
 import { makeBridgePiece, makePocketPiece } from '../utils/boosters';
-import { applyMove, createInitialState, isValidMove, placePiece, withScores } from '../utils/gameLogic';
+import { applyFreeMove, applyMove, createInitialState, isFreePiece, isValidMove, placePiece, playMove, withScores } from '../utils/gameLogic';
+import { togglePick, validPicks } from '../utils/preLevel';
 import { GameState, ROCK } from '../types';
 import { piece, stateWith } from './helpers';
 
@@ -51,29 +52,62 @@ describe('Shockwave', () => {
 });
 
 describe('Swap', () => {
-  it("trades your piece for the rival's biggest unplayed one, never a booster piece", () => {
+  it("takes the rival piece you choose; they lose it and get nothing back", () => {
     let s = createInitialState(null, 1);
-    s = { ...s, player1Pieces: [piece('1-1'), piece('2-1'), makeBridgePiece()], player2Pieces: [piece('1-1'), piece('5-1')] };
+    s = { ...s, player1Pieces: [piece('1-1'), piece('2-1'), makeBridgePiece()], player2Pieces: [piece('1-1'), piece('5-1'), piece('3-1')] };
+    expect(swapChoices(s).map(p => p.id)).toEqual(['5-1', '3-1', '1-1']);
     expect(swapPick(s)!.id).toBe('5-1');
-    expect(applySwap(s, 'boost-CB')).toBeNull();
-    const after = applySwap(s, '1-1')!;
-    expect(after.player1Pieces.map(p => p.id).sort()).toEqual(['2-1', '5-1', 'boost-CB'].sort());
-    const ids = after.player2Pieces.map(p => p.id);
-    expect(new Set(ids).size).toBe(ids.length);
-    expect(after.player2Pieces.some(p => p.shape.length === 1)).toBe(true);
+    expect(applySwap(s, 'boost-CB', '5-1')).toBeNull();
+    const after = applySwap(s, '1-1', '3-1')!;
+    expect(after.player1Pieces.map(p => p.shape.length).sort()).toEqual([2, 3, 5]);
+    expect(after.player2Pieces.map(p => p.id).sort()).toEqual(['1-1', '5-1']);
+    const best = applySwap(s, '1-1')!;
+    expect(best.player2Pieces.map(p => p.id)).toEqual(['1-1', '3-1']);
     expect(boosterValue('swap', s)!.value).toBe(4);
   });
 });
 
+describe('free actions', () => {
+  it('Wild Square and Core Bridge keep your turn; normal pieces pass it', () => {
+    const s = createInitialState(null, 1);
+    expect(isFreePiece(makePocketPiece())).toBe(true);
+    expect(isFreePiece(makeBridgePiece())).toBe(true);
+    expect(isFreePiece(piece('1-1'))).toBe(false);
+    const wild = makePocketPiece();
+    const withWild = { ...s, player1Pieces: [...s.player1Pieces, wild] };
+    const free = applyFreeMove(withWild, wild, { x: 6, y: 6 });
+    expect(free.currentPlayer).toBe(1);
+    expect(free.board[6][6]).toBe(1);
+    expect(playMove(withWild, wild, { x: 6, y: 6 }).currentPlayer).toBe(1);
+    const corner = piece('1-1');
+    expect(playMove(s, corner, { x: 0, y: 13 }).currentPlayer).toBe(2);
+  });
+});
+
+describe('pre-level tempo picks', () => {
+  it('allows Head Start or Rival Naps, not both, and neither on a boss', () => {
+    expect(togglePick(['headStart'], 'skip', false)).toEqual(['skip']);
+    expect(togglePick(['headStart'], 'bridge', false)).toEqual(['headStart', 'bridge']);
+    expect(togglePick([], 'skip', true)).toEqual([]);
+    expect(togglePick([], 'bridge', true)).toEqual(['bridge']);
+    expect(validPicks(['headStart', 'skip', 'bridge'], false)).toEqual(['skip', 'bridge']);
+    expect(validPicks(['headStart', 'bridge'], true)).toEqual(['bridge']);
+  });
+});
+
 describe('combo', () => {
-  it('needs two different move boosters in one turn and doubles the move', () => {
+  it('needs two different move boosters in one turn and adds half the move, up to +4', () => {
     expect(isCombo(['hammer'])).toBe(false);
     expect(isCombo(['undo', 'hammer'])).toBe(false);
     expect(isCombo(['hammer', 'bridge'])).toBe(true);
     const s = createInitialState(null, 1);
     const after = applyMove(s, piece('4-1'), { x: 0, y: 13 - (piece('4-1').shape.reduce((m, c) => Math.max(m, c.y), 0)) });
     const { state, bonus } = applyCombo(s, after);
-    expect(bonus).toBe(after.scores[1] - s.scores[1]);
+    expect(bonus).toBe(comboBonus(after.scores[1] - s.scores[1]));
+    expect(comboBonus(4)).toBe(2);
+    expect(comboBonus(5)).toBe(3);
+    expect(comboBonus(20)).toBe(4);
+    expect(comboBonus(-3)).toBe(0);
     expect(state.scores[1]).toBe(after.scores[1] + bonus);
   });
 
