@@ -251,6 +251,12 @@ describe('calculateScores', () => {
     expect(createInitialState(null).scores).toEqual({ 1: 0, 2: 0 });
   });
 
+  it('gives no all-placed bonus to a player who never placed anything (an empty hand in a lesson)', () => {
+    const s = createInitialState(null, 1, [], { pieces: [piece('5-1')], pieces2: [] });
+    expect(s.scores).toEqual({ 1: 0, 2: 0 });
+    expect(s.breakdown[2].allPlaced).toBe(0);
+  });
+
   it('awards every square plus the bonus once all pieces are placed', () => {
     const total = PIECES_TEMPLATE.reduce((a, p) => a + p.size, 0);
     const shape = Array.from({ length: total }, (_, i) => ({ x: i % 14, y: 13 - Math.floor(i / 14) }));

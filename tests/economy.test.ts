@@ -104,8 +104,11 @@ describe('help after losses', () => {
     expect(levelHelp(levelFails(12)).gifts).toEqual([]);
     recordLevelFail(12);
     expect(levelHelp(levelFails(12))).toEqual({ gifts: ['bridge'], easing: 4, lookaheadScale: 0.5, waiveHandicap: false });
-    recordLevelFail(12); recordLevelFail(12);
-    expect(levelHelp(levelFails(12))).toEqual({ gifts: ['bridge', 'pocket'], easing: 8, lookaheadScale: 0, waiveHandicap: false });
+    recordLevelFail(12);
+    // From the third loss in a row the rival loses its handicaps too
+    expect(levelHelp(levelFails(12))).toEqual({ gifts: ['bridge'], easing: 6, lookaheadScale: 0.5, waiveHandicap: true });
+    recordLevelFail(12);
+    expect(levelHelp(levelFails(12))).toEqual({ gifts: ['bridge', 'pocket'], easing: 8, lookaheadScale: 0, waiveHandicap: true });
     expect(levelHelp(99)).toEqual({ gifts: ['bridge', 'pocket'], easing: 10, lookaheadScale: 0, waiveHandicap: true });
     expect(levelFails(13)).toBe(0);
     clearLevelFails(12);

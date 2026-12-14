@@ -300,45 +300,82 @@ function extraPieces(rand: () => number, hand: Piece[], k: number): Piece[] {
   return PIECES_TEMPLATE.filter(p => have.has(p.id) || extra.some(e => e.id === p.id));
 }
 
+// How hard each slot of a world plays, so the curve is a sawtooth rather than a wall: a breather opens
+// every world and follows its hardest stretch. 0 breather, 1 easy, 2 medium, 3 hard (slot 9 is the boss).
+export type Tier = 0 | 1 | 2 | 3;
+const SLOT_TIER: Tier[] = [0, 1, 2, 3, 1, 2, 3, 0, 2];
+export const levelTier = (index: number): Tier | 'boss' => (index % 10 === 9 ? 'boss' : SLOT_TIER[index % 10]);
+
+// Extra randomness in the rival's moves for each tier (more noise plays looser)
+const TIER_NOISE = [6, 3, 0, -2];
+
+// Hand tuning for levels the formulas leave out of line, found by simulating each level: extra noise for
+// the rival, a cap on its look-ahead, and whether it keeps its extra piece. Keyed by level number (1-based).
+export const LEVEL_TUNING: Record<number, { noise?: number; lookahead?: number; noExtra?: boolean }> = {
+  30: { noise: 3 },
+  44: { noise: 8, lookahead: 0 },
+  53: { noise: 4, lookahead: 1 },
+  76: { noise: 3, lookahead: 1 },
+  83: { noise: 2 },
+  84: { noise: 4, lookahead: 1, noExtra: true },
+  90: { noise: 4, lookahead: 1, noExtra: true },
+  94: { noise: 6, lookahead: 0, noExtra: true },
+  99: { noise: 6, lookahead: 0 },
+};
+
 function makeProfile(index: number, rival: Rival, boss: boolean): AIProfile {
   // Levels 1–3: a loose, random player so the first wins come easily
   if (index < 3) return AI_PROFILES.Easy;
   const t = index / (LEVEL_COUNT - 1);
+  const tier = levelTier(index);
   // Gradual ramp across Levels 4–9 so the jump out of Easy feels smooth rather than a cliff
   const ramp = Math.min(1, (index - 2) / 7);
   const base = rival.profile.randomPick ? { ...AI_PROFILES.Medium } : { ...rival.profile };
-  const baseNoise = Math.max(0.5, 9 * (1 - t) + (boss ? -2 : 0));
+  // The rival sharpens across the game but always keeps a little randomness, so every level can be won.
+  // Difficulty comes from how well the rival plays, never from extra moves.
+  // Bosses already have an extra piece and a goal, so their rival plays like a medium level's
+  const tierNoise = tier === 'boss' ? 0 : TIER_NOISE[tier];
+  const baseNoise = Math.max(3, 9 - 3 * t + tierNoise);
+  const hard = tier === 3 || tier === 'boss';
+  const lookahead = index < 20 || tier === 0 ? 0 : Math.min(4, Math.round(1 + t * 2) + (hard ? 1 : 0));
+  // Weights grow more slowly than before: the late rivals were close to perfect play
+  const sharp = t * (tier === 0 ? 0.5 : 1);
   const profile: AIProfile = {
     ...base,
     randomPick: false,
-    // Less randomness as levels climb, easing down from the early ramp
-    noise: baseNoise + (1 - ramp) * 9,
-    // Looks further ahead later on
-    lookahead: Math.max(base.lookahead, index < 20 ? 0 : Math.round(2 + t * 9) + (boss ? 2 : 0)),
+    noise: baseNoise + (1 - ramp) * 9 + (LEVEL_TUNING[index + 1]?.noise ?? 0),
+    lookahead: Math.min(LEVEL_TUNING[index + 1]?.lookahead ?? 99, Math.max(index < 20 ? 0 : Math.min(base.lookahead, 4), lookahead)),
     center: base.center * ramp,
-    block: (base.block + t * 8 + (boss ? 4 : 0)) * ramp,
-    mobility: (base.mobility + t * 3) * ramp,
-    core: (base.core + t * 6) * ramp,
-    enclose: (base.enclose + t * 6) * ramp,
+    block: (base.block * 0.5 + sharp * 3 + (boss ? 2 : 0)) * ramp,
+    mobility: (base.mobility + sharp * 2) * ramp,
+    core: (base.core + sharp * 4) * ramp,
+    enclose: (base.enclose + sharp * 4) * ramp,
     advance: base.advance * ramp,
     bigFirst: base.bigFirst * ramp,
   };
   return profile;
 }
 
-function makeGoal(index: number, rand: () => number, boss: boolean, _size: number, coreRocks: number, handSize: number, maxMargin: number): Goal | null {
+function makeGoal(index: number, rand: () => number, boss: boolean, _size: number, coreRocks: number, handSize: number, maxMargin: number, rivalExtras: number, rivalCore: number): Goal | null {
   if (index < 4) return null;
   const t = index / (LEVEL_COUNT - 1);
-  if (!boss && index % 3 !== 1) return null;
-  const kinds: Goal['kind'][] = index < 15 ? ['core', 'margin'] : index < 30 ? ['core', 'margin', 'placed'] : ['core', 'margin', 'placed', 'safe'];
-  const kind = kinds[Math.floor(rand() * kinds.length)];
+  // Goals sit on medium levels and bosses; breathers, easy and hard levels have none, so a goal never
+  // stacks on a hard level's sharper rival
+  if (!boss && levelTier(index) !== 2) return null;
+  // "Don't get enclosed" depends mostly on the rival, so it's only set on the mid-sized boards of Worlds 4–5,
+  // never on a boss or against extra pieces
+  const kinds: Goal['kind'][] = index < 15 ? ['core', 'margin'] : index < 30 || index >= 50 || boss || rivalExtras > 0 ? ['core', 'margin', 'placed'] : ['core', 'margin', 'placed', 'safe'];
+  let kind = kinds[Math.floor(rand() * kinds.length)];
+  // A Core goal against a rival that hoards the Core is close to unwinnable with an extra piece or late on
+  if (kind === 'core' && rivalCore >= 8 && (rivalExtras > 0 || index >= 50)) kind = 'placed';
   const coreRoom = CORE_SIZE * CORE_SIZE - coreRocks;
   switch (kind) {
-    case 'core': return { kind, n: Math.min(coreRoom - 6, 3 + Math.floor(t * 4) + (boss ? 1 : 0)) };
+    case 'core': return { kind, n: Math.min(coreRoom - 7, 3 + Math.floor(t * 3)) };
     case 'enclose': return { kind, n: 1 + (t > 0.6 || boss ? 1 : 0) };
     // Never exceed the 2-star threshold so 1-, 2- and 3-star clears stay achievable
-    case 'margin': return { kind, n: Math.min(maxMargin, 2 + Math.floor(t * 5) + (boss ? 2 : 0)) };
-    case 'placed': return { kind, n: handSize - 3 + (boss ? 1 : 0) };
+    case 'margin': return { kind, n: Math.min(maxMargin, 2 + Math.floor(t * 3)) };
+    // The full board is crowded with rocks late on, and a rival with extra pieces blocks more: each asks one piece fewer
+    case 'placed': return { kind, n: handSize - (handSize >= 13 ? 4 : 3) - (rivalExtras > 0 ? 1 : 0) };
     default: return { kind: 'safe' };
   }
 }
@@ -410,36 +447,29 @@ export function getLevel(index: number): Level {
   // Drawn as before so every level keeps its layout and goal; how many extras the rival keeps is decided below
   const extraPool = extraPieces(rand, hand, (index < 35 ? 0 : index < 65 ? 1 : 2) + (boss ? 2 : 0));
 
-  // Signature Boss rules:
-  // - World 1 Boss (Lvl 10): bigger 12×12 board + 2 extra rival pieces + boss goal (no clock/headStart in W1)
-  // - Even-world Bosses (Lvl 20, 40, 60, 80, 100): Timed Blitz Boss (clock + rival moves first + extra piece + boss goal)
-  // - Odd-world Bosses (Lvl 30, 50, 70, 90): Fortified Head-Start Boss (1 piece down + extra piece + boss goal)
-  const bossHeadStart = boss && world >= 2 && world % 2 === 0 ? 1 : 0;
-  const bossTimed = boss && world >= 1 && world % 2 === 1;
-  // Moving first is worth more than anything else in this game, so after level 30 the rival opens on one
-  // regular level per world (a spike level) and on bosses without a head start. Head starts are a single piece.
-  const headStart = boss ? bossHeadStart : index >= 55 && index % 5 === 2 ? 1 : 0;
-  const rivalFirst = headStart === 0 && index >= 30 ? (boss ? !bossHeadStart : slot === 4) : false;
-  // One rival advantage at a time — including bosses, so no boss stacks headStart/rivalFirst with extra pieces.
-  // Bosses without headStart or rivalFirst (W1 L10, W2 L20) get 1 extra piece instead of stacking 2.
-  const extras = boss
-    ? (rivalFirst || headStart ? 0 : Math.min(1, extraPool.length - hand.length))
-    : rivalFirst || headStart ? 0 : index < 35 ? 0 : 1;
+  // Rival advantages. Moving first (or with a piece already down) decides this game more than anything else,
+  // so no level hands the rival extra moves: hard levels and bosses get one extra piece instead, and bosses
+  // in even worlds a clock. Easy and medium levels get no advantage at all.
+  const tier = levelTier(index);
+  const headStart = 0;
+  const rivalFirst = false;
+  const extras = LEVEL_TUNING[index + 1]?.noExtra ? 0 : boss ? (index >= 19 ? 1 : 0) : tier === 3 && index >= 70 ? 1 : 0;
   const handIds = new Set(hand.map(p => p.id));
   const extraIds = new Set(extraPool.filter(p => !handIds.has(p.id)).sort((a, b) => b.size - a.size).slice(0, extras).map(p => p.id));
   const rivalHand = extraPool.filter(p => handIds.has(p.id) || extraIds.has(p.id));
-  const timeLimit = bossTimed
-    ? Math.max(90, 150 - Math.round(t * 60))
-    : !boss && index >= 20 && index % 6 === 5
-      ? Math.max(90, 150 - Math.round(t * 60))
-      : null;
+  const rivalExtras = rivalHand.length - hand.length;
+  // Clocks allow about 12–14 seconds a move, enough for turning and flipping by touch
+  const clock = size >= 14 ? 180 : 150;
+  const bossTimed = boss && world >= 1 && world % 2 === 1;
+  const timeLimit = bossTimed || (!boss && index >= 20 && slot === 5) ? clock : null;
 
   const coreRocks = rocks.filter(r => isInCore(r.x, r.y, size)).length;
-  const hasHandicap = boss || rivalFirst || headStart > 0;
-  const star2 = Math.max(2, 3 + Math.floor(t * 3) - (hasHandicap ? 1 : 0));
-  const star3 = Math.max(star2 + 3, 7 + Math.floor(t * 5) - (hasHandicap ? 2 : 0));
+  // Star margins grow slowly: a 3-star win should stay within reach on every level
+  const hasHandicap = boss || rivalExtras > 0;
+  const star2 = Math.max(2, 3 + Math.floor(t * 2) - (hasHandicap ? 1 : 0));
+  const star3 = Math.max(star2 + 3, 7 + Math.floor(t * 2) - (hasHandicap ? 1 : 0));
   const stars: [number, number] = [star2, star3];
-  const goal = makeGoal(index, rand, boss, size, coreRocks, hand.length, stars[0]);
+  const goal = makeGoal(index, rand, boss, size, coreRocks, hand.length, stars[0], rivalExtras, rival.profile.core);
 
   const level: Level = {
     index, number: index + 1, world, boss, rival, profile: makeProfile(index, rival, boss),
@@ -501,9 +531,9 @@ export function levelStars(level: Level, won: boolean, goalMet: boolean, margin:
 }
 
 // Whether a finished Saga attempt deducts a life: beating the rival always keeps your life,
-// even if a bonus goal was missed (only defeat or resignation costs a life).
-export function costsLifeOnFinish(won: boolean): boolean {
-  return !won;
+// even if a bonus goal was missed, and so does a draw (only defeat or resignation costs a life).
+export function costsLifeOnFinish(won: boolean, draw: boolean = false): boolean {
+  return !won && !draw;
 }
 
 // World 1 (levels 1–10) is free: losing there never costs a life, so new players can learn without waiting
@@ -512,8 +542,10 @@ export const levelCostsLife = (index: number): boolean => Math.floor(index / 10)
 
 // Short labels for the rival's advantages and the clock, shown on a level's intro card.
 // Board size, rocks, water, ice and gems are left out: the board itself shows them.
-export function levelModifiers(l: Level): { icon: string; text: string }[] {
+// `waived`: the tough-level help has taken the rival's advantages away this try, so only the clock is left.
+export function levelModifiers(l: Level, waived: boolean = false): { icon: string; text: string }[] {
   const out: { icon: string; text: string }[] = [];
+  if (waived) return l.timeLimit ? [{ icon: '⏱', text: `${Math.floor(l.timeLimit / 60)}:${String(l.timeLimit % 60).padStart(2, '0')} on your clock` }] : [];
   if (l.rivalFirst) out.push({ icon: '⚡', text: `${l.rival.name} moves first` });
   if (l.headStart) out.push({ icon: '🚩', text: `${l.rival.name} starts with ${l.headStart} ${l.headStart === 1 ? 'piece' : 'pieces'} down` });
   if (l.rivalHand.length > l.hand.length) out.push({ icon: '➕', text: `${l.rival.name} has ${l.rivalHand.length - l.hand.length} extra ${l.rivalHand.length - l.hand.length === 1 ? 'piece' : 'pieces'}` });

@@ -892,7 +892,7 @@ const App: React.FC = () => {
       const rec = recordGame(gameRecordOf(gs, localPlayer));
       setOutcome(rec);
       setProgress(rec.progress);
-      // Only defeat or resignation on levels after World 1 costs 1 life; beating the rival keeps your life
+      // Only defeat or resignation on levels after World 1 costs 1 life; a win or a draw keeps your life
       // (A continue offer may already have taken it)
       if (lossCostsLife(gs) && !lifeHeldRef.current) {
         setLives(spendLife());
@@ -980,7 +980,7 @@ const App: React.FC = () => {
 
   // Whether finishing this game as it stands costs a life (a lost level after World 1)
   const lossCostsLife = (gs: GameState) =>
-    mode === 'Ladder' && !!level && levelCostsLife(level.index) && costsLifeOnFinish(gs.winner === localPlayer);
+    mode === 'Ladder' && !!level && levelCostsLife(level.index) && costsLifeOnFinish(gs.winner === localPlayer, gs.winner === 'Draw');
 
   // Continue after a loss (levels only): which options there are for a game that just ended
   // Only options that could still turn the level around are offered, up to MAX_CONTINUES a try
@@ -1930,7 +1930,7 @@ const App: React.FC = () => {
     resetUi();
     if (gameMode === 'Ladder') {
       const l = getLevel(opts.rung ?? 0);
-      // Losing here again and again brings free extra pieces and eases off the rival's handicap
+      // Losing here again and again brings free extra pieces and takes away the rival's handicaps
       const help = levelHelp(levelFails(l.index));
       const rivalOpens = l.rivalFirst && !help.waiveHandicap;
       const rivalHeadStart = help.waiveHandicap ? 0 : l.headStart;
@@ -1955,11 +1955,13 @@ const App: React.FC = () => {
       }
       setMechanicIntro(present.filter(id => isBoosterIntro(id) || !seen.has(id)));
       const gifts = giftPieces(help.gifts);
-      if (gifts.length) window.setTimeout(() => showToast(`🎁 Tough level! Free ${help.gifts.map(g => g === 'pocket' ? 'Wild Square' : 'Core Bridge').join(' & ')} this try`), 600);
+      const waivedExtras = help.waiveHandicap && (l.rivalHand.length > l.hand.length || l.rivalFirst || l.headStart > 0);
+      if (gifts.length) window.setTimeout(() => showToast(`🎁 Tough level! Free ${help.gifts.map(g => g === 'pocket' ? 'Wild Square' : 'Core Bridge').join(' & ')}${waivedExtras ? `, and ${l.rival.name} loses its edge` : ''} this try`), 600);
       const initial = createInitialState(l.timeLimit, opener, l.rocks, {
         size: l.size,
         pieces: [...l.hand, ...gifts, ...(picks.includes('bridge') ? [makeBridgePiece('pre-CB')] : [])],
-        pieces2: l.rivalHand,
+        // Waived help takes away the rival's extra pieces too
+        pieces2: help.waiveHandicap ? l.rivalHand.filter(p => l.hand.some(h => h.id === p.id)) : l.rivalHand,
         voids: l.voids,
         water: l.water,
         ice: l.ice,
@@ -2625,6 +2627,7 @@ const App: React.FC = () => {
           disabled={!humanCanAct && !isAITurn}
           label={localPlayer ? 'Your pieces' : `${playerName(gameState.currentPlayer)} pieces`}
           statusText={statusText}
+          statusHidden={!!guide?.coach && coachStep === 'pick' && !!suggestedId && !showPause && !showRules}
           skin={skinId}
           gridBudget={trayBudget}
           headerActions={selectedPiece && humanCanAct ? (

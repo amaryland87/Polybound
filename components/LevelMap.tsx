@@ -483,6 +483,11 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
         };
       });
 
+      // Where the floating HUD (top bar + world ribbon) ends, as a fraction of the view: levels passing under
+      // it fade out so they never collide with the ribbon. The HUD's last 40px are its see-through fade.
+      const hud = document.querySelector<HTMLElement>('.map-top-hud');
+      const hudCut = hud ? Math.max(0, hud.offsetHeight - 40) / viewH : 0.14;
+
       // Apply 3D camera perspective foreshortening to mounted nodes near/inside the viewport:
       // Nodes near the top horizon shrink & tilt back into the distance; foreground nodes pop forward!
       for (let i = 0; i < LEVEL_COUNT; i++) {
@@ -499,7 +504,10 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
 
         // Keep horizontal translation at 0 so every level medallion stays dead-center on the road
         node.style.transform = `perspective(560px) scale(${scale.toFixed(3)}) rotateX(${tilt.toFixed(1)}deg)`;
-        node.style.opacity = t < 0.14 ? String(Math.max(0.18, t / 0.14)) : '1';
+        // Fully shown a little below the HUD, gone once its centre is under the ribbon
+        const fadeEnd = hudCut + 0.07;
+        node.style.opacity = relY < fadeEnd ? String(Math.max(0, Math.min(1, (relY - hudCut + 0.01) / 0.08))) : '1';
+        node.style.visibility = relY < hudCut - 0.01 ? 'hidden' : '';
       }
     };
 

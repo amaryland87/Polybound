@@ -480,12 +480,13 @@ export function calculateScores(
   gems: Point[] = [],
   stolenFrom: Player[] = []
 ): { 1: ScoreBreakdown; 2: ScoreBreakdown } {
+  // The +3 is for placing a whole hand, so a player who never placed anything (an empty hand in a lesson) gets none
   const make = (pieces: Piece[], player: Player): ScoreBreakdown => ({
     placed: 0,
     core: 0,
     surround: 0,
     bonus: 0,
-    allPlaced: pieces.length === 0 && !stolenFrom.includes(player) ? 3 : 0,
+    allPlaced: pieces.length === 0 && !stolenFrom.includes(player) && history.some(h => h.playerId === player) ? 3 : 0,
     total: 0,
   });
   const result = { 1: make(player1Pieces, 1), 2: make(player2Pieces, 2) };

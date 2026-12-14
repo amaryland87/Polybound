@@ -140,8 +140,8 @@ const LevelIntro: React.FC<{
         </div>
       )}
 
-      {levelModifiers(level).length > 0 && <ul className="flex flex-wrap gap-1 justify-center mb-2">
-        {levelModifiers(level).map(m => (
+      {levelModifiers(level, help.waiveHandicap).length > 0 && <ul className="flex flex-wrap gap-1 justify-center mb-2">
+        {levelModifiers(level, help.waiveHandicap).map(m => (
           <li key={m.text} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/12 text-[11.5px] font-extrabold text-white">
             <span aria-hidden>{m.icon}</span>
             <span>{m.text}</span>

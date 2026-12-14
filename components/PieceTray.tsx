@@ -14,6 +14,7 @@ interface PieceTrayProps {
   disabled: boolean;
   label: string;
   statusText?: string;
+  statusHidden?: boolean; // a lesson pointer bubble covers the header, so the status is drawn invisibly (still read out)
   skin?: SkinId;
   gridBudget?: number; // height in px the piece grid may take without shrinking the board
   headerActions?: React.ReactNode; // game controls shown in the header line
@@ -74,7 +75,7 @@ const ScrollArrow: React.FC<{ dir: 1 | -1; enabled: boolean; onClick: () => void
   );
 };
 
-const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selectedPieceId, onSelectPiece, onPiecePointerDown, disabled, label, statusText, skin, gridBudget = 0, headerActions }) => {
+const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selectedPieceId, onSelectPiece, onPiecePointerDown, disabled, label, statusText, statusHidden, skin, gridBudget = 0, headerActions }) => {
   const colors = PLAYER_COLORS[player];
   const scrollRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -136,7 +137,7 @@ const PieceTray: React.FC<PieceTrayProps> = ({ player, pieces, playable, selecte
     <div className={`tray w-full flex flex-col gap-0 px-2 pt-1.5 pb-1 rounded-[18px] transition-all duration-300 ${disabled ? 'opacity-60 pointer-events-none saturate-[.4]' : ''}`}
       style={{ ['--accent' as string]: colors.glow }}>
       <div className="flex justify-between items-center gap-2 px-1">
-        <span className="font-display min-h-[38px] flex items-center gap-1.5 text-[#3b2fae] min-w-0" aria-live="polite">
+        <span className={`font-display min-h-[38px] flex items-center gap-1.5 text-[#3b2fae] min-w-0 transition-opacity ${statusHidden ? 'opacity-0' : ''}`} aria-live="polite">
           <span className="w-2.5 h-2.5 shrink-0 rounded-[3px]" style={{ background: colors.primary, boxShadow: `inset 0 -1.5px 0 ${colors.dark}, inset 0 1px 0 ${colors.light}` }} />
           <span className="line-clamp-2 text-[11.5px] leading-[13.5px]" title={statusText || label}>{statusText || label}</span>
         </span>

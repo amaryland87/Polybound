@@ -24,8 +24,8 @@ export const BOOSTER_PRICES: Record<BoosterId, number> = { undo: 60, hammer: 80,
 export const LIFE_REFILL_COINS = 150;
 
 // Rewards
-export const LEVEL_WIN_COINS = 20;        // any level win, plus 10 a star past the first (20/30/40)
-export const LEVEL_STAR_COINS = 10;
+export const LEVEL_WIN_COINS = 30;        // any level win, plus 15 a star past the first (30/45/60)
+export const LEVEL_STAR_COINS = 15;
 export const BOSS_COINS = 80;
 export const DAILY_WIN_COINS = 25;
 

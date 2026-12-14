@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LEVEL_COUNT, WORLDS, costsLifeOnFinish, getLevel, quickHand, homesConnected, levelStars } from '../utils/levels';
+import { LEVEL_COUNT, WORLDS, costsLifeOnFinish, getLevel, quickHand, homesConnected, levelStars, levelTier, levelModifiers } from '../utils/levels';
 import { applyMove, canPlayerMove, createInitialState, isInCore } from '../utils/gameLogic';
 import { getAIMove } from '../utils/aiLogic';
 import { QUICK_HAND_SIZES } from '../constants';
@@ -30,10 +30,17 @@ describe('levels', () => {
     expect(new Set(l.hand.map(p => p.id)).size).toBe(l.hand.length);
     expect(l.rivalHand.length).toBeGreaterThanOrEqual(l.hand.length);
     expect(l.hand.length).toBe(n === 10 ? 9 : n === 12 ? 11 : 13);
-    // Fair handicaps & clocks: never stack rivalFirst on a headStart; head-start bosses aren't also timed; min clock 90s
-    if (l.headStart > 0) expect(l.rivalFirst).toBe(false);
-    if (l.boss && l.headStart > 0) expect(l.timeLimit).toBeNull();
-    if (l.timeLimit !== null) expect(l.timeLimit).toBeGreaterThanOrEqual(90);
+    // No level hands the rival extra moves; at most one extra piece; clocks leave time to turn pieces by touch
+    expect(l.rivalFirst).toBe(false);
+    expect(l.headStart).toBe(0);
+    expect(l.rivalHand.length - l.hand.length).toBeLessThanOrEqual(1);
+    if (l.timeLimit !== null) expect(l.timeLimit).toBeGreaterThanOrEqual(150);
+    // Goals only on medium levels and bosses, never stacked on a hard level, and "stay safe" never against an advantage
+    if (l.goal) expect(l.boss || levelTier(l.index) === 2).toBe(true);
+    if (l.goal?.kind === 'safe') expect(l.boss || l.rivalHand.length > l.hand.length).toBe(false);
+    // The rival always keeps some randomness and a modest look-ahead
+    expect(l.profile.lookahead).toBeLessThanOrEqual(4);
+    if (!l.profile.randomPick) expect(l.profile.noise).toBeGreaterThanOrEqual(3);
     // Goals stay achievable within star thresholds and never require enclosing rival pieces
     expect(l.goal?.kind).not.toBe('enclose');
     if (l.goal?.kind === 'core') expect(l.goal.n).toBeLessThanOrEqual(10);
@@ -43,18 +50,35 @@ describe('levels', () => {
     expect(canPlayerMove(2, s.player2Pieces, s.board, s.placedHistory)).toBe(true);
   });
 
+  it('runs as a sawtooth: every world opens with a breather and has no goal there', () => {
+    for (let w = 0; w < 10; w++) {
+      const first = all[w * 10];
+      expect(levelTier(first.index)).toBe(0);
+      expect(first.goal).toBeNull();
+      expect(first.rivalHand.length).toBe(first.hand.length);
+      // The breather's rival plays looser than the world's hard levels
+      const hard = all.slice(w * 10, w * 10 + 9).filter(l => levelTier(l.index) === 3 && !l.profile.randomPick);
+      if (!first.profile.randomPick) for (const h of hard) expect(first.profile.noise).toBeGreaterThan(h.profile.noise);
+    }
+  });
+
+  it('only lists the clock on the level card once tough-level help has waived the rival\'s edge', () => {
+    const l = all.find(x => x.rivalHand.length > x.hand.length && x.timeLimit)!;
+    expect(levelModifiers(l).length).toBe(2);
+    expect(levelModifiers(l, true).map(m => m.icon)).toEqual(['⏱']);
+  });
+
   it('is the same every time', () => {
     expect(JSON.stringify(getLevel(42))).toBe(JSON.stringify(getLevel(42)));
   });
 
-  it('gets harder: more rocks, less AI randomness, more handicaps later', () => {
+  it('gets harder: more rocks, less AI randomness, deeper look-ahead later', () => {
     const avg = (from: number, to: number, f: (l: (typeof all)[number]) => number) =>
       all.slice(from, to).reduce((a, l) => a + f(l), 0) / (to - from);
     expect(avg(80, 100, l => l.rocks.length)).toBeGreaterThan(avg(0, 20, l => l.rocks.length));
     expect(avg(80, 100, l => l.profile.noise)).toBeLessThan(avg(5, 20, l => l.profile.noise));
     expect(avg(80, 100, l => l.profile.lookahead)).toBeGreaterThan(avg(5, 20, l => l.profile.lookahead));
-    expect(all.slice(0, 10).every(l => !l.rivalFirst && !l.headStart && !l.timeLimit)).toBe(true);
-    expect(all.some(l => l.headStart > 0)).toBe(true);
+    expect(all.slice(0, 10).every(l => !l.timeLimit)).toBe(true);
     expect(all.some(l => l.timeLimit)).toBe(true);
     expect(all.some(l => l.rivalHand.length > l.hand.length)).toBe(true);
     // Smooth Level 3->4 AI ramp: Level 4 eases in with higher noise and lower center weight than Level 10
@@ -71,6 +95,8 @@ describe('levels', () => {
     expect(levelStars(l, true, true, l.stars[1])).toBe(3);
     expect(costsLifeOnFinish(true)).toBe(false);
     expect(costsLifeOnFinish(false)).toBe(true);
+    // A draw keeps your life
+    expect(costsLifeOnFinish(false, true)).toBe(false);
   });
 
   it('plays through to the end on a few levels', () => {
