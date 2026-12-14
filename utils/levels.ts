@@ -407,8 +407,8 @@ export function getLevel(index: number): Level {
   // Hands scale with the board; guarantee bridge pieces whenever water is present!
   const handSize = size === 10 ? 9 : size === 12 ? 11 : 13;
   const hand = makeHand(rand, handSize, index >= 6 || water.length > 0);
-  const extras = index < 35 ? 0 : index < 65 ? 1 : 2;
-  const rivalHand = extraPieces(rand, hand, extras + (boss ? 2 : 0));
+  // Drawn as before so every level keeps its layout and goal; how many extras the rival keeps is decided below
+  const extraPool = extraPieces(rand, hand, (index < 35 ? 0 : index < 65 ? 1 : 2) + (boss ? 2 : 0));
 
   // Signature Boss rules:
   // - World 1 Boss (Lvl 10): bigger 12×12 board + 2 extra rival pieces + boss goal (no clock/headStart in W1)
@@ -418,6 +418,12 @@ export function getLevel(index: number): Level {
   const bossTimed = boss && world >= 1 && world % 2 === 1;
   const headStart = boss ? bossHeadStart : index >= 80 && index % 5 === 2 ? 2 : index >= 55 && index % 5 === 2 ? 1 : 0;
   const rivalFirst = headStart === 0 && index >= 30 ? (index % 2 === 0 || (boss && !bossHeadStart)) : false;
+  // One rival advantage at a time on regular levels: moving first, a head start or 1 extra piece, never stacked.
+  // Bosses stack them, with at most 2 extra pieces.
+  const extras = boss ? Math.min(2, extraPool.length - hand.length) : rivalFirst || headStart ? 0 : index < 35 ? 0 : 1;
+  const handIds = new Set(hand.map(p => p.id));
+  const extraIds = new Set(extraPool.filter(p => !handIds.has(p.id)).sort((a, b) => b.size - a.size).slice(0, extras).map(p => p.id));
+  const rivalHand = extraPool.filter(p => handIds.has(p.id) || extraIds.has(p.id));
   const timeLimit = bossTimed
     ? Math.max(90, 150 - Math.round(t * 60))
     : index >= 20 && index % 6 === 5
