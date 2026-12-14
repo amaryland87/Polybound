@@ -6,7 +6,8 @@ import { LESSONS } from '../utils/lessons';
 import { BOOSTERS, BoosterInventory, boosterName, boosterUnlocked } from '../utils/boosters';
 import { levelHelp } from '../utils/levelHelp';
 import { PRE_LEVEL, PreLevelPick, isTempoPick, pickAllowed, preLevelCost, togglePick as nextPicks } from '../utils/preLevel';
-import { LivesSnapshot, formatLifeTimer, formatUnlimited } from '../utils/lives';
+import { LivesSnapshot } from '../utils/lives';
+import { LiveLifeTimer } from './TopBar';
 import { CoinIcon, InlineHeart } from './UiIcons';
 
 // World 1 is free to lose in; the first level after it says that's over
@@ -16,7 +17,7 @@ export const LivesNote: React.FC<{ index: number; lives?: LivesSnapshot }> = ({ 
   if (lives?.unlimited && !free) {
     return (
       <p className="mb-2.5 px-3 py-1.5 rounded-2xl bg-[#ff3d68]/25 border border-[#ff7a98]/50 text-center text-[12px] font-extrabold text-white">
-        <InlineHeart className="w-3.5 h-3.5 mr-1" />Unlimited lives for {formatUnlimited(lives.unlimitedMs)}: losing won&apos;t cost a life
+        <InlineHeart className="w-3.5 h-3.5 mr-1" />Unlimited lives for <LiveLifeTimer lives={lives} mode="unlimited" />: losing won&apos;t cost a life
       </p>
     );
   }
@@ -248,7 +249,7 @@ const LevelIntro: React.FC<{
       {lives && !resume && lives.count <= 0 && !lives.unlimited && levelCostsLife(level.index) ? (
         <div className="space-y-2">
           <div className="px-3 py-2 rounded-2xl bg-[#ff3d68]/25 border border-[#ff7a98]/50 text-center text-[12.5px] font-extrabold text-white">
-            <InlineHeart className="w-4 h-4 mr-1" />Out of lives · Next life in {formatLifeTimer(lives.msToNext)}
+            <InlineHeart className="w-4 h-4 mr-1" />Out of lives · Next life in <LiveLifeTimer lives={lives} mode="regen" />
           </div>
           <button onClick={onLives ?? onClose} className="btn3d btn-red w-full py-3.5 rounded-2xl font-display text-2xl">
             OUT OF LIVES

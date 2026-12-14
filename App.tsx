@@ -278,12 +278,15 @@ const App: React.FC = () => {
     }
     return () => { active = false; };
   }, []);
-  // Keep the 15-minute life regen countdown ticking only while visible on the landing screen
+  // Wake once when the next life regenerates (or unlimited expires) instead of re-rendering App every second;
+  // visible MM:SS countdowns tick locally inside LiveLifeTimer.
   useEffect(() => {
-    if (lives.full || view !== 'landing' || !appActive) return;
-    const id = window.setInterval(() => setLives(livesState()), 1000);
-    return () => clearInterval(id);
-  }, [lives.full, view, appActive]);
+    if (view !== 'landing' || !appActive) return;
+    const waitMs = lives.unlimited ? lives.unlimitedMs : lives.full ? 0 : lives.msToNext;
+    if (waitMs <= 0) return;
+    const id = window.setTimeout(() => setLives(livesState()), Math.min(waitMs + 50, 2_147_483_647));
+    return () => clearTimeout(id);
+  }, [lives.full, lives.unlimited, lives.unlimitedMs, lives.msToNext, view, appActive]);
   // Native Capacitor + Web visibility lifecycle: pause audio/clocks/saves on background, recover on resume
   useEffect(() => onAppStateChange(active => {
     setAppActive(active);
@@ -2250,6 +2253,17 @@ const App: React.FC = () => {
     [trayPieces, selectedPiece, humanCanAct, isAITurn]
   );
 
+  const smashRockRef = useRef(handleSmashRock);
+  smashRockRef.current = handleSmashRock;
+  const onSmashRockStable = useCallback((cell: Point) => smashRockRef.current(cell), []);
+  const removePieceRef = useRef(handleRemovePiece);
+  removePieceRef.current = handleRemovePiece;
+  const onRemovePieceStable = useCallback((instanceId: string) => removePieceRef.current(instanceId), []);
+  const blastAimCells = useMemo(
+    () => (hammerMode && blastAim ? blastArea(blastAim, gameState.board.length) : null),
+    [hammerMode, blastAim, gameState.board.length]
+  );
+
   const background = (
     <div className="app-bg fixed inset-0 -z-10 overflow-hidden pointer-events-none" aria-hidden>
       {/* Gradient orbs are ~1.67x the old blurred circles' size, centred on the same spots, to cover the blur's spread */}
@@ -2276,8 +2290,8 @@ const App: React.FC = () => {
   if (view === 'landing') {
     const fullBleed = homeTab === 'home';
     return (
-      <div className={`screen landing-screen flex flex-col items-center ${fullBleed ? 'p-0 sm:py-4 sm:px-4' : 'landing-padded px-0 pb-0'}`}>
-        {background}
+      <div className={`screen landing-screen app-bg flex flex-col items-center ${fullBleed ? 'p-0 sm:py-4 sm:px-4' : 'landing-padded px-0 pb-0'}`}>
+        {!fullBleed && background}
         <Landing
           prefs={prefs}
           onPrefs={updatePrefs}
@@ -2635,10 +2649,10 @@ const App: React.FC = () => {
             onStage={setPlacement}
             onRotate={handleRotate}
             smashMode={hammerMode}
-            blastAim={hammerMode && blastAim ? blastArea(blastAim, gameState.board.length) : null}
-            onSmashRock={handleSmashRock}
+            blastAim={blastAimCells}
+            onSmashRock={onSmashRockStable}
             removable={removeMode ? helpfulRemovals : null}
-            onRemovePiece={handleRemovePiece}
+            onRemovePiece={onRemovePieceStable}
             gems={gameState.gems}
             danger={movesLeft !== null && movesLeft > 0 && movesLeft <= 3 && !gameState.gameOver}
           />
@@ -2853,7 +2867,7 @@ const App: React.FC = () => {
       })()}
 
       {opponentLeft && !gameState.gameOver && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4 bg-[#1c1552]/70 backdrop-blur-sm fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4 bg-[#1c1552]/82 fade-in">
           <div className="panel rounded-3xl text-center p-6 pop-in" role="alert">
             <h2 className="text-3xl font-display mb-2 text-white txt-pop">OPPONENT LEFT</h2>
             <p className="text-sm text-slate-200 mb-6">The connection to your opponent closed.</p>
@@ -2864,7 +2878,7 @@ const App: React.FC = () => {
 
       {reconnecting && !opponentLeft && (
         // The game is paused, not over: whoever went away (a call, a locked phone, a lost signal) can come back
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4 bg-[#1c1552]/60 backdrop-blur-sm fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4 bg-[#1c1552]/78 fade-in">
           <div className="panel rounded-3xl text-center p-6 pop-in max-w-xs" role="status" aria-live="polite">
             <h2 className="text-3xl font-display mb-2 text-white txt-pop">RECONNECTING…</h2>
             <p className="text-sm text-slate-200 mb-6">

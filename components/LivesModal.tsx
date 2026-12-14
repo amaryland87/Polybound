@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import Modal from './Modal';
 import { CoinIcon, InlineHeart } from './UiIcons';
-import { LivesSnapshot, MAX_LIVES, formatLifeTimer, formatUnlimited } from '../utils/lives';
+import { LivesSnapshot, MAX_LIVES, formatUnlimited } from '../utils/lives';
+import { LiveLifeTimer } from './TopBar';
 import { LIFE_PACKS, UNLIMITED_PACKS, UnlimitedPack, buyLifePack, buyUnlimitedPack, priceFor, purchasesAvailable, refillLivesWithCoins, subscribeStorePrices } from '../utils/store';
 import { LIFE_REFILL_COINS, coinBalance } from '../utils/coins';
 import { isNative } from '../utils/native';
@@ -104,10 +105,10 @@ const LivesModal: React.FC<{
 
         <div className="mt-1 mb-4 px-3.5 py-1 rounded-full bg-[#1b1250]/45 font-display text-[14px] text-[#fff071]" aria-live="polite">
           {lives.unlimited
-            ? `${formatUnlimited(lives.unlimitedMs)} left`
+            ? <><LiveLifeTimer lives={lives} mode="unlimited" /> left</>
             : lives.full
               ? 'Ready to play!'
-              : `Next life in ${formatLifeTimer(lives.msToNext)}`}
+              : <>Next life in <LiveLifeTimer lives={lives} mode="regen" /></>}
         </div>
 
         <p className="text-[12.5px] font-bold text-slate-200 leading-snug mb-4 text-balance">

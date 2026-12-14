@@ -1162,10 +1162,10 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
                 transformOrigin: 'center center',
               }}
             >
-              {/* Grounded elliptical 3D contact shadow */}
+              {/* Grounded elliptical 3D contact shadow (radial gradient avoids per-node GPU blur filter) */}
               <span
-                className="pointer-events-none absolute -bottom-[10px] left-[6%] right-[6%] h-[16px] rounded-full blur-[3px]"
-                style={{ background: 'rgba(20, 10, 62, 0.32)' }}
+                className="pointer-events-none absolute -bottom-[10px] left-[4%] right-[4%] h-[18px] rounded-full"
+                style={{ background: 'radial-gradient(ellipse at center, rgba(20, 10, 62, 0.34) 0%, rgba(20, 10, 62, 0.16) 55%, transparent 78%)' }}
                 aria-hidden
               />
 
@@ -1203,7 +1203,8 @@ const LevelMap: React.FC<LevelMapProps> = ({ cleared, stars, onPick, onWorldChan
                     aria-hidden
                   />
                   <span
-                    className="absolute -inset-3 rounded-full bg-white/40 blur-[6px] pointer-events-none"
+                    className="absolute -inset-4 rounded-full pointer-events-none"
+                    style={{ background: 'radial-gradient(circle, rgba(255,255,255,0.45) 35%, transparent 72%)' }}
                     aria-hidden
                   />
                 </>

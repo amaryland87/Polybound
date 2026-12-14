@@ -111,6 +111,22 @@ const FROST: React.CSSProperties = {
 
 const focus = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd23f]';
 
+// Self-contained 1s countdown text so the root App/Landing/LevelMap never re-renders every second
+export const LiveLifeTimer: React.FC<{ lives: LivesSnapshot; mode: 'regen' | 'unlimited' }> = ({ lives, mode }) => {
+  const initial = mode === 'unlimited' ? lives.unlimitedMs : lives.msToNext;
+  const [ms, setMs] = React.useState(initial);
+  React.useEffect(() => {
+    setMs(initial);
+    if (initial <= 0) return;
+    const end = Date.now() + initial;
+    const id = window.setInterval(() => {
+      setMs(Math.max(0, end - Date.now()));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [initial, mode]);
+  return <>{mode === 'unlimited' ? formatUnlimited(ms) : formatLifeTimer(ms)}</>;
+};
+
 export const TopBar: React.FC<{
   lives: LivesSnapshot;
   totalStars: number;
@@ -139,12 +155,12 @@ export const TopBar: React.FC<{
           <span className="leading-none">{lives.unlimited ? '∞' : lives.count}</span>
           {lives.unlimited ? (
             <span className="text-[10.5px] font-sans font-extrabold text-[#d6d0ff] leading-none tabular-nums" style={{ textShadow: 'none' }}>
-              {formatUnlimited(lives.unlimitedMs)}
+              <LiveLifeTimer lives={lives} mode="unlimited" />
             </span>
           ) : !lives.full && (
             <>
               <span className="text-[10.5px] font-sans font-extrabold text-[#d6d0ff] leading-none tabular-nums" style={{ textShadow: 'none' }}>
-                {formatLifeTimer(lives.msToNext)}
+                <LiveLifeTimer lives={lives} mode="regen" />
               </span>
               <span className="-mr-0.5"><PlusIcon /></span>
             </>

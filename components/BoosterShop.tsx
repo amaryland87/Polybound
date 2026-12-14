@@ -1,7 +1,8 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import Modal from './Modal';
 import { BOOSTERS, BoosterId, BoosterInventory, BoosterMeta } from '../utils/boosters';
-import { BOOSTER_PACKS, BoosterPack, COIN_PACKS, CoinPack, buyBoosterPack, buyBoosterWithCoins, buyCoinPack, priceFor, purchasesAvailable, restoreAvailable, restorePurchases, subscribeStorePrices } from '../utils/store';
+import { BOOSTER_PACKS, BoosterPack, COIN_PACKS, CoinPack, buyBoosterPack, buyBoosterWithCoins, buyCoinPack, hasLocalizedPrice, priceFor, purchasesAvailable, restoreAvailable, restorePurchases, subscribeStorePrices } from '../utils/store';
+import { refreshLocalizedProducts } from '../utils/revenuecat';
 import { BOOSTER_PRICES, coinBalance } from '../utils/coins';
 import { CoinIcon } from './UiIcons';
 import { isNative } from '../utils/native';
@@ -35,7 +36,13 @@ const BoosterShop: React.FC<{
   const available = purchasesAvailable();
   const canRestore = restoreAvailable();
 
-  useEffect(() => subscribeStorePrices(() => setPriceTick(t => t + 1)), []);
+  useEffect(() => {
+    const unsub = subscribeStorePrices(() => setPriceTick(t => t + 1));
+    if (isNative && [...COIN_PACKS, ...BOOSTER_PACKS].some(p => !hasLocalizedPrice(p.id))) {
+      void refreshLocalizedProducts();
+    }
+    return unsub;
+  }, []);
 
   useEffect(() => {
     const dialog = confirmDialogRef.current;

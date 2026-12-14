@@ -150,7 +150,7 @@ const Summary: React.FC<SummaryProps> = props => {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overflow-x-hidden px-4 bg-[#1c1552]/75 backdrop-blur-sm fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overflow-x-hidden px-4 bg-[#1c1552]/82 fade-in"
       style={{
         paddingTop: 'calc(env(safe-area-inset-top, 0px) + 10px)',
         paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 10px)',

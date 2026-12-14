@@ -8,22 +8,32 @@ import { ALL_PRODUCT_IDS, setLocalizedPrices, setPurchaseProvider, setRestorePro
 
 let configured = false;
 const productCache = new Map<string, PurchasesStoreProduct>();
+let refreshInFlight: Promise<void> | null = null;
 
-async function refreshLocalizedProducts(): Promise<void> {
-  try {
-    const { products } = await Purchases.getProducts({
-      productIdentifiers: ALL_PRODUCT_IDS,
-      type: PRODUCT_CATEGORY.NON_SUBSCRIPTION,
-    });
-    const prices: Record<string, string> = {};
-    for (const product of products) {
-      productCache.set(product.identifier, product);
-      if (product.priceString) prices[product.identifier] = product.priceString;
+export function refreshLocalizedProducts(): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return Promise.resolve();
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    try {
+      const ok = await initRevenueCat();
+      if (!ok) return;
+      const { products } = await Purchases.getProducts({
+        productIdentifiers: ALL_PRODUCT_IDS,
+        type: PRODUCT_CATEGORY.NON_SUBSCRIPTION,
+      });
+      const prices: Record<string, string> = {};
+      for (const product of products) {
+        productCache.set(product.identifier, product);
+        if (product.priceString) prices[product.identifier] = product.priceString;
+      }
+      setLocalizedPrices(prices);
+    } catch {
+      // Non-fatal: individual purchase attempts will re-fetch if needed
+    } finally {
+      refreshInFlight = null;
     }
-    setLocalizedPrices(prices);
-  } catch {
-    // Non-fatal: individual purchase attempts will re-fetch if needed
-  }
+  })();
+  return refreshInFlight;
 }
 
 function apiKeyForPlatform(): string | undefined {
@@ -56,7 +66,19 @@ async function configureRevenueCat(appUserID?: string): Promise<boolean> {
     }
 
     // Pre-fetch localized StoreKit prices so the shop shows the user's local currency
-    void refreshLocalizedProducts();
+    void Purchases.getProducts({
+      productIdentifiers: ALL_PRODUCT_IDS,
+      type: PRODUCT_CATEGORY.NON_SUBSCRIPTION,
+    })
+      .then(({ products }) => {
+        const prices: Record<string, string> = {};
+        for (const product of products) {
+          productCache.set(product.identifier, product);
+          if (product.priceString) prices[product.identifier] = product.priceString;
+        }
+        setLocalizedPrices(prices);
+      })
+      .catch(() => {});
 
     setPurchaseProvider(async (productId: string) => {
       let product = productCache.get(productId);

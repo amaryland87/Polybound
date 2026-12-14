@@ -48,7 +48,7 @@ const ContinueOffer: React.FC<{
     : costsLife ? <span className="inline-flex items-center justify-center gap-1.5">No thanks (lose a <InlineHeart className="w-4 h-4" />)</span> : 'No thanks';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4 bg-[#1c1552]/75 backdrop-blur-sm fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4 bg-[#1c1552]/82 fade-in">
       <div className="panel w-full max-w-sm rounded-[26px] p-4 text-center pop-in" role="dialog" aria-modal="true" aria-labelledby="continue-title">
         <h2 id="continue-title" className="font-display text-4xl leading-none text-white txt-pop mb-1">{title}</h2>
         <p className="inline-block px-3 py-0.5 mb-3 rounded-full bg-[#1b1250]/45 text-[12px] font-extrabold text-white/90">{line}</p>

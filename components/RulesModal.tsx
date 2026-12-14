@@ -48,7 +48,7 @@ const RulesModal: React.FC<{ onClose: () => void; onTutorial?: () => void }> = (
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center px-4 bg-[#1c1552]/70 backdrop-blur-sm fade-in"
+      className="fixed inset-0 z-[100] flex items-center justify-center px-4 bg-[#1c1552]/82 fade-in"
       style={{
         paddingTop: 'calc(env(safe-area-inset-top, 0px) + 28px)',
         paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)',

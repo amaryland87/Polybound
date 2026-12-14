@@ -70,7 +70,7 @@ const Modal: React.FC<{
 
   return (
     <div
-      className="fixed inset-0 z-[200] isolate flex items-center justify-center px-4 bg-[#160f46]/80 backdrop-blur-sm overscroll-contain"
+      className="fixed inset-0 z-[200] isolate flex items-center justify-center px-4 bg-[#160f46]/85 overscroll-contain"
       style={{
         height: '100dvh',
         paddingTop: 'calc(env(safe-area-inset-top, 0px) + 28px)',
