@@ -2,7 +2,7 @@
 import React from 'react';
 import { GameState, Player } from '../types';
 import { PLAYER_COLORS } from '../constants';
-import { GoalStatus, Level, WORLDS, goalProgress, goalText } from '../utils/levels';
+import { GoalStatus, Level, WORLDS, goalProgress, goalText, isYesNoGoal } from '../utils/levels';
 
 export const CoreBar: React.FC<{ state: GameState; playerName: (p: Player) => string }> = ({ state: gameState, playerName }) => {
   const c1 = gameState.breakdown[1].core, c2 = gameState.breakdown[2].core;
@@ -38,7 +38,7 @@ export const LevelStrip: React.FC<{ level: Level; state: GameState; goalStatus: 
       </span>
       {level.goal && progress ? (
         <span className={`flex-1 min-w-0 truncate px-2 py-0.5 rounded-full ${met ? 'bg-[#2fbf3a]' : 'bg-[#1b1250]/50'}`}>
-          {goalText(level.goal)} · {level.goal.kind === 'safe' ? (met ? 'safe' : 'missed') : `${Math.min(progress[0], progress[1])}/${progress[1]}`}{met ? ' ✓' : ''}
+          {goalText(level.goal)} · {isYesNoGoal(level.goal) ? (level.goal.kind === 'safe' ? (met ? 'safe' : 'missed') : met ? 'done' : 'not yet') : `${Math.min(progress[0], progress[1])}/${progress[1]}`}{met ? ' ✓' : ''}
         </span>
       ) : <span className="flex-1" />}
       {(() => {

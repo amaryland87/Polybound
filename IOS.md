@@ -66,7 +66,7 @@ These are the gaps between "runs on an iPhone" and "ready for review". Roughly i
       - In App Store Connect → **Game Center → Leaderboards**, create:
         `polybound.leaderboard.stars`, `polybound.leaderboard.streak`, and `polybound.leaderboard.best_score`.
       - Achievements map automatically to `polybound.achievement.<id>` (with hyphens replaced by underscores).
-- [ ] **Configure RevenueCat & In-App Purchases.**
+- [x] **Configure RevenueCat & In-App Purchases.**
       - In App Store Connect → **In-App Purchases**, create these Consumable products (matching `utils/store.ts`):
         - `polybound.coins.300` ($0.99 — 300 Coins)
         - `polybound.coins.1200` ($2.99 — 1200 Coins)

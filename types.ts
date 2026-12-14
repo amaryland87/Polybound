@@ -72,4 +72,5 @@ export interface GameState {
   gems?: Point[]; // Bonus gem tiles (+2 points each to whoever covers them)
   kept?: { 1: number; 2: number }; // points kept from pieces a continue took off the board (counted as squares placed)
   stolenFrom?: Player[]; // players who had an unplayed piece stolen via Swap (disqualifies allPlaced +3 bonus)
+  shattered?: { 1: number; 2: number }; // cracked-ice blocks each player has shattered
 }
