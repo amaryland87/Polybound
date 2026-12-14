@@ -22,6 +22,10 @@ import {
 import { dailyChallenge, dailyFirstPlayer, dateKey, currentStreak } from './utils/daily';
 import { themeById, skinById } from './utils/cosmetics';
 import { publicUrl, onAppLinkOpen, onAppStateChange, shareOrCopy } from './utils/native';
+import {
+  isNotificationsSupported, notificationsEnabled, syncNotificationState,
+  setNotificationsEnabled, maybePromptNotifications, refreshNotifications, NotificationContext,
+} from './utils/notifications';
 import { kvGet, kvSet } from './utils/kv';
 import { frameAt } from './utils/review';
 import { isRatedMode, recordRated, ratingTier } from './utils/rating';
@@ -243,6 +247,16 @@ const App: React.FC = () => {
   const [aiTipSeen, setAiTipSeen] = useState(() => kvGet('polybound-ai-tip-seen') === '1');
   const aiTipShownThisTurnRef = useRef(false);
   const [gcPlayer, setGcPlayer] = useState<GameCenterPlayer | null>(null);
+  const [notifsOn, setNotifsOn] = useState(() => isNotificationsSupported() && notificationsEnabled());
+  const [notifsDenied, setNotifsDenied] = useState(false);
+  const notifContextRef = useRef<NotificationContext>({
+    ladderLevel: progress.ladder,
+    dailyStreak: currentStreak(progress.dailyWins),
+  });
+  notifContextRef.current = {
+    ladderLevel: progress.ladder,
+    dailyStreak: currentStreak(progress.dailyWins),
+  };
 
   // Configure RevenueCat straight away, then authenticate Game Center (iOS). Game Center sign-in can
   // wait on the player or never report back, so the shop must not depend on it; once a player signs
@@ -255,6 +269,13 @@ const App: React.FC = () => {
       setGcPlayer(player);
       if (player && await revenueCat) await identifyRevenueCatUser(player.playerId);
     });
+    if (isNotificationsSupported()) {
+      void syncNotificationState(notifContextRef.current).then(status => {
+        if (!active) return;
+        setNotifsOn(status.enabled);
+        setNotifsDenied(status.denied);
+      });
+    }
     return () => { active = false; };
   }, []);
   // Keep the 15-minute life regen countdown ticking only while visible on the landing screen
@@ -269,9 +290,16 @@ const App: React.FC = () => {
     if (!active) {
       persistRef.current();
       suspendAudioForBackground();
+      void refreshNotifications(notifContextRef.current);
     } else {
       resumeAudioFromBackground();
       setLives(livesState());
+      if (isNotificationsSupported()) {
+        void syncNotificationState(notifContextRef.current).then(status => {
+          setNotifsOn(status.enabled);
+          setNotifsDenied(status.denied);
+        });
+      }
     }
   }), []);
   // The in-app "Reduce motion" setting works through a class on <html>; the CSS also follows the device setting
@@ -1025,6 +1053,20 @@ const App: React.FC = () => {
         bestScore: rec.progress.bestScore,
       });
       if (rec.achieved.length) reportGameCenterAchievements(rec.achieved);
+      if (isNotificationsSupported()) {
+        const nextCtx: NotificationContext = {
+          ladderLevel: rec.progress.ladder,
+          dailyStreak: currentStreak(rec.progress.dailyWins),
+        };
+        if (w === localPlayer) {
+          void maybePromptNotifications(nextCtx).then(status => {
+            setNotifsOn(status.enabled);
+            setNotifsDenied(status.denied);
+          });
+        } else {
+          void refreshNotifications(nextCtx);
+        }
+      }
     }
     setAnnouncement(`Game over. ${w === 'Draw' ? 'Draw' : `${playerName(w as Player)} ${w === localPlayer ? 'win' : 'wins'}`}, ${gs.scores[1]} to ${gs.scores[2]}.`);
     if (isOnline && gs.endReason === 'timeout' && w !== localPlayer) linkRef.current?.send({ t: 'timeout' });
@@ -2234,7 +2276,7 @@ const App: React.FC = () => {
   if (view === 'landing') {
     const fullBleed = homeTab === 'home';
     return (
-      <div className={`screen landing-screen flex flex-col items-center ${fullBleed ? 'p-0 sm:py-4 sm:px-4' : 'landing-padded px-4 pb-4 sm:px-6 sm:pb-6'}`}>
+      <div className={`screen landing-screen flex flex-col items-center ${fullBleed ? 'p-0 sm:py-4 sm:px-4' : 'landing-padded px-0 pb-0'}`}>
         {background}
         <Landing
           prefs={prefs}
@@ -2301,6 +2343,12 @@ const App: React.FC = () => {
               setCoins(coinBalance());
               setLives(grantLife(1));
               setCanSpin(false);
+              if (isNotificationsSupported()) {
+                void maybePromptNotifications(notifContextRef.current).then(status => {
+                  setNotifsOn(status.enabled);
+                  setNotifsDenied(status.denied);
+                });
+              }
             }}
             onClose={() => setShowSpin(false)}
           />
@@ -2321,6 +2369,14 @@ const App: React.FC = () => {
             music={!musicMuted} onMusic={on => { setMusicMuted(!on); setMusicMutedState(!on); }}
             hints={prefs.showHints} onHints={on => updatePrefs({ showHints: on })}
             calm={prefs.reduceMotion} onCalm={on => updatePrefs({ reduceMotion: on })}
+            notifications={notifsOn}
+            notificationsDenied={notifsDenied}
+            onNotifications={isNotificationsSupported() ? on => {
+              void setNotificationsEnabled(on, notifContextRef.current).then(status => {
+                setNotifsOn(status.enabled);
+                setNotifsDenied(status.denied);
+              });
+            } : undefined}
             gcPlayer={gcPlayer}
             onOpenShop={() => { setShowSettings(false); setHomeTab('shop'); }}
             onTutorial={() => { setShowSettings(false); startLesson(0); }}

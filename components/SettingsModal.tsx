@@ -39,6 +39,9 @@ const SettingsModal: React.FC<{
   onHints: (on: boolean) => void;
   calm: boolean;
   onCalm: (on: boolean) => void;
+  notifications?: boolean;
+  notificationsDenied?: boolean;
+  onNotifications?: (on: boolean) => void;
   gcPlayer: GameCenterPlayer | null;
   onOpenShop?: () => void;
   onTutorial: () => void;
@@ -47,6 +50,7 @@ const SettingsModal: React.FC<{
   onClose: () => void;
 }> = ({
   sound, onSound, hapticsOn, onToggleHaptics, music, onMusic, hints, onHints, calm, onCalm,
+  notifications, notificationsDenied, onNotifications,
   gcPlayer, onOpenShop, onTutorial, onRules, onLocker, onClose,
 }) => {
   return (
@@ -87,6 +91,18 @@ const SettingsModal: React.FC<{
 
         <h3 className="rule-h !mb-0 pt-2">Gameplay</h3>
         <Toggle label="Move hints" detail="Diamonds where you can connect, and +2 on a piece's last open side" on={hints} onChange={onHints} />
+        {onNotifications && (
+          <Toggle
+            label="Notifications"
+            detail={
+              notificationsDenied
+                ? 'Turn on in iOS Settings → Polybound → Notifications'
+                : 'Daily Booster Wheel and a gentle nudge if you have been away'
+            }
+            on={notifications ?? false}
+            onChange={onNotifications}
+          />
+        )}
 
         <h3 className="rule-h !mb-0 pt-2">More</h3>
         <div className="well rounded-2xl overflow-hidden divide-y divide-white/10">

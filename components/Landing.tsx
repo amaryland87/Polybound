@@ -567,9 +567,17 @@ const Landing: React.FC<LandingProps> = ({
   const dailyStreak = currentStreak(progress.dailyWins, daily.key);
   const weekLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
   return (
-    <div className="w-full max-w-md flex flex-col flex-1 min-h-0" style={{ paddingBottom: 'calc(90px + max(0px, env(safe-area-inset-bottom, 0px) - 18px))' }}>
-      {topBar}
-      <div className="w-full pt-3 flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar">
+    <div className="w-full max-w-md flex flex-col flex-1 min-h-0">
+      <div className="w-full px-3 sm:px-4 shrink-0 z-20">
+        {topBar}
+      </div>
+      <div
+        className="w-full flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y no-scrollbar px-3.5 sm:px-4 pt-3"
+        style={{
+          WebkitOverflowScrolling: 'touch',
+          paddingBottom: 'calc(96px + max(0px, env(safe-area-inset-bottom, 0px) - 14px))',
+        }}
+      >
         {tab === 'daily' ? (
           <div className="space-y-3">
             <PageTitle

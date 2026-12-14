@@ -54,13 +54,13 @@ const Modal: React.FC<{
 
   if (page) {
     return (
-      <section aria-labelledby={id} className="relative w-full max-w-lg mx-auto text-left rise-in">
+      <section aria-labelledby={id} className="relative w-full text-left rise-in">
         {icon ? (
           <PageTitle id={id} icon={icon} title={title} subtitle={subtitle} />
         ) : (
           <h2 id={id} className="font-display text-[26px] text-white txt-pop px-1 mb-3">{title}</h2>
         )}
-        <div className="panel rounded-[28px] p-4 sm:p-6">
+        <div>
           {children}
           {footer}
         </div>
