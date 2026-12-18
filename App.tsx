@@ -464,6 +464,16 @@ const App: React.FC = () => {
   const movesLeft = humanCanAct && !inLesson && !isFirstMove && turnAnalysis ? turnAnalysis.movesLeft : null;
   const playable = turnAnalysis ? turnAnalysis.playableIds : null;
 
+  // The low-moves warning flashes once per turn and fades away so it never sits over the board
+  const [movesWarning, setMovesWarning] = useState<number | null>(null);
+  const placedCount = gameState.placedHistory.length;
+  useEffect(() => {
+    if (movesLeft === null || movesLeft <= 0 || movesLeft > 3 || gameState.gameOver) { setMovesWarning(null); return; }
+    setMovesWarning(movesLeft);
+    const t = setTimeout(() => setMovesWarning(null), 2200);
+    return () => clearTimeout(t);
+  }, [movesLeft, placedCount, gameState.gameOver]);
+
   const fitsBoard = !!(selectedPiece && previewOrigin && humanCanAct &&
     isValidMove(selectedPiece.shape, previewOrigin, gameState.currentPlayer, gameState.board, isFirstMove, bridged));
   // A strict lesson only takes the shadow spot
@@ -2734,10 +2744,10 @@ const App: React.FC = () => {
             </div>
           )}
 
-          {movesLeft !== null && movesLeft > 0 && movesLeft <= 3 && !toast && !callout && !hammerMode && !swapMode && (
-            <div role="status" className="absolute top-3 left-1/2 -translate-x-1/2 z-30 inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-display text-[13px] whitespace-nowrap text-[#4a2a00] bg-gradient-to-b from-[#ffe27a] to-[#ffb800] shadow-[0_3px_0_#a86a00] fade-in">
+          {movesWarning !== null && !toast && !callout && !hammerMode && !swapMode && (
+            <div key={`moves-${placedCount}-${movesWarning}`} role="status" className="toast pointer-events-none absolute top-3 left-1/2 z-30 inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-display text-[13px] whitespace-nowrap text-[#4a2a00] bg-gradient-to-b from-[#ffe27a] to-[#ffb800] shadow-[0_3px_0_#a86a00]">
               <WarnIcon className="w-4 h-4" />
-              <span>Only {movesLeft} {movesLeft === 1 ? 'move' : 'moves'} left</span>
+              <span>Only {movesWarning} {movesWarning === 1 ? 'move' : 'moves'} left</span>
             </div>
           )}
 
