@@ -7,6 +7,7 @@ import Capacitor
 class PolyboundBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(GameCenterPlugin())
+        bridge?.registerPluginInstance(NativeAudioPlugin())
     }
 }
 

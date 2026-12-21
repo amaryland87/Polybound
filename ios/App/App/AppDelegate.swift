@@ -5,7 +5,8 @@ import Capacitor
 class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // Respect the hardware silent switch and allow background audio (Spotify, podcasts, Apple Music) to keep playing.
-        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+        // `.ambient` inherently mixes with other audio; passing `.mixWithOthers` causes iOS to reject it with badParam (-50).
+        try? AVAudioSession.sharedInstance().setCategory(.ambient, mode: .default, options: [])
         return true
     }
 
