@@ -9,6 +9,8 @@ A tactical two-player polyomino game on a 14×14 grid. Play a friend on the same
 1. Install dependencies: `npm install`
 2. Start the dev server: `npm run dev` (http://localhost:3000)
 
+**Trying any level:** development builds have a **DEV: LEVELS** button on the menu that opens any of the 100 levels, cleared or not, with unlimited lives. `http://localhost:3000/?level=46` goes straight to one. For a development build you can host, run `NODE_ENV=development npx vite build --mode development --outDir dist-dev`.
+
 Other scripts: `npm test` runs the unit tests (Vitest), `npm run typecheck` runs TypeScript, and `npm run build` makes a production build in `dist/`.
 
 **Music:** the background playlist is composed in code (`utils/lofiSynth.ts`) but the game plays a recording of it, `public/music/lofi-loop.m4a`, because synthesizing every note live drains the battery. After changing the synth, run `npm run render-music` to re-record it (needs Playwright with Chromium and `ffmpeg`).

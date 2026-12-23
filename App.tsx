@@ -65,6 +65,7 @@ import { canStillSucceed, closenessOf, pointsStillReachable, undoTarget, winning
 import { getLevel, quickHand, makeQuickBoard, goalMet, goalStatusFor, levelStars, costsLifeOnFinish, levelCostsLife, FREE_WORLDS, LEVEL_COUNT, WORLDS } from './utils/levels';
 import { rivalAvatar } from './utils/ladder';
 import LevelIntro from './components/LevelIntro';
+import DevLevels from './components/DevLevels';
 import ProfilePage, { ProfileSection } from './components/ProfilePage';
 import WeeklyBoard from './components/WeeklyBoard';
 import { connect, Link, LinkHandle, LinkSnapshot, joinCodeFromUrl, parseLinkSnapshot } from './utils/online';
@@ -2358,6 +2359,13 @@ const App: React.FC = () => {
           onLadderPlay={rung => { sfx.tap(); setIntroLevel(rung); }}
           onSettings={() => { sfx.tap(); setShowSettings(true); }}
         />
+        {import.meta.env.DEV && (
+          <DevLevels stars={progress.stars} onPick={index => {
+            sfx.tap();
+            if (!livesState().unlimited) setLives(grantUnlimited(24 * 60 * 60 * 1000));
+            setIntroLevel(index);
+          }} />
+        )}
         {showSpin && (
           <SpinWheelModal
             boosters={boosters}
